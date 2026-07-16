@@ -1,0 +1,243 @@
+'use client'
+
+import { useState } from 'react'
+import { createBrowserClient } from '@supabase/ssr'
+import { useRouter } from 'next/navigation'
+import Image from 'next/image'
+
+type AuthView = 'sign_in' | 'sign_up' | 'onboarding'
+
+export default function LoginPage() {
+
+
+    const router = useRouter()
+
+    // Initialize the Supabase client for the browser
+    const supabase = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
+    )
+
+    // UI State management
+    const [view, setView] = useState<AuthView>('sign_in')
+    const [loading, setLoading] = useState(false)
+    const [error, setError] = useState<string | null>(null)
+
+    // Form Fields State
+    const [email, setEmail] = useState('')
+    const [password, setPassword] = useState('')
+    const [fullName, setFullName] = useState('')
+    const [phoneNumber, setPhoneNumber] = useState('')
+
+    // Handle Sign In or Sign Up submissions
+    const handleAuth = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setLoading(true)
+        setError(null)
+
+        if (view === 'sign_in') {
+            const { error } = await supabase.auth.signInWithPassword({ email, password })
+            if (error) {
+                setError(error.message)
+                setLoading(false)
+            } else {
+                router.push('/')
+            }
+        } else if (view === 'sign_up') {
+            const { data, error } = await supabase.auth.signUp({ email, password })
+            if (error) {
+                setError(error.message)
+                setLoading(false)
+            } else if (data.user) {
+                setView('onboarding')
+                setLoading(false)
+            }
+        }
+    }
+
+    // Handle the final profile onboarding submission
+    const handleOnboarding = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setLoading(true)
+        setError(null)
+
+        // if (phoneNumber.replace(/\D/g, '').length < 10) {
+        //     setError('Please enter a valid 10-digit phone number.')
+        //     setLoading(false)
+        //     return
+        // }
+
+        const { data: existingProfile } = await supabase.from('profiles').select('phone_number').eq('phone_number', phoneNumber)
+        console.log(phoneNumber)
+        console.log(existingProfile)
+
+        if (existingProfile && existingProfile.length > 0) {
+            setError('Phone number already exists.')
+            setLoading(false)
+            return
+        }
+
+        const { data: { user } } = await supabase.auth.getUser()
+
+        if (user) {
+            const { error } = await supabase.from('profiles').insert([
+                {
+                    user_id: user.id,
+                    name: fullName,
+                    phone_number: phoneNumber,
+                    role: 'Customer',
+                    email: user.email,
+                }
+            ])
+
+            if (error) {
+                setError(error.message)
+                setLoading(false)
+            } else {
+                router.push('/')
+            }
+        }
+    }
+
+    return (
+        <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: '100vh',
+            backgroundColor: '#f5f7f2', // Matching the site background
+            padding: '16px',
+            fontFamily: 'Inter, sans-serif'
+        }}>
+            <div style={{
+                width: '100%',
+                maxWidth: '600px',
+                padding: '40px',
+                backgroundColor: '#ffffff',
+                borderRadius: '12px',
+                boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
+                border: '1px solid #d9dfda',
+                transition: 'all 0.3s ease'
+            }}>
+
+                {/* Centered Logo & Title Row */}
+                <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '12px',
+                    marginBottom: '32px'
+                }}>
+                    <Image
+                        src="/assets/fortlox-mark.png"
+                        alt="FortLox Logo"
+                        width={40}
+                        height={40}
+                        style={{ objectFit: 'contain' }}
+                    />
+                    <h1 style={{
+                        fontSize: '36px',
+                        fontWeight: 800,
+                        color: '#063f2b', // Using standard green-900 theme color
+                        margin: 0,
+                        lineHeight: 1.2
+                    }}>
+                        {view === 'onboarding' ? 'Almost Done!' : 'Welcome to Fort Lox'}
+                    </h1>
+                </div>
+
+                {/* Error Message Display */}
+                {error && (
+                    <div style={{ width: '50%', margin: '0 auto 16px', padding: '12px', backgroundColor: '#fef2f2', color: '#c91e2d', borderRadius: '8px', fontSize: '14px', textAlign: 'center', fontWeight: 600 }}>
+                        {error}
+                    </div>
+                )}
+
+                {/* Step 1: Authentication View (Sign In / Sign Up) */}
+                {view !== 'onboarding' ? (
+                    <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
+
+                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Email Address</label>
+                            <input
+                                type="email"
+                                required
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                            />
+                        </div>
+
+                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Password</label>
+                            <input
+                                type="password"
+                                required
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                            />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', backgroundColor: '#c91e2d', color: '#ffffff', fontWeight: 800, borderRadius: '999px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                        >
+                            {loading ? 'Processing...' : view === 'sign_in' ? 'Log In' : 'Continue'}
+                        </button>
+
+                        <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>
+                            {view === 'sign_in' ? (
+                                <p style={{ margin: 0 }}>Don't have an account? <span onClick={() => setView('sign_up')} style={{ color: '#087a4c', cursor: 'pointer' }}>Sign Up</span></p>
+                            ) : (
+                                <p style={{ margin: 0 }}>Already have an account? <span onClick={() => setView('sign_in')} style={{ color: '#087a4c', cursor: 'pointer' }}>Log In</span></p>
+                            )}
+                        </div>
+                    </form>
+                ) : (
+                    /* Step 2: In-place Onboarding View */
+                    <form onSubmit={handleOnboarding} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
+                        <div style={{ width: '50%', margin: '0 auto', textAlign: 'center', color: '#5f665f', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
+                            Just a few details to finish setting up your profile.
+                        </div>
+
+                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Full Name</label>
+                            <input
+                                type="text"
+                                required
+                                value={fullName}
+                                onChange={(e) => setFullName(e.target.value)}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                            />
+                        </div>
+
+                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Phone Number</label>
+                            <input
+                                type="tel"
+                                id="phoneNumber"
+                                required
+                                value={phoneNumber}
+                                onChange={(e) => setPhoneNumber(e.target.value.replace(/[^0-9]/g, ''))}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                                maxLength={10}
+                            />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', backgroundColor: '#087a4c', color: '#ffffff', fontWeight: 800, borderRadius: '999px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                        >
+                            {'Sign Up'}
+                        </button>
+                    </form>
+                )}
+
+            </div>
+        </div>
+    )
+}

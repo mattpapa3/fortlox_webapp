@@ -1,0 +1,71 @@
+import { NextResponse } from 'next/server'
+import Stripe from 'stripe'
+import { createClient } from '@supabase/supabase-js'
+
+// Initialize Stripe with your SECRET key (never expose this to the frontend)
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+    apiVersion: '2026-06-24.dahlia',
+})
+
+const supabaseAdmin = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+)
+
+export async function POST(request: Request) {
+    try {
+        const body = await request.json()
+        const { userId, items, logistics, smallBoxes, largeBoxes } = body
+
+        // 1. Build the Line Items for Stripe
+        // The frontend will pass an array of items with their Stripe Price IDs
+        const lineItems = items.map((item: any) => ({
+            price: item.priceId,
+            quantity: item.quantity,
+        }))
+
+        const { data: existingCustomer, error } = await supabaseAdmin
+            .from('subscriptions')
+            .select('stripe_customer_id')
+            .eq('user_id', userId)
+            .single()
+
+        // 2. Create the Checkout Session
+        const sessionConfig: Stripe.Checkout.SessionCreateParams = {
+            payment_method_types: ['card'],
+            mode: 'subscription', // Because these are monthly recurring boxes
+            line_items: lineItems,
+            success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?checkout=success`,
+            cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/orders?checkout=canceled`,
+
+            // THE MAGIC: Hide the order details in the metadata!
+            // All metadata values MUST be strings.
+            metadata: {
+                user_id: userId,
+                small_boxes_ordered: smallBoxes.toString(),
+                large_boxes_ordered: largeBoxes.toString(),
+                transport_method: logistics.transportMethod,
+                scheduled_date: logistics.scheduledDate,
+                scheduled_time: logistics.scheduledTime,
+                street: logistics.street || '',
+                city: logistics.city || '',
+                state: logistics.state || '',
+                zip_code: logistics.zip || '',
+                // Include what kind of order it is for your 'Intake / Retrieval' column
+                order_type: 'New Box'
+            }
+        }
+        if (existingCustomer?.stripe_customer_id) {
+            sessionConfig.customer = existingCustomer.stripe_customer_id
+        }
+
+        const session = await stripe.checkout.sessions.create(sessionConfig)
+
+        // 3. Return the secure URL to the frontend
+        return NextResponse.json({ url: session.url })
+
+    } catch (error: any) {
+        console.error('Stripe Checkout Error:', error)
+        return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+}

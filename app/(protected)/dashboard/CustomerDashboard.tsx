@@ -1,0 +1,835 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { createBrowserClient } from '@supabase/ssr'
+import Link from 'next/link'
+import Navbar from '@/components/Navbar'
+
+const supabase = createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
+)
+
+// Helper to convert '14:37:00' to '2:37 PM'
+const formatTime = (timeString: string) => {
+    if (!timeString) return ''
+    const [hourStr, minuteStr] = timeString.split(':')
+    if (!hourStr || !minuteStr) return timeString
+    let hour = parseInt(hourStr, 10)
+    const ampm = hour >= 12 ? 'PM' : 'AM'
+    hour = hour % 12 || 12
+    return `${hour}:${minuteStr} ${ampm}`
+}
+
+const getOrderDisplayTitle = (type: string, transportMethod: string) => {
+    const titles: Record<string, Record<string, string>> = {
+        'New Box': { 'Fort Lox': 'New Box Delivery', 'Customer': 'New Box Pick Up' },
+        'Customer Retrieval': { 'Fort Lox': 'Fort Lox Delivery', 'Customer': 'Customer Pick Up' },
+        'Fort Lox Retrieval': { 'Fort Lox': 'Fort Lox Pick Up', 'Customer': 'Customer Drop Off' },
+        'Box Return': { 'Fort Lox': 'Box Return Fort Lox Pick Up', 'Customer': 'Box Return Customer Drop Off' }
+    };
+    return titles[type]?.[transportMethod] || type;
+};
+
+export default function CustomerDashboard({ user }: { user: any }) {
+    // --- CUSTOMER STATE ---
+    const [boxes, setBoxes] = useState<any[]>([])
+    const [activeOrders, setActiveOrders] = useState<any[]>([])
+    const [completedOrders, setCompletedOrders] = useState<any[]>([])
+    const [loading, setLoading] = useState(true)
+    const [showPastOrders, setShowPastOrders] = useState(false)
+    const [lockedBoxIds, setLockedBoxIds] = useState<string[]>([])
+    const [lockedBoxMappings, setLockedBoxMappings] = useState<{ order_id: string, box_id: string }[]>([])
+
+    // Rename Modal State
+    const [isRenameModalOpen, setIsRenameModalOpen] = useState(false)
+    const [boxToRename, setBoxToRename] = useState<any>(null)
+    const [newBoxName, setNewBoxName] = useState('')
+    const [isRenaming, setIsRenaming] = useState(false)
+
+    // Modal State
+    const [isRequestModalOpen, setIsRequestModalOpen] = useState(false)
+    const [requestType, setRequestType] = useState<'Customer Retrieval' | 'Fort Lox Retrieval' | ''>('')
+    const [selectedBoxes, setSelectedBoxes] = useState<string[]>([])
+
+    // Logistics State
+    const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    const [scheduledDate, setScheduledDate] = useState('')
+    const [scheduledTime, setScheduledTime] = useState('')
+    const [street, setStreet] = useState('')
+    const [city, setCity] = useState('')
+    const [state, setState] = useState('')
+    const [zip, setZip] = useState('')
+    const [isSubmitting, setIsSubmitting] = useState(false)
+
+    // Edit Order Modal State
+    const [isEditOrderModalOpen, setIsEditOrderModalOpen] = useState(false)
+    const [editingOrder, setEditingOrder] = useState<any>(null)
+    const [editTransport, setEditTransport] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    const [editDate, setEditDate] = useState('')
+    const [editTime, setEditTime] = useState('')
+    const [editStreet, setEditStreet] = useState('')
+    const [editCity, setEditCity] = useState('')
+    const [editState, setEditState] = useState('')
+    const [editZip, setEditZip] = useState('')
+    const [isUpdatingOrder, setIsUpdatingOrder] = useState(false)
+    const [editSelectedBoxes, setEditSelectedBoxes] = useState<string[]>([])
+
+    // Cancel Order Modal State
+    const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
+    const [isReturnCancelModalOpen, setIsReturnCancelModalOpen] = useState(false)
+    const [orderToCancel, setOrderToCancel] = useState<any>(null)
+    const [isCancelling, setIsCancelling] = useState(false)
+
+    // Mark Ready Modal State
+    const [isReadyModalOpen, setIsReadyModalOpen] = useState(false)
+    const [orderToMarkReady, setOrderToMarkReady] = useState<any>(null)
+    const [isMarkingReady, setIsMarkingReady] = useState(false)
+
+    const fetchCustomerData = async () => {
+        setLoading(true)
+        // Fetch Customer Boxes
+        const { data: userBoxes } = await supabase
+            .from('boxes')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false })
+
+        if (userBoxes) setBoxes(userBoxes)
+
+        // Fetch Customer Orders
+        const { data: userOrders } = await supabase
+            .from('orders')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false })
+
+        if (userOrders) {
+            const active = userOrders.filter(order => order.status !== 'Completed' && order.status !== 'Delivered' && order.status !== 'Stored' && order.status !== 'Cancelled')
+            const completed = userOrders.filter(order => order.status === 'Completed' || order.status === 'Delivered' || order.status === 'Stored' || order.status === 'Cancelled')
+
+            setActiveOrders(active)
+            setCompletedOrders(completed)
+
+            const activeOrderIds = active.map(o => o.order_id)
+            if (activeOrderIds.length > 0) {
+                const { data: lockedBoxes } = await supabase
+                    .from('order_boxes')
+                    .select('box_id, order_id')
+                    .in('order_id', activeOrderIds)
+
+                if (lockedBoxes) {
+                    setLockedBoxMappings(lockedBoxes)
+                    setLockedBoxIds(lockedBoxes.map(lb => lb.box_id))
+                }
+            }
+        }
+        setLoading(false)
+    }
+
+    useEffect(() => {
+        if (user) {
+            fetchCustomerData()
+        }
+    }, [user])
+
+    const getAvailableBoxes = () => {
+        return boxes.filter(box => {
+            if (lockedBoxIds.includes(box.box_id)) return false
+            if (requestType === 'Customer Retrieval' && (box.status !== 'In Storage' && box.status !== 'Empty_Inventory')) return false
+            if (requestType === 'Fort Lox Retrieval' && box.status !== 'With Customer') return false
+            return true
+        })
+    }
+
+    const availableBoxes = getAvailableBoxes()
+
+    const handleRequestSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (selectedBoxes.length === 0) return alert("Please select at least one box.")
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const nowStr = new Date().toTimeString().slice(0, 5);
+        if (scheduledDate === todayStr && scheduledTime < nowStr) {
+            return alert("You cannot select a time in the past.");
+        }
+
+        setIsSubmitting(true)
+        try {
+            const response = await fetch('/api/request', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    userId: user.id,
+                    requestType,
+                    selectedBoxes,
+                    logistics: {
+                        transportMethod,
+                        scheduledDate,
+                        scheduledTime,
+                        street: transportMethod === 'Fort Lox' ? street : null,
+                        city: transportMethod === 'Fort Lox' ? city : null,
+                        state: transportMethod === 'Fort Lox' ? state : null,
+                        zip: transportMethod === 'Fort Lox' ? zip : null
+                    }
+                })
+            })
+
+            if (response.ok) {
+                setIsRequestModalOpen(false)
+                window.location.reload()
+            }
+        } catch (error) {
+            console.error("Submission failed", error)
+        } finally {
+            setIsSubmitting(false)
+        }
+    }
+
+    const openRenameModal = (box: any) => {
+        setBoxToRename(box)
+        setNewBoxName(box.name || `${box.size} Box`)
+        setIsRenameModalOpen(true)
+    }
+
+    const handleRenameSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!boxToRename) return
+        setIsRenaming(true)
+        try {
+            const { error } = await supabase
+                .from('boxes')
+                .update({ name: newBoxName, updated_at: new Date().toISOString() })
+                .eq('box_id', boxToRename.box_id)
+
+            if (error) throw error
+
+            setBoxes(boxes.map(b =>
+                b.box_id === boxToRename.box_id ? { ...b, name: newBoxName } : b
+            ))
+
+            setIsRenameModalOpen(false)
+        } catch (error: any) {
+            console.error("Rename failed", error)
+            alert("Failed to rename box. Please try again.")
+        } finally {
+            setIsRenaming(false)
+        }
+    }
+
+    const openEditOrderModal = (order: any) => {
+        setEditingOrder(order)
+        const currentBoxes = lockedBoxMappings
+            .filter(mapping => mapping.order_id === order.order_id)
+            .map(mapping => mapping.box_id)
+        setEditSelectedBoxes(currentBoxes)
+        setEditTransport(order.transport_method === 'Fort Lox' ? 'Fort Lox' : 'Customer')
+        setEditDate(order.scheduled_date || '')
+        setEditTime(order.scheduled_time || '')
+        setEditStreet(order.street || '')
+        setEditCity(order.city || '')
+        setEditState(order.state || '')
+        setEditZip(order.zip_code || '')
+        setIsEditOrderModalOpen(true)
+    }
+
+    const handleEditOrderSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        const isNewBoxOrder = editingOrder?.type?.includes('New Box')
+        if (!isNewBoxOrder && editSelectedBoxes.length === 0) {
+            return alert("You must select at least one box for this request.")
+        }
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        const nowStr = new Date().toTimeString().slice(0, 5);
+        if (editDate === todayStr && editTime < nowStr) {
+            return alert("You cannot select a time in the past.");
+        }
+
+        setIsUpdatingOrder(true)
+        try {
+            const response = await fetch('/api/edit-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    orderId: editingOrder.order_id,
+                    selectedBoxes: isNewBoxOrder ? null : editSelectedBoxes,
+                    logistics: {
+                        transportMethod: editTransport === 'Fort Lox' ? 'Fort Lox' : 'Customer',
+                        scheduledDate: editDate,
+                        scheduledTime: editTime,
+                        street: editTransport === 'Fort Lox' ? editStreet : null,
+                        city: editTransport === 'Fort Lox' ? editCity : null,
+                        state: editTransport === 'Fort Lox' ? editState : null,
+                        zip: editTransport === 'Fort Lox' ? editZip : null
+                    }
+                })
+            })
+
+            if (response.ok) {
+                setIsEditOrderModalOpen(false)
+                window.location.reload()
+            } else {
+                throw new Error("Failed to update.")
+            }
+        } catch (error: any) {
+            alert(`Update failed: ${error.message}`)
+        } finally {
+            setIsUpdatingOrder(false)
+        }
+    }
+
+    const handleCancelOrder = (order: any) => {
+        if (order.status === 'In Transit') {
+            alert("You cannot cancel an order that is already in transit to you.")
+            return
+        }
+        setOrderToCancel(order)
+        setIsCancelModalOpen(true)
+    }
+
+    const confirmCancelOrder = () => {
+        if (orderToCancel?.type === 'Box Return') {
+            setIsCancelModalOpen(false)
+            setIsReturnCancelModalOpen(true)
+            return
+        }
+        executeCancelOrder()
+    }
+
+    const executeCancelOrder = async () => {
+        if (!orderToCancel) return
+        setIsCancelling(true)
+
+        try {
+            const response = await fetch('/api/cancel-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId: orderToCancel.order_id })
+            })
+
+            if (!response.ok) {
+                const data = await response.json()
+                throw new Error(data.error || 'Failed to cancel order')
+            }
+
+            setActiveOrders(activeOrders.filter(o => o.order_id !== orderToCancel.order_id))
+            setCompletedOrders([{ ...orderToCancel, status: 'Cancelled' }, ...completedOrders])
+
+            setIsCancelModalOpen(false)
+            setIsReturnCancelModalOpen(false)
+            window.location.reload()
+        } catch (error: any) {
+            alert(`Failed to cancel: ${error.message}`)
+        } finally {
+            setIsCancelling(false)
+        }
+    }
+
+    const getAvailableBoxesForEdit = () => {
+        if (!editingOrder) return []
+
+        return boxes.filter(box => {
+            const lock = lockedBoxMappings.find(lb => lb.box_id === box.box_id)
+            if (lock && lock.order_id !== editingOrder.order_id) return false
+
+            const isRetrieval = editingOrder.type.includes('Customer Retrieval')
+            const isIntake = editingOrder.type.includes('Fort Lox Retrieval')
+
+            if (isRetrieval && (box.status !== 'In Storage' && box.status !== 'Empty_Inventory')) return false
+            if (isIntake && box.status !== 'With Customer') return false
+
+            return true
+        })
+    }
+
+    if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#f5f7f2]">Loading...</div>
+
+    return (
+        <>
+            <Navbar />
+            <div className="min-h-screen bg-[#f5f7f2] pt-32 pb-12 px-4 sm:px-6 lg:px-8 font-sans">
+                <div className="max-w-5xl mx-auto space-y-12">
+
+                    {/* Header */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <h1 className="!text-3xl font-black text-[#063f2b]">My Storage</h1>
+                            <p className="text-[#5f665f] font-medium mt-2">Manage your boxes or request a delivery/pickup.</p>
+                        </div>
+                        <button
+                            onClick={() => setIsRequestModalOpen(true)}
+                            className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-full shadow-md transition shrink-0"
+                        >
+                            + New Request
+                        </button>
+                    </div>
+
+                    {/* Section 1: My Boxes */}
+                    <section>
+                        <h2 className="!text-xl font-bold text-[#111111] mb-6">Current Boxes</h2>
+                        {boxes.length === 0 ? (
+                            <div className="bg-white p-8 border border-[#d9dfda] rounded-xl text-center">
+                                <p className="text-[#5f665f]">You don't have any boxes in storage yet.</p>
+                                <Link href="/orders" className="mt-4 inline-block text-[#c91e2d] font-bold hover:underline">
+                                    Order a box today &rarr;
+                                </Link>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                                {boxes.map((box) => (
+                                    <div
+                                        key={box.box_id}
+                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group"
+                                    >
+                                        {/* Floating Edit Button (z-10 keeps it clickable above the link) */}
+                                        <button
+                                            onClick={(e) => {
+                                                e.preventDefault()
+                                                openRenameModal(box)
+                                            }}
+                                            className="absolute top-2 right-2 p-2 bg-white/90 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-10 border border-transparent hover:border-[#087a4c]"
+                                            title="Rename Box"
+                                        >
+                                            ✏️
+                                        </button>
+
+                                        {/* Main Clickable Area */}
+                                        <Link
+                                            href={`/box/${box.box_id}`}
+                                            className="p-4 flex flex-col items-center justify-center aspect-square text-center w-full h-full"
+                                        >
+                                            <img
+                                                src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/Images/24%20x%2020%20x%2012%20box.jpeg'}
+                                                alt={box.name || `${box.size} Box`}
+                                                className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
+                                            />
+
+                                            <span
+                                                className="font-black text-lg text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
+                                                title={box.name || `${box.size} Box`}
+                                            >
+                                                {box.name || `${box.size} Box`}
+                                            </span>
+
+                                            <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider">
+                                                {box.status === 'With Customer' ? 'With You' : box.status.replace('_', ' ')}
+                                            </span>
+                                        </Link>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </section>
+
+                    {/* Section 2: Active Requests */}
+                    <section>
+                        <h2 className="!text-xl font-bold text-[#111111] mb-6">Active Requests</h2>
+                        {activeOrders.length === 0 ? (
+                            <p className="text-[#5f665f] italic">No active deliveries or pickups at this time.</p>
+                        ) : (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                                {activeOrders.map((order) => (
+                                    <div key={order.order_id} className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl p-5 shadow-sm hover:shadow-md transition cursor-pointer group flex flex-col h-full">
+                                        <div className="flex flex-col gap-3 text-sm w-full grow">
+                                            <div className="flex justify-between items-center border-b border-[#f5f7f2] pb-3 mb-1">
+                                                <span className="text-[#5f665f] font-bold">Request Type:</span>
+                                                <span className="font-black text-lg text-[#063f2b] flex items-center gap-2 text-right">
+                                                    <span className="text-2xl group-hover:scale-110 transition-transform">🚚</span>
+                                                    <span className="text-center">{getOrderDisplayTitle(order.type, order.transport_method)}</span>
+                                                </span>
+                                            </div>
+
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-[#5f665f] font-bold">Status:</span>
+                                                <span className="text-[10px] font-bold text-[#5f665f] bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider">
+                                                    {order.status}
+                                                </span>
+                                            </div>
+
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-[#5f665f] font-bold">Method of Transport:</span>
+                                                <span className="font-semibold text-[#111111] text-right">
+                                                    {order.type === "Customer Retrieval"
+                                                        ? order.transport_method === "Customer"
+                                                            ? "Customer Drop Off"
+                                                            : order.transport_method === "Fort Lox"
+                                                                ? "Fort Lox Pick Up"
+                                                                : order.transport_method
+                                                        : order.transport_method}
+                                                </span>
+                                            </div>
+
+                                            {order.scheduled_date && (
+                                                <div className="flex justify-between items-center">
+                                                    {order.transport_method === "Customer" ? (
+                                                        <span className="text-[#5f665f] font-bold">Pick Up Date:</span>
+                                                    ) : (
+                                                        <span className="text-[#5f665f] font-bold">Delivery Date:</span>
+                                                    )}
+                                                    <span className="font-semibold text-[#111111] text-right">{order.scheduled_date}</span>
+                                                </div>
+                                            )}
+
+                                            {order.scheduled_time && (
+                                                <div className="flex justify-between items-center">
+                                                    {order.transport_method === "Customer" ? (
+                                                        <span className="text-[#5f665f] font-bold">Pick Up Time:</span>) : (
+                                                        <span className="text-[#5f665f] font-bold">Delivery Time:</span>)}
+                                                    <span className="font-semibold text-[#111111] text-right">{formatTime(order.scheduled_time)}</span>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Action Buttons Section */}
+                                        <div className="pt-4 mt-4 border-t border-[#f5f7f2] flex gap-2">
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); openEditOrderModal(order); }}
+                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-sm shadow-sm"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                onClick={(e) => { e.stopPropagation(); handleCancelOrder(order); }}
+                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#c91e2d] hover:bg-[#c91e2d] hover:text-white transition text-sm shadow-sm"
+                                            >
+                                                Cancel
+                                            </button>
+
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </section>
+
+                    {/* Section 3: Past Requests (Dropdown) */}
+                    {completedOrders.length > 0 && (
+                        <section className="border-t border-[#d9dfda] pt-8">
+                            <button
+                                onClick={() => setShowPastOrders(!showPastOrders)}
+                                className="flex items-center gap-2 text-[#5f665f] font-bold hover:text-[#111111] transition"
+                            >
+                                {showPastOrders ? '▼ Hide Past Requests' : '▶ View Past Requests'}
+                            </button>
+
+                            {showPastOrders && (
+                                <div className="mt-6 space-y-3">
+                                    {completedOrders.map((order) => (
+                                        <div key={order.order_id} className="bg-[#f5f7f2] border border-[#d9dfda] rounded-lg p-4 opacity-75 flex justify-between items-center">
+                                            <div>
+                                                <p className="font-bold text-[#063f2b]">{order.type}</p>
+                                                <p className="text-xs text-[#5f665f]">{order.transport_method} • {order.scheduled_date}</p>
+                                            </div>
+                                            <span className="text-sm font-bold text-[#5f665f]">{order.status}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    )}
+
+                </div>
+            </div>
+
+            {isRequestModalOpen && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8">
+                        <div className="flex justify-between items-center mb-6">
+                            <h2 className="text-2xl font-black text-[#063f2b]">New Request</h2>
+                            <button onClick={() => setIsRequestModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
+                        </div>
+
+                        <form onSubmit={handleRequestSubmit} className="space-y-6">
+
+                            {/* Step 1: Request Type */}
+                            <div>
+                                <label className="block text-[#111111] font-bold mb-2">Type of Request</label>
+                                <div className="flex gap-4">
+                                    <button type="button" onClick={() => { setRequestType('Customer Retrieval'); setSelectedBoxes([]) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Customer Retrieval' ? 'bg-[#e6f4ea] border-[#087a4c] text-[#087a4c]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
+                                        Request Boxes
+                                    </button>
+                                    <button type="button" onClick={() => { setRequestType('Fort Lox Retrieval'); setSelectedBoxes([]) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Fort Lox Retrieval' ? 'bg-[#e6f4ea] border-[#087a4c] text-[#087a4c]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
+                                        Send to Storage
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Step 2: Select Boxes */}
+                            {requestType && (
+                                <div>
+                                    <label className="block text-[#111111] font-bold mb-2">Select Boxes</label>
+                                    {availableBoxes.length === 0 ? (
+                                        <div className="p-4 bg-[#f5f7f2] border border-[#d9dfda] rounded text-center text-[#5f665f]">
+                                            No eligible boxes found for this request.
+                                        </div>
+                                    ) : (
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-h-48 overflow-y-auto p-1">
+                                            {availableBoxes.map(box => (
+                                                <div
+                                                    key={box.box_id}
+                                                    onClick={() => {
+                                                        setSelectedBoxes(prev =>
+                                                            prev.includes(box.box_id) ? prev.filter(id => id !== box.box_id) : [...prev, box.box_id]
+                                                        )
+                                                    }}
+                                                    className={`group cursor-pointer p-3 border rounded text-center transition flex flex-col items-center justify-center ${selectedBoxes.includes(box.box_id) ? 'border-[#087a4c] bg-[#e6f4ea] shadow-inner' : 'border-[#d9dfda] hover:border-[#087a4c]'}`}
+                                                >
+                                                    <img
+                                                        src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/Images/24%20x%2020%20x%2012%20box.jpeg'}
+                                                        alt={`${box.size} Box`}
+                                                        className="h-16 w-auto mb-2 object-contain group-hover:scale-110 transition-transform mx-auto"
+                                                    />
+                                                    <span className="font-bold text-sm block">{box.name}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Step 3: Logistics */}
+                            {selectedBoxes.length > 0 && (
+
+                                <div className="space-y-4 pt-4 border-t border-[#d9dfda]">
+                                    <label className="block text-[#111111] font-bold mb-2">Delivery Method</label>
+
+                                    <div className="flex gap-4">
+                                        <label className="flex items-center gap-2">
+                                            <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} /> Fort Lox Pick Up
+                                        </label>
+                                        <label className="flex items-center gap-2">
+                                            <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => {
+                                                setTransportMethod('Customer');
+                                                setStreet('');
+                                                setCity('');
+                                                setState('');
+                                                setZip('');
+                                            }} />
+                                            {requestType === 'Fort Lox Retrieval' ? 'Self Drop' : 'Self Pick Up'}
+                                        </label>
+                                    </div>
+
+                                    <div className="flex gap-4">
+                                        <input type="date" min={new Date().toISOString().split('T')[0]} required value={scheduledDate} onChange={e => setScheduledDate(e.target.value)} className="flex-1 p-3 border border-[#d9dfda] rounded" />
+                                        <input type="time" required min={scheduledDate === new Date().toISOString().split('T')[0] ? new Date().toTimeString().slice(0, 5) : undefined} value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} className="flex-1 p-3 border border-[#d9dfda] rounded" />
+                                    </div>
+
+                                    {transportMethod === 'Fort Lox' && (
+                                        <div className="space-y-3">
+                                            <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded" />
+                                            <div className="flex gap-3">
+                                                <input type="text" placeholder="City" required value={city} onChange={e => setCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded" />
+                                                <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded" />
+                                                <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded" />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <button type="submit" disabled={isSubmitting} className="w-full py-4 rounded font-black text-white bg-[#c91e2d] hover:bg-[#a91725] transition mt-4">
+                                        {isSubmitting ? 'Submitting...' : 'Submit Request'}
+                                    </button>
+                                </div>
+                            )}
+                        </form>
+                    </div>
+
+                </div>
+            )}
+
+            {/* --- EDIT ORDER MODAL --- */}
+            {isEditOrderModalOpen && editingOrder && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8">
+                        <div className="flex justify-between items-center mb-6">
+                            <h2 className="text-2xl font-black text-[#063f2b]">Edit Order Details</h2>
+                        </div>
+
+                        <form onSubmit={handleEditOrderSubmit} className="space-y-6">
+
+                            <div>
+                                <label className="block text-[#111111] font-bold mb-2">Transport Method</label>
+                                <div className="flex gap-4">
+                                    <label className="flex items-center gap-2">
+                                        <input type="radio" name="editTransport" checked={editTransport === 'Fort Lox'} onChange={() => setEditTransport('Fort Lox')} /> {(editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') ? 'Fort Lox Drop Off' : 'Fort Lox Pick Up'}
+                                    </label>
+                                    <label className="flex items-center gap-2">
+                                        <input type="radio" name="editTransport" checked={editTransport === 'Customer'} onChange={() => {
+                                            setEditTransport('Customer');
+                                            setEditStreet('');
+                                            setEditCity('');
+                                            setEditState('');
+                                            setEditZip('');
+                                        }} /> {(editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') ? 'Self Pick Up' : 'Self Drop'}
+                                    </label>
+                                </div>
+                            </div>
+
+                            {/* Date & Time */}
+                            <div className="flex gap-4">
+                                <div className="flex-1">
+                                    <label className="block text-[#111111] font-bold mb-2 text-sm">Date</label>
+                                    <input type="date" min={new Date().toISOString().split('T')[0]} required value={editDate} onChange={e => setEditDate(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                </div>
+                                <div className="flex-1">
+                                    <label className="block text-[#111111] font-bold mb-2 text-sm">Time</label>
+                                    <input type="time" required min={editDate === new Date().toISOString().split('T')[0] ? new Date().toTimeString().slice(0, 5) : undefined} value={editTime} onChange={e => setEditTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                </div>
+                            </div>
+
+                            {/* Address (Only show if Delivery) */}
+                            {editTransport === 'Fort Lox' && !editingOrder.type.includes('New_Box_Order') && (
+                                <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
+                                    <h3 className="font-bold text-[#111111] text-sm mb-2">Delivery Address</h3>
+                                    <input type="text" placeholder="Street Address" required value={editStreet} onChange={e => setEditStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                    <div className="flex gap-3">
+                                        <input type="text" placeholder="City" required value={editCity} onChange={e => setEditCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                        <input type="text" placeholder="State" required value={editState} onChange={e => setEditState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                        <input type="text" placeholder="ZIP" required value={editZip} onChange={e => setEditZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* BOX SELECTION (Hidden for New Box Orders) */}
+                            {!editingOrder.type.includes('New Box') && (
+                                <div className="pt-4 border-t border-[#d9dfda]">
+                                    <label className="block text-[#111111] font-bold mb-2">Select Boxes for this Request</label>
+                                    {getAvailableBoxesForEdit().length === 0 ? (
+                                        <div className="p-4 bg-[#f5f7f2] border border-[#d9dfda] rounded text-center text-[#5f665f]">
+                                            No eligible boxes found.
+                                        </div>
+                                    ) : (
+                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-h-48 overflow-y-auto p-1">
+                                            {getAvailableBoxesForEdit().map(box => {
+                                                const isSelected = editSelectedBoxes.includes(box.box_id)
+                                                return (
+                                                    <div
+                                                        key={box.box_id}
+                                                        onClick={() => {
+                                                            setEditSelectedBoxes(prev =>
+                                                                isSelected ? prev.filter(id => id !== box.box_id) : [...prev, box.box_id]
+                                                            )
+                                                        }}
+                                                        className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#087a4c] bg-[#e6f4ea] shadow-inner' : 'border-[#d9dfda] hover:border-[#087a4c]'}`}
+                                                    >
+                                                        <span className="font-bold text-sm block line-clamp-1" title={box.name || `${box.size} Box`}>
+                                                            {box.name || `${box.size} Box`}
+                                                        </span>
+                                                    </div>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="flex gap-4 pt-4">
+                                <button type="button" onClick={() => setIsEditOrderModalOpen(false)} className="flex-1 py-3 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition">
+                                    Discard Changes
+                                </button>
+                                <button type="submit" disabled={isUpdatingOrder} className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md">
+                                    {isUpdatingOrder ? 'Saving...' : 'Save Updates'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* --- CANCEL ORDER CONFIRMATION MODAL --- */}
+            {isCancelModalOpen && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative text-center">
+                        <div className="mb-6">
+                            <h3 className="text-2xl font-black text-[#111111] mb-2">Cancel Request?</h3>
+                            <p className="text-[#5f665f] text-sm">
+                                Are you sure you want to cancel this request? This action cannot be undone.
+                            </p>
+                        </div>
+
+                        <div className="flex gap-4">
+                            <button
+                                onClick={() => setIsCancelModalOpen(false)}
+                                className="flex-1 py-3 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition"
+                            >
+                                No, Keep Request
+                            </button>
+                            <button
+                                onClick={confirmCancelOrder}
+                                disabled={isCancelling}
+                                className="flex-1 py-3 rounded font-black text-white bg-[#cc0000] hover:bg-[#990000] transition shadow-md"
+                            >
+                                {isCancelling ? 'Cancelling...' : 'Yes, Cancel'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* --- BOX RETURN SPECIFIC CANCEL CONFIRMATION MODAL --- */}
+            {isReturnCancelModalOpen && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative text-center border-t-4 border-[#087a4c]">
+                        <div className="mb-6">
+                            <h3 className="text-2xl font-black text-[#111111] mb-2">Reactivate Subscription?</h3>
+                            <p className="text-[#5f665f] text-base">
+                                Cancelling a Box Return request will reactivate your subscription. Are you sure you want to cancel?
+                            </p>
+                        </div>
+
+                        <div className="flex gap-4">
+                            <button
+                                onClick={() => setIsReturnCancelModalOpen(false)}
+                                className="flex-1 py-3 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition"
+                            >
+                                Go Back
+                            </button>
+                            <button
+                                onClick={executeCancelOrder}
+                                disabled={isCancelling}
+                                className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
+                            >
+                                {isCancelling ? 'Processing...' : 'Yes'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* --- RENAME BOX MODAL --- */}
+            {isRenameModalOpen && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl">
+                        <div className="flex justify-between items-center mb-6">
+                            <h3 className="text-2xl font-black text-[#063f2b]">Rename Box</h3>
+                            <button onClick={() => setIsRenameModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
+                        </div>
+
+                        <form onSubmit={handleRenameSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-[#111111] font-bold mb-2">Box Name</label>
+                                <input
+                                    type="text"
+                                    required
+                                    maxLength={30}
+                                    value={newBoxName}
+                                    onChange={e => setNewBoxName(e.target.value)}
+                                    className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                                    placeholder="e.g., Winter Clothes"
+                                />
+                            </div>
+
+                            <button
+                                type="submit"
+                                disabled={isRenaming}
+                                className="w-full py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition mt-2 shadow-md"
+                            >
+                                {isRenaming ? 'Saving...' : 'Save Name'}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            )}
+        </>
+    )
+}

@@ -1,0 +1,404 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { createBrowserClient } from '@supabase/ssr'
+import { useRouter, useParams } from 'next/navigation'
+import Link from 'next/link'
+import Navbar from '@/components/Navbar'
+
+const getOrderDisplayTitle = (type: string, transportMethod: string) => {
+    const titles: Record<string, Record<string, string>> = {
+        'New Box': { 'Fort Lox': 'New Box Delivery', 'Customer': 'New Box Pick Up' },
+        'Customer Retrieval': { 'Fort Lox': 'Fort Lox Delivery', 'Customer': 'Customer Pick Up' },
+        'Fort Lox Retrieval': { 'Fort Lox': 'Fort Lox Pick Up', 'Customer': 'Customer Drop Off' },
+        'Box Return': { 'Fort Lox': 'Box Return Fort Lox Pick Up', 'Customer': 'Box Return Customer Drop Off' }
+    };
+    return titles[type]?.[transportMethod] || type;
+};
+
+export default function AdminOrderDetailsPage() {
+    const router = useRouter()
+    const params = useParams()
+    const orderId = params.id as string
+
+    // --- State Management ---
+    const [order, setOrder] = useState<any>(null)
+    const [customer, setCustomer] = useState<any>(null)
+    const [boxes, setBoxes] = useState<any[]>([])
+    const [loading, setLoading] = useState(true)
+    const [isUpdating, setIsUpdating] = useState(false)
+    const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
+    const [statusToUpdateTo, setStatusToUpdateTo] = useState<string>('')
+
+    const supabase = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
+    )
+
+    // --- Data Fetching & Security Gate ---
+    useEffect(() => {
+        const fetchOrderDetails = async () => {
+            // 1. Check Auth & Admin Role
+            const { data: { session } } = await supabase.auth.getSession()
+            if (!session) return router.push('/')
+
+            const { data: profile } = await supabase
+                .from('profiles')
+                .select('role')
+                .eq('user_id', session.user.id)
+                .single()
+
+            if (profile?.role !== 'Admin') return router.push('/dashboard')
+
+            // 2. Fetch the Order AND the Customer's Profile Information
+            const { data: orderData, error: orderError } = await supabase
+                .from('orders')
+                .select(`
+                    *,
+                    profiles ( name, email, phone_number, user_id )
+                `)
+                .eq('order_id', orderId)
+                .single()
+
+            if (orderError || !orderData) {
+                console.error("Order not found")
+                return router.push('/dashboard')
+            }
+
+            setOrder(orderData)
+            setCustomer(orderData.profiles)
+
+            // 3. Fetch the Boxes tied to this order via the join table
+            const { data: orderBoxes } = await supabase
+                .from('order_boxes')
+                .select('boxes (*)')
+                .eq('order_id', orderId)
+
+            if (orderBoxes) {
+                // Supabase returns the joined table data nested inside the 'boxes' key
+                // We map through it to create a clean array of just the box objects
+                const extractedBoxes = orderBoxes.map((ob: any) => ob.boxes).filter(b => b !== null)
+                setBoxes(extractedBoxes)
+            }
+
+            setLoading(false)
+        }
+
+        fetchOrderDetails()
+    }, [orderId, router, supabase])
+
+    // --- Status Pipeline Logic ---
+    const updateOrderStatus = (newStatus: string) => {
+        setStatusToUpdateTo(newStatus)
+        setIsConfirmModalOpen(true)
+    }
+
+    const confirmUpdateOrderStatus = async () => {
+        setIsUpdating(true)
+        try {
+            const { error } = await supabase
+                .from('orders')
+                .update({
+                    status: statusToUpdateTo,
+                    updated_at: new Date().toISOString()
+                })
+                .eq('order_id', orderId)
+
+            if (error) throw error
+
+            if (statusToUpdateTo === 'Completed') {
+                if (order.type === 'Fort Lox Retrieval') {
+                    await supabase
+                        .from('boxes')
+                        .update({ status: 'In Storage' })
+                        .in('box_id', boxes.map((b: any) => b.box_id))
+                }
+                else if (order.type === 'Box Return') {
+                    await supabase
+                        .from('items')
+                        .delete()
+                        .in('box_id', boxes.map((b: any) => b.box_id))
+
+                    const { error: recycleError } = await supabase
+                        .from('boxes')
+                        .update({
+                            user_id: null,               // Unassign from the customer
+                            name: null,                  // Erase the customer's custom name
+                            status: 'Empty_Inventory',
+                            // Note: size, qr_code, and warehouse_storage is left untouched
+                            updated_at: new Date().toISOString()
+                        })
+                        .in('box_id', boxes.map((b: any) => b.box_id))
+
+                    if (recycleError) throw recycleError
+
+                    const { data: subscription, error: fetchError } = await supabase.from('subscriptions')
+                        .select('number_of_large_boxes, number_of_small_boxes')
+                        .eq('user_id', customer.user_id)
+                        .single()
+
+                    if (fetchError || !subscription) throw new Error("Could not find subscription to update.")
+
+                    const small_boxes = boxes.filter((b: any) => b.size === 'Small').length
+                    const large_boxes = boxes.filter((b: any) => b.size === 'Large').length
+
+                    const { error: updateError } = await supabase.from('subscriptions')
+                        .update({
+                            number_of_large_boxes: (subscription.number_of_large_boxes || 0) - large_boxes,
+                            number_of_small_boxes: (subscription.number_of_small_boxes || 0) - small_boxes,
+                        })
+                        .eq('user_id', customer.user_id)
+
+                    if (updateError) throw updateError
+
+                }
+                else {
+                    await supabase
+                        .from('boxes')
+                        .update({ status: 'With Customer', warehouse_storage: '' })
+                        .in('box_id', boxes.map((b: any) => b.box_id))
+                }
+            }
+
+            // Instantly update UI state
+            setOrder({ ...order, status: statusToUpdateTo })
+            setIsConfirmModalOpen(false)
+        } catch (error: any) {
+            alert(`Failed to update status: ${error.message}`)
+        } finally {
+            setIsUpdating(false)
+        }
+    }
+
+    const formatTime = (timeString: string) => {
+        if (!timeString) return ''
+        const [hourStr, minuteStr] = timeString.split(':')
+        if (!hourStr || !minuteStr) return timeString
+        let hour = parseInt(hourStr, 10)
+        const ampm = hour >= 12 ? 'PM' : 'AM'
+        hour = hour % 12 || 12
+        return `${hour}:${minuteStr} ${ampm}`
+    }
+
+    // Dynamic rendering of action buttons based on current status
+    const renderActionButtons = () => {
+        if (!order) return null
+
+        const currentStatus = order.status.replace('_', ' ')
+
+        if (currentStatus === 'Waiting for Approval') {
+            return (
+                <button onClick={() => updateOrderStatus('Scheduled')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                    Approve
+                </button>
+            )
+        }
+        if (currentStatus === 'Preparing') {
+            return (
+                <button onClick={() => updateOrderStatus('Ready')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                    Move to Ready &rarr;
+                </button>
+            )
+        }
+        if (currentStatus === 'Ready' || currentStatus === 'Scheduled') {
+            return (
+                <div className="flex gap-3">
+                    <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#f5f7f2] border border-[#087a4c] text-[#087a4c] hover:bg-[#e6f4ea] font-bold py-3 px-6 rounded-md shadow-sm transition">
+                        Mark as Completed ✓
+                    </button>
+                    {order.transport_method === "Fort Lox" && (
+                        <button onClick={() => updateOrderStatus('In Transit')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                            In Transit 🚚
+                        </button>
+                    )}
+                </div>
+            )
+        }
+        if (currentStatus === 'In Transit') {
+            return (
+                <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                    Mark as Completed ✓
+                </button>
+            )
+        }
+        return null // Hide buttons if Completed or Cancelled
+    }
+
+    // --- UI Rendering ---
+    if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#f5f7f2]">Loading...</div>
+    if (!order) return null
+
+    return (
+        <>
+            <Navbar />
+            <div className="min-h-screen bg-[#f5f7f2] pt-32 pb-12 px-4 sm:px-6 lg:px-8 font-sans">
+                <div className="max-w-5xl mx-auto space-y-8">
+
+                    {/* Header Section */}
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <button onClick={() => router.back()} className="text-[#5f665f] hover:text-[#111111] font-bold text-sm mb-2 inline-block bg-transparent border-none p-0 cursor-pointer text-left">
+                                &larr; Back
+                            </button>
+                            <h1 className="!text-3xl !font-black text-[#063f2b] tracking-tight flex items-center gap-3 !mb-1">
+                                Order Details
+                            </h1>
+                            <div className="flex gap-2 mt-3">
+                                <span className="text-sm font-bold text-[#5f665f] bg-[#e6f4ea] px-3 py-1 rounded-full border border-[#d9dfda]">
+                                    {getOrderDisplayTitle(order.type, order.transport_method)}
+                                </span>
+                                <span className="text-sm font-bold text-white bg-[#063f2b] px-3 py-1 rounded-full uppercase tracking-wider shadow-sm">
+                                    {order.status.replace('_', ' ')}
+                                </span>
+                                {(order.status === 'Completed' || order.status === 'Cancelled') && order.updated_at && (
+                                    <span className="text-sm font-medium text-[#5f665f] italic ml-2">
+                                        {order.status} at {new Date(order.updated_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Action Buttons Container */}
+                        <div>
+                            {renderActionButtons()}
+                        </div>
+                    </div>
+
+                    {/* Info Grid: Customer & Logistics */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                        {/* Customer Info Card */}
+                        <div className="bg-white border border-[#d9dfda] rounded-xl p-6 shadow-sm">
+                            <h2 className="!text-xl !font-bold text-[#111111] !mb-4 border-b border-[#d9dfda] pb-2">Customer Information</h2>
+                            <div className="space-y-3">
+                                <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Name:</span>
+                                    <span className="font-bold text-[#111111]">{customer?.name || 'N/A'}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Email:</span>
+                                    <span className="font-bold text-[#111111]">{customer?.email || 'N/A'}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Phone:</span>
+                                    <span className="font-bold text-[#111111]">{customer?.phone_number || 'N/A'}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Logistics Info Card */}
+                        <div className="bg-white border border-[#d9dfda] rounded-xl p-6 shadow-sm">
+                            <h2 className="!text-xl !font-bold text-[#111111] !mb-4 border-b border-[#d9dfda] pb-2">Logistics Information</h2>
+                            <div className="space-y-3">
+                                <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Transport Method:</span>
+                                    <span className="font-bold text-[#087a4c]">{order.transport_method}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Scheduled Date:</span>
+                                    <span className="font-bold text-[#111111]">{order.scheduled_date || 'N/A'}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Scheduled Time:</span>
+                                    <span className="font-bold text-[#111111]">{formatTime(order.scheduled_time || '')}</span>
+                                </div>
+
+                                {/* Address Block (Only shows if delivery or pickup) */}
+                                {order.street && (
+                                    <div className="mt-4 pt-4 border-t border-[#d9dfda] bg-[#f5f7f2] p-3 rounded-md">
+                                        {(order.type === 'Customer Retrieval' || order.type === 'New Box') ?
+                                            <span className="text-[#5f665f] font-bold block text-sm mb-1">Delivery Address:</span> :
+                                            <span className="text-[#5f665f] font-bold block text-sm mb-1">Pick Up Address:</span>}
+                                        <p className="text-[#111111] font-medium">
+                                            {order.street}<br />
+                                            {order.city}, {order.state} {order.zip_code}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                    </div>
+
+                    {/* Boxes Section */}
+                    <div className="pt-6">
+                        <h2 className="!text-2xl !font-bold text-[#111111] !mb-6 flex items-center gap-2">
+                            Included Boxes <span className="bg-[#e6f4ea] text-[#087a4c] text-sm py-0.5 px-3 rounded-full">{boxes.length}</span>
+                        </h2>
+
+                        {boxes.length === 0 ? (
+                            <div className="bg-white p-8 border border-[#d9dfda] rounded-xl text-center shadow-sm">
+                                <p className="text-[#5f665f]">No boxes assigned to this order yet.</p>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                                {boxes.map((box) => (
+                                    <Link
+                                        key={box.box_id}
+                                        href={`/box/${box.box_id}`}
+                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group p-4 flex flex-col items-center justify-center aspect-square text-center"
+                                    >
+                                        <img
+                                            src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/Images/24%20x%2020%20x%2012%20box.jpeg'}
+                                            alt={box.name || `${box.size} Box`}
+                                            className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
+                                        />
+
+                                        <span
+                                            className="font-black text-lg text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
+                                            title={box.name || `${box.size} Box`}
+                                        >
+                                            {box.name || `${box.size} Box`}
+                                        </span>
+
+                                        <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider">
+                                            {box.status.replace('_', ' ')}
+                                        </span>
+                                        {/* Warehouse Storage Display */}
+                                        {box.warehouse_storage && (
+                                            <span className="text-xs font-bold text-[#c91e2d] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate" title={box.warehouse_storage}>
+                                                📍 {box.warehouse_storage}
+                                            </span>
+                                        )}
+                                    </Link>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                </div>
+            </div>
+
+            {/* --- UPDATE STATUS CONFIRMATION MODAL --- */}
+            {isConfirmModalOpen && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl relative text-center">
+
+                        <div className="mb-6">
+                            <h2 className="!text-2xl !font-black text-[#111111] !mb-2">Update Status?</h2>
+                            <p className="text-[#5f665f] text-sm">
+                                Are you sure you want to move this order to "{statusToUpdateTo}"?
+                            </p>
+                        </div>
+
+                        <div className="flex gap-4">
+                            <button
+                                onClick={() => setIsConfirmModalOpen(false)}
+                                className="flex-1 py-3 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={confirmUpdateOrderStatus}
+                                disabled={isUpdating}
+                                className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
+                            >
+                                {isUpdating ? 'Updating...' : 'Yes, Update'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </>
+    )
+}

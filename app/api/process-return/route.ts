@@ -120,13 +120,6 @@ export async function POST(request: Request) {
                 const newLarge = Math.max(0, (subscription.number_of_large_boxes || 0) - large_boxes)
                 const newSmall = Math.max(0, (subscription.number_of_small_boxes || 0) - small_boxes)
 
-                await supabaseAdmin
-                    .from('subscriptions')
-                    .update({
-                        number_of_large_boxes: newLarge,
-                        number_of_small_boxes: newSmall
-                    })
-                    .eq('user_id', userId)
 
                 // If subscription is totally empty, cancel all pending orders for this user
                 if (newLarge === 0 && newSmall === 0) {
@@ -138,6 +131,14 @@ export async function POST(request: Request) {
                         })
                         .eq('user_id', userId)
                         .not('status', 'in', '("Completed","Cancelled","In Transit")')
+
+                    await supabaseAdmin
+                        .from('subscriptions')
+                        .update({
+                            number_of_large_boxes: newLarge,
+                            number_of_small_boxes: newSmall
+                        })
+                        .eq('user_id', userId)
                 }
             }
 

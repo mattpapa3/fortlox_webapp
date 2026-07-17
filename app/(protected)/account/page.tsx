@@ -31,7 +31,7 @@ export default function AccountPage() {
     const [retrievalTime, setRetrievalTime] = useState('')
     const [intakeDate, setIntakeDate] = useState('')
     const [intakeTime, setIntakeTime] = useState('')
-    const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
     const [street, setStreet] = useState('')
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
@@ -375,10 +375,10 @@ export default function AccountPage() {
                                         <label className="block text-[#111111] font-bold mb-3">How are we exchanging these items?</label>
                                         <div className="flex gap-4">
                                             <label className="flex items-center gap-2 cursor-pointer">
-                                                <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => setTransportMethod('Customer')} /> Self Drop
+                                                <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} /> Fort Lox Pick Up
                                             </label>
                                             <label className="flex items-center gap-2 cursor-pointer">
-                                                <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} /> Fort Lox Pick Up
+                                                <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => setTransportMethod('Customer')} /> Self Drop
                                             </label>
                                         </div>
                                     </div>

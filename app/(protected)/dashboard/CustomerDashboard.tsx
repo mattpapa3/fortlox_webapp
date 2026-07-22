@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import { isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
@@ -10,9 +11,13 @@ const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 )
 
-// Helper to convert '14:37:00' to '2:37 PM'
+// Helper to convert '14:37:00' to '2:37 PM' or block windows
 const formatTime = (timeString: string) => {
     if (!timeString) return ''
+    if (timeString.startsWith('08:00')) return 'Morning (8-11 AM)'
+    if (timeString.startsWith('11:00')) return 'Afternoon (11 AM-2 PM)'
+    if (timeString.startsWith('14:00')) return 'Evening (2-5 PM)'
+
     const [hourStr, minuteStr] = timeString.split(':')
     if (!hourStr || !minuteStr) return timeString
     let hour = parseInt(hourStr, 10)
@@ -60,7 +65,10 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
     const [zip, setZip] = useState('')
+    const [signatureRequired, setSignatureRequired] = useState<boolean | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
+
+    const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string, order_id: string }[]>([])
 
     // Edit Order Modal State
     const [isEditOrderModalOpen, setIsEditOrderModalOpen] = useState(false)
@@ -81,11 +89,6 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [orderToCancel, setOrderToCancel] = useState<any>(null)
     const [isCancelling, setIsCancelling] = useState(false)
 
-    // Mark Ready Modal State
-    const [isReadyModalOpen, setIsReadyModalOpen] = useState(false)
-    const [orderToMarkReady, setOrderToMarkReady] = useState<any>(null)
-    const [isMarkingReady, setIsMarkingReady] = useState(false)
-
     const fetchCustomerData = async () => {
         setLoading(true)
         // Fetch Customer Boxes
@@ -105,7 +108,9 @@ export default function CustomerDashboard({ user }: { user: any }) {
             .order('created_at', { ascending: false })
 
         if (userOrders) {
-            const active = userOrders.filter(order => order.status !== 'Completed' && order.status !== 'Delivered' && order.status !== 'Stored' && order.status !== 'Cancelled')
+            const active = userOrders
+                .filter(order => order.status !== 'Completed' && order.status !== 'Delivered' && order.status !== 'Stored' && order.status !== 'Cancelled')
+                .sort((a, b) => (a.scheduled_date || '').localeCompare(b.scheduled_date || ''))
             const completed = userOrders.filter(order => order.status === 'Completed' || order.status === 'Delivered' || order.status === 'Stored' || order.status === 'Cancelled')
 
             setActiveOrders(active)
@@ -124,6 +129,19 @@ export default function CustomerDashboard({ user }: { user: any }) {
                 }
             }
         }
+
+        // Fetch upcoming booked slots to disable them in the calendar
+        const todayStr = new Date().toISOString().split('T')[0];
+        const { data: upcomingOrders } = await supabase
+            .from('orders')
+            .select('scheduled_date, scheduled_time, order_id')
+            .gte('scheduled_date', todayStr)
+            .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit'])
+
+        if (upcomingOrders) {
+            setBookedSlots(upcomingOrders.map(d => ({ date: d.scheduled_date, time: d.scheduled_time, order_id: d.order_id })))
+        }
+
         setLoading(false)
     }
 
@@ -154,6 +172,10 @@ export default function CustomerDashboard({ user }: { user: any }) {
             return alert("You cannot select a time in the past.");
         }
 
+        if (transportMethod === 'Fort Lox' && signatureRequired === null) {
+            return alert('Please select whether a signature is required upon delivery.');
+        }
+
         setIsSubmitting(true)
         try {
             const response = await fetch('/api/request', {
@@ -170,17 +192,28 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         street: transportMethod === 'Fort Lox' ? street : null,
                         city: transportMethod === 'Fort Lox' ? city : null,
                         state: transportMethod === 'Fort Lox' ? state : null,
-                        zip: transportMethod === 'Fort Lox' ? zip : null
+                        zip: transportMethod === 'Fort Lox' ? zip : null,
+                        signatureRequired
                     }
                 })
             })
 
-            if (response.ok) {
-                setIsRequestModalOpen(false)
-                window.location.reload()
+            const data = await response.json()
+
+            if (!response.ok) {
+                throw new Error(data.error || 'Failed to submit request')
             }
-        } catch (error) {
+
+            if (data.requiresCheckout && data.url) {
+                window.location.href = data.url
+                return
+            }
+
+            setIsRequestModalOpen(false)
+            window.location.reload()
+        } catch (error: any) {
             console.error("Submission failed", error)
+            alert(error.message)
         } finally {
             setIsSubmitting(false)
         }
@@ -188,7 +221,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
     const openRenameModal = (box: any) => {
         setBoxToRename(box)
-        setNewBoxName(box.name || `${box.size} Box`)
+        setNewBoxName(box.customer_name || `${box.size} Box`)
         setIsRenameModalOpen(true)
     }
 
@@ -199,13 +232,13 @@ export default function CustomerDashboard({ user }: { user: any }) {
         try {
             const { error } = await supabase
                 .from('boxes')
-                .update({ name: newBoxName, updated_at: new Date().toISOString() })
+                .update({ customer_name: newBoxName, updated_at: new Date().toISOString() })
                 .eq('box_id', boxToRename.box_id)
 
             if (error) throw error
 
             setBoxes(boxes.map(b =>
-                b.box_id === boxToRename.box_id ? { ...b, name: newBoxName } : b
+                b.box_id === boxToRename.box_id ? { ...b, customer_name: newBoxName } : b
             ))
 
             setIsRenameModalOpen(false)
@@ -302,15 +335,24 @@ export default function CustomerDashboard({ user }: { user: any }) {
         setIsCancelling(true)
 
         try {
-            const response = await fetch('/api/cancel-order', {
+            const isBoxReturn = orderToCancel.type === 'Box Return'
+            const apiUrl = isBoxReturn ? '/api/cancel-order' : '/api/cancel-delivery-request'
+
+            const response = await fetch(apiUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ orderId: orderToCancel.order_id })
             })
 
+            const data = await response.json()
+
             if (!response.ok) {
-                const data = await response.json()
                 throw new Error(data.error || 'Failed to cancel order')
+            }
+
+            if (data.requiresCheckout && data.url) {
+                window.location.href = data.url
+                return
             }
 
             setActiveOrders(activeOrders.filter(o => o.order_id !== orderToCancel.order_id))
@@ -400,16 +442,16 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             className="p-4 flex flex-col items-center justify-center aspect-square text-center w-full h-full"
                                         >
                                             <img
-                                                src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/Images/24%20x%2020%20x%2012%20box.jpeg'}
-                                                alt={box.name || `${box.size} Box`}
+                                                src={box.size === 'Large' ? '/assets/Images/36 x 24 x 16 box.png' : '/assets/Images/24 x 20 x 12 box.png'}
+                                                alt={box.customer_name || `${box.size} Box`}
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />
 
                                             <span
                                                 className="font-black text-lg text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
-                                                title={box.name || `${box.size} Box`}
+                                                title={box.customer_name || `${box.size} Box`}
                                             >
-                                                {box.name || `${box.size} Box`}
+                                                {box.customer_name || `${box.size} Box`}
                                             </span>
 
                                             <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider">
@@ -558,7 +600,18 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             {/* Step 2: Select Boxes */}
                             {requestType && (
                                 <div>
-                                    <label className="block text-[#111111] font-bold mb-2">Select Boxes</label>
+                                    <div className="flex justify-between items-center mb-2">
+                                        <label className="block text-[#111111] font-bold">Select Boxes</label>
+                                        {availableBoxes.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setSelectedBoxes(selectedBoxes.length === availableBoxes.length ? [] : availableBoxes.map(b => b.box_id))}
+                                                className="text-[#087a4c] text-sm font-bold hover:underline"
+                                            >
+                                                {selectedBoxes.length === availableBoxes.length ? 'Deselect All' : 'Select All'}
+                                            </button>
+                                        )}
+                                    </div>
                                     {availableBoxes.length === 0 ? (
                                         <div className="p-4 bg-[#f5f7f2] border border-[#d9dfda] rounded text-center text-[#5f665f]">
                                             No eligible boxes found for this request.
@@ -576,11 +629,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                     className={`group cursor-pointer p-3 border rounded text-center transition flex flex-col items-center justify-center ${selectedBoxes.includes(box.box_id) ? 'border-[#087a4c] bg-[#e6f4ea] shadow-inner' : 'border-[#d9dfda] hover:border-[#087a4c]'}`}
                                                 >
                                                     <img
-                                                        src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/Images/24%20x%2020%20x%2012%20box.jpeg'}
+                                                        src={box.size === 'Large' ? '/assets/Images/36 x 24 x 16 box.png' : '/assets/Images/24 x 20 x 12 box.png'}
                                                         alt={`${box.size} Box`}
                                                         className="h-16 w-auto mb-2 object-contain group-hover:scale-110 transition-transform mx-auto"
                                                     />
-                                                    <span className="font-bold text-sm block">{box.name}</span>
+                                                    <span className="font-bold text-sm block">{box.customer_name}</span>
                                                 </div>
                                             ))}
                                         </div>
@@ -592,9 +645,9 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             {selectedBoxes.length > 0 && (
 
                                 <div className="space-y-4 pt-4 border-t border-[#d9dfda]">
-                                    <label className="block text-[#111111] font-bold mb-2">Delivery Method</label>
+                                    {/* <label className="block text-[#111111] font-bold mb-2">Delivery Method</label> */}
 
-                                    <div className="flex gap-4">
+                                    {/* <div className="flex gap-4">
                                         <label className="flex items-center gap-2">
                                             <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} /> Fort Lox Pick Up
                                         </label>
@@ -608,12 +661,20 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             }} />
                                             {requestType === 'Fort Lox Retrieval' ? 'Self Drop' : 'Self Pick Up'}
                                         </label>
-                                    </div>
+                                    </div> */}
 
                                     <div className="flex gap-4">
-                                        <input type="date" min={new Date().toISOString().split('T')[0]} required value={scheduledDate} onChange={e => setScheduledDate(e.target.value)} className="flex-1 p-3 border border-[#d9dfda] rounded" />
-                                        <input type="time" required min={scheduledDate === new Date().toISOString().split('T')[0] ? new Date().toTimeString().slice(0, 5) : undefined} value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} className="flex-1 p-3 border border-[#d9dfda] rounded" />
+                                        <input type="date" min={new Date().toISOString().split('T')[0]} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
+                                        <select required disabled={!scheduledDate} value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} className={`flex-1 p-3 border border-[#d9dfda] rounded ${scheduledDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                            <option value="" disabled>Select Time Window</option>
+                                            <option value="08:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) || isTimeSlotPast(scheduledDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
+                                            <option value="11:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('11:00')) || isTimeSlotPast(scheduledDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
+                                            <option value="14:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) || isTimeSlotPast(scheduledDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
+                                        </select>
                                     </div>
+                                    {scheduledDate && bookedSlots.filter(s => s.date === scheduledDate).length >= 3 && (
+                                        <div className="text-[#c91e2d] text-sm font-bold mt-1">All time slots are booked for this date.</div>
+                                    )}
 
                                     {transportMethod === 'Fort Lox' && (
                                         <div className="space-y-3">
@@ -622,6 +683,37 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                 <input type="text" placeholder="City" required value={city} onChange={e => setCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded" />
                                                 <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded" />
                                                 <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded" />
+                                            </div>
+                                            <div className="flex flex-col gap-3 mt-4">
+                                                <label className="font-bold text-[#111111]">
+                                                    Require signature upon delivery? *
+                                                </label>
+                                                <div className="flex gap-4">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSignatureRequired(true)}
+                                                        className={`flex-1 py-2 rounded border font-bold transition ${signatureRequired === true ? 'border-[#087a4c] bg-[#e6f4ea] text-[#087a4c]' : 'border-[#d9dfda] bg-white text-[#5f665f]'}`}
+                                                    >
+                                                        Yes
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSignatureRequired(false)}
+                                                        className={`flex-1 py-2 rounded border font-bold transition ${signatureRequired === false ? 'border-[#087a4c] bg-[#e6f4ea] text-[#087a4c]' : 'border-[#d9dfda] bg-white text-[#5f665f]'}`}
+                                                    >
+                                                        No
+                                                    </button>
+                                                </div>
+                                                {signatureRequired === true && (
+                                                    <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                        {requestType === 'Customer Retrieval' ? 'If we are unable to receive signature during delivery there will be a $25 penalty fee and your items will not be delivered.' : 'If we are unable to receive signature during pick up there will be a $25 penalty fee and we will not pick up your boxes.'}
+                                                    </div>
+                                                )}
+                                                {signatureRequired === false && (
+                                                    <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                        {requestType === 'Customer Retrieval' ? 'When dropped off you will be responsible for all items.' : 'Please leave your items outside during pick up. You will be responsible for all items.'}
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     )}
@@ -647,7 +739,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
                         <form onSubmit={handleEditOrderSubmit} className="space-y-6">
 
-                            <div>
+                            {/* <div>
                                 <label className="block text-[#111111] font-bold mb-2">Transport Method</label>
                                 <div className="flex gap-4">
                                     <label className="flex items-center gap-2">
@@ -663,17 +755,25 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         }} /> {(editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') ? 'Self Pick Up' : 'Self Drop'}
                                     </label>
                                 </div>
-                            </div>
+                            </div> */}
 
                             {/* Date & Time */}
                             <div className="flex gap-4">
                                 <div className="flex-1">
                                     <label className="block text-[#111111] font-bold mb-2 text-sm">Date</label>
-                                    <input type="date" min={new Date().toISOString().split('T')[0]} required value={editDate} onChange={e => setEditDate(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                    <input type="date" min={new Date().toISOString().split('T')[0]} required value={editDate} onChange={e => { setEditDate(e.target.value); setEditTime(''); }} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
                                 </div>
                                 <div className="flex-1">
                                     <label className="block text-[#111111] font-bold mb-2 text-sm">Time</label>
-                                    <input type="time" required min={editDate === new Date().toISOString().split('T')[0] ? new Date().toTimeString().slice(0, 5) : undefined} value={editTime} onChange={e => setEditTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                    <select required disabled={!editDate} value={editTime} onChange={e => setEditTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none ${editDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                        <option value="" disabled>Select Time Window</option>
+                                        <option value="08:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('08:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('08:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
+                                        <option value="11:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('11:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('11:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
+                                        <option value="14:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('14:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('14:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
+                                    </select>
+                                    {editDate && bookedSlots.filter(s => s.date === editDate && s.order_id !== editingOrder.order_id).length >= 3 && (
+                                        <div className="text-[#c91e2d] text-xs font-bold mt-2">All time slots are booked for this date.</div>
+                                    )}
                                 </div>
                             </div>
 
@@ -712,8 +812,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                         }}
                                                         className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#087a4c] bg-[#e6f4ea] shadow-inner' : 'border-[#d9dfda] hover:border-[#087a4c]'}`}
                                                     >
-                                                        <span className="font-bold text-sm block line-clamp-1" title={box.name || `${box.size} Box`}>
-                                                            {box.name || `${box.size} Box`}
+                                                        <span className="font-bold text-sm block line-clamp-1" title={box.customer_name || `${box.size} Box`}>
+                                                            {box.customer_name || `${box.size} Box`}
                                                         </span>
                                                     </div>
                                                 )
@@ -744,6 +844,22 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             <h3 className="text-2xl font-black text-[#111111] mb-2">Cancel Request?</h3>
                             <p className="text-[#5f665f] text-sm">
                                 Are you sure you want to cancel this request? This action cannot be undone.
+                                <br /><br />
+                                {(() => {
+                                    const isPast24Hours = orderToCancel && ((new Date().getTime() - new Date(orderToCancel.created_at).getTime()) / (1000 * 60 * 60) >= 24);
+                                    if (isPast24Hours) {
+                                        return (
+                                            <>
+                                                <strong className="text-[#c91e2d]">Cancelling this request will incur a $25 cancellation fee.</strong> We will attempt to charge your card on file automatically. If no card is on file, you will be redirected to checkout to pay the fee.
+                                            </>
+                                        );
+                                    }
+                                    return (
+                                        <>
+                                            <strong className="text-[#087a4c]">Because you are cancelling within 24 hours of placing the order, there is no cancellation fee.</strong>
+                                        </>
+                                    );
+                                })()}
                             </p>
                         </div>
 

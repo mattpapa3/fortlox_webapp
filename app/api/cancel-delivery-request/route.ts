@@ -1,0 +1,119 @@
+import { NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+import Stripe from 'stripe'
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })
+
+const supabaseAdmin = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+)
+
+export async function POST(request: Request) {
+    try {
+        const { orderId } = await request.json()
+        if (!orderId) throw new Error("Missing orderId")
+
+        // 1. Fetch the order details
+        const { data: order, error: orderError } = await supabaseAdmin
+            .from('orders')
+            .select('*')
+            .eq('order_id', orderId)
+            .single()
+
+        if (orderError || !order) throw new Error("Order not found")
+
+        // 2. Prevent cancelling if not allowed
+        if (['In Transit', 'Completed', 'Cancelled'].includes(order.status)) {
+            throw new Error("You cannot cancel an order that is already in transit or completed.")
+        }
+
+        const userId = order.user_id
+
+        // 3. Free Cancellation within 24 Hours
+        const orderAgeInHours = (new Date().getTime() - new Date(order.created_at).getTime()) / (1000 * 60 * 60);
+        if (orderAgeInHours < 24) {
+            const { error: cancelError } = await supabaseAdmin
+                .from('orders')
+                .update({ status: 'Cancelled', updated_at: new Date().toISOString() })
+                .eq('order_id', orderId)
+
+            if (cancelError) throw cancelError;
+            return NextResponse.json({ success: true })
+        }
+
+        // 4. Fetch user's Stripe customer ID from subscriptions
+        const { data: subData, error: subError } = await supabaseAdmin
+            .from('subscriptions')
+            .select('stripe_customer_id')
+            .eq('user_id', userId)
+            .single()
+
+        if (subError || !subData?.stripe_customer_id) {
+            throw new Error("Could not find Stripe customer ID.")
+        }
+
+        const customerId = subData.stripe_customer_id
+        const customer = await stripe.customers.retrieve(customerId)
+
+        // 4. Check if customer has a default payment method
+        const hasDefaultPaymentMethod = (customer as Stripe.Customer).invoice_settings?.default_payment_method != null
+
+        // 5. Try automatic charge if a payment method exists
+        if (hasDefaultPaymentMethod) {
+            try {
+                await stripe.invoiceItems.create({
+                    customer: customerId,
+                    pricing: {
+                        price: process.env.STRIPE_PRICE_CANCEL_ORDER_FEE
+                    },
+                    description: `Cancellation Fee for Order ${orderId}`
+                })
+
+                const invoice = await stripe.invoices.create({
+                    customer: customerId,
+                    auto_advance: true,
+                    collection_method: 'charge_automatically',
+                    description: 'Order Cancellation Fee'
+                })
+
+                const paidInvoice = await stripe.invoices.pay(invoice.id)
+                
+                if (paidInvoice.status === 'paid') {
+                    // Update order status to Cancelled immediately
+                    await supabaseAdmin
+                        .from('orders')
+                        .update({ status: 'Cancelled', updated_at: new Date().toISOString() })
+                        .eq('order_id', orderId)
+
+                    return NextResponse.json({ success: true })
+                }
+            } catch (err: any) {
+                console.error("Automatic cancellation charge failed, falling back to checkout session:", err.message)
+                // Proceed to fallback checkout session
+            }
+        }
+
+        // 6. Fallback: Create Checkout Session for the cancellation fee
+        const session = await stripe.checkout.sessions.create({
+            customer: customerId,
+            mode: 'payment',
+            line_items: [{
+                price: process.env.STRIPE_PRICE_CANCEL_ORDER_FEE,
+                quantity: 1,
+            }],
+            success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?cancel_success=true&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?cancel_error=true`,
+            metadata: {
+                type: 'cancel_delivery_request',
+                order_id: orderId
+            }
+        })
+
+        return NextResponse.json({ requiresCheckout: true, url: session.url })
+
+    } catch (error: any) {
+        console.error('Cancel Delivery Request Error:', error)
+        return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+}

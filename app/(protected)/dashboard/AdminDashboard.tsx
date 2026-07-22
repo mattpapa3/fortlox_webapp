@@ -23,9 +23,13 @@ const localizer = dateFnsLocalizer({
     locales,
 })
 
-// Helper to convert '14:37:00' to '2:37 PM'
+// Helper to convert '14:37:00' to '2:37 PM' or block windows
 const formatTime = (timeString: string) => {
     if (!timeString) return ''
+    if (timeString.startsWith('08:00')) return 'Morning (8-11 AM)'
+    if (timeString.startsWith('11:00')) return 'Afternoon (11 AM-2 PM)'
+    if (timeString.startsWith('14:00')) return 'Evening (2-5 PM)'
+
     const [hourStr, minuteStr] = timeString.split(':')
     if (!hourStr || !minuteStr) return timeString
     let hour = parseInt(hourStr, 10)
@@ -80,6 +84,14 @@ export default function AdminDashboard({ user }: { user: any }) {
         cancelled: true
     })
 
+    const [customerSearchQuery, setCustomerSearchQuery] = useState('')
+
+    // Rename Box States
+    const [isRenameModalOpen, setIsRenameModalOpen] = useState(false)
+    const [boxToRename, setBoxToRename] = useState<any>(null)
+    const [newBoxName, setNewBoxName] = useState('')
+    const [isRenaming, setIsRenaming] = useState(false)
+
     useEffect(() => {
         const scheduled = adminOrders.filter(o => o.status !== 'Waiting for Approval')
 
@@ -104,7 +116,7 @@ export default function AdminDashboard({ user }: { user: any }) {
         const formattedEvents = filteredScheduled.map(order => {
             const startDate = new Date(`${order.scheduled_date}T${order.scheduled_time || '12:00:00'}`)
             const endDate = new Date(startDate)
-            endDate.setHours(startDate.getHours() + 1)
+            endDate.setHours(startDate.getHours() + 3)
 
             const title = getOrderDisplayTitle(order.type, order.transport_method);
 
@@ -167,14 +179,44 @@ export default function AdminDashboard({ user }: { user: any }) {
 
         if (boxesData) {
             setAdminBoxes(boxesData)
+            setLoading(false)
         }
-
-        setLoading(false)
     }
 
     useEffect(() => {
         fetchAdminData()
-    }, [])
+    }, [supabase])
+
+    const openRenameModal = (e: React.MouseEvent, box: any) => {
+        e.preventDefault()
+        setBoxToRename(box)
+        setNewBoxName(box.admin_name || `${box.size} Box`)
+        setIsRenameModalOpen(true)
+    }
+
+    const handleRenameSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!boxToRename) return
+        setIsRenaming(true)
+        try {
+            const { error } = await supabase
+                .from('boxes')
+                .update({ admin_name: newBoxName, updated_at: new Date().toISOString() })
+                .eq('box_id', boxToRename.box_id)
+
+            if (error) throw error
+
+            setAdminBoxes(adminBoxes.map(b =>
+                b.box_id === boxToRename.box_id ? { ...b, admin_name: newBoxName } : b
+            ))
+
+            setIsRenameModalOpen(false)
+        } catch (error) {
+            console.error("Rename failed", error)
+        } finally {
+            setIsRenaming(false)
+        }
+    }
 
     const handleApprove = async (orderId: string) => {
         const { error } = await supabase
@@ -197,7 +239,7 @@ export default function AdminDashboard({ user }: { user: any }) {
         fetchAdminData()
     }
 
-    if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#f5f7f2]">Loading...</div>
+    if (loading && adminOrders.length === 0) return <div className="min-h-screen flex items-center justify-center bg-[#f5f7f2]">Loading...</div>
 
     const AdminOrderCard = ({ order }: { order: any }) => (
         <Link
@@ -249,7 +291,7 @@ export default function AdminDashboard({ user }: { user: any }) {
     return (
         <>
             <Navbar />
-            <div className="min-h-screen bg-[#f5f7f2] pt-32 pb-12 px-4 sm:px-6 lg:px-8 font-sans">
+            <main className="min-h-screen bg-[#f5f7f2] pt-32 pb-12 px-4 sm:px-6 lg:px-8 font-sans">
                 <div className="max-w-7xl mx-auto space-y-8">
 
                     {/* --- TAB NAVIGATION --- */}
@@ -299,10 +341,10 @@ export default function AdminDashboard({ user }: { user: any }) {
                                     <input type="checkbox" checked={calendarFilters.fortLox} onChange={(e) => setCalendarFilters(prev => ({ ...prev, fortLox: e.target.checked }))} className="accent-[#3b82f6] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#3b82f6] rounded-sm"></div> Fort Lox Delivery/Pick Up</div>
                                 </label>
-                                <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
+                                {/* <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.customer} onChange={(e) => setCalendarFilters(prev => ({ ...prev, customer: e.target.checked }))} className="accent-[#eab308] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#eab308] rounded-sm"></div> Customer Pick Up/Drop Off</div>
-                                </label>
+                                </label> */}
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.inTransit} onChange={(e) => setCalendarFilters(prev => ({ ...prev, inTransit: e.target.checked }))} className="accent-[#f97316] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#f97316] rounded-sm"></div> In Transit</div>
@@ -381,7 +423,16 @@ export default function AdminDashboard({ user }: { user: any }) {
                     {/* --- CUSTOMERS DIRECTORY --- */}
                     {activeTab === 'Customers' && (
                         <div className="bg-white p-6 rounded-xl border border-[#d9dfda] shadow-sm">
-                            <h2 className="text-2xl font-black text-[#111111] mb-6">Customer Directory</h2>
+                            <div className="flex justify-between items-center mb-6">
+                                <h2 className="text-2xl font-black text-[#111111]">Customer Directory</h2>
+                                <input
+                                    type="text"
+                                    placeholder="Search by name..."
+                                    value={customerSearchQuery}
+                                    onChange={e => setCustomerSearchQuery(e.target.value)}
+                                    className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c] w-64 text-sm"
+                                />
+                            </div>
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left border-collapse">
                                     <thead>
@@ -393,7 +444,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[#f5f7f2]">
-                                        {adminCustomers.map(customer => (
+                                        {adminCustomers.filter(c => !customerSearchQuery || (c.name || 'Unknown').toLowerCase().includes(customerSearchQuery.toLowerCase())).map(customer => (
                                             <tr key={customer.user_id} className="hover:bg-[#f5f7f2] transition">
                                                 <td className="py-4 font-bold text-[#111111]">{customer.name || 'Unknown'}</td>
                                                 <td className="py-4 text-[#5f665f]">{customer.email}</td>
@@ -406,9 +457,9 @@ export default function AdminDashboard({ user }: { user: any }) {
                                                 </td>
                                             </tr>
                                         ))}
-                                        {adminCustomers.length === 0 && (
+                                        {adminCustomers.filter(c => !customerSearchQuery || (c.name || 'Unknown').toLowerCase().includes(customerSearchQuery.toLowerCase())).length === 0 && (
                                             <tr>
-                                                <td colSpan={5} className="py-8 text-center text-[#5f665f]">No customers with active boxes found.</td>
+                                                <td colSpan={5} className="py-8 text-center text-[#5f665f]">No customers found.</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -423,36 +474,47 @@ export default function AdminDashboard({ user }: { user: any }) {
                             <h2 className="text-2xl font-black text-[#111111]">Inventory ({adminBoxes.length} Boxes)</h2>
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                                 {adminBoxes.map(box => (
-                                    <Link key={box.box_id} href={`/box/${box.box_id}`} className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition group block">
-                                        <div className="bg-[#f5f7f2] aspect-square flex items-center justify-center p-4">
-                                            <img
-                                                src={box.size === 'Small' ? '/assets/Images/24 x 20 x 12 box.png' : '/assets/Images/36 x 24 x 16 box.png'}
-                                                alt={`${box.size} box`}
-                                                className="max-h-full object-contain group-hover:scale-105 transition-transform"
-                                            />
-                                        </div>
-                                        <div className="p-4 border-t border-[#d9dfda]">
-                                            <h3 className="font-bold text-[#111111] text-lg mb-1">{box.name || 'Unnamed Box'}</h3>
-                                            <div className="flex flex-col gap-2 mt-3">
-                                                <span className={`px-2 py-1 text-xs font-bold rounded w-fit ${box.status === 'In Storage' ? 'bg-[#e6f4ea] text-[#087a4c]' :
-                                                    box.status === 'With Customer' ? 'bg-[#eef8fb] text-[#1688c7]' :
-                                                        'bg-[#f5f7f2] text-[#5f665f]'
-                                                    }`}>
-                                                    {box.status || 'Unknown Status'}
-                                                </span>
-                                                {box.warehouse_storage && (
-                                                    <span className="text-xs text-[#5f665f] font-medium flex items-center gap-1">
-                                                        📍 {box.warehouse_storage}
-                                                    </span>
-                                                )}
-                                                {box.profiles?.email && (
-                                                    <span className="text-xs text-[#5f665f] font-medium flex items-center gap-1 truncate mt-1" title={box.profiles.email}>
-                                                        📧 {box.profiles.email}
-                                                    </span>
-                                                )}
+                                    <div key={box.box_id} className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group block">
+                                        <Link href={`/box/${box.box_id}`} className="block h-full w-full">
+                                            <div className="bg-[#f5f7f2] aspect-square flex items-center justify-center p-4">
+                                                <img
+                                                    src={box.size === 'Small' ? '/assets/Images/24 x 20 x 12 box.png' : '/assets/Images/36 x 24 x 16 box.png'}
+                                                    alt={`${box.size} box`}
+                                                    className="max-h-full object-contain group-hover:scale-105 transition-transform"
+                                                />
                                             </div>
-                                        </div>
-                                    </Link>
+                                            <div className="p-4 border-t border-[#d9dfda]">
+                                                <div className="flex justify-between items-start mb-1">
+                                                    <h3 className="font-bold text-[#111111] text-lg pr-2 leading-tight">{box.admin_name || 'Unnamed Box'}</h3>
+                                                    <button
+                                                        onClick={(e) => openRenameModal(e, box)}
+                                                        className="p-1 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-10 -mt-1 -mr-1"
+                                                        title="Rename Box"
+                                                    >
+                                                        ✏️
+                                                    </button>
+                                                </div>
+                                                <div className="flex flex-col gap-2 mt-3">
+                                                    <span className={`px-2 py-1 text-xs font-bold rounded w-fit ${box.status === 'In Storage' ? 'bg-[#e6f4ea] text-[#087a4c]' :
+                                                        box.status === 'With Customer' ? 'bg-[#eef8fb] text-[#1688c7]' :
+                                                            'bg-[#f5f7f2] text-[#5f665f]'
+                                                        }`}>
+                                                        {box.status || 'Unknown Status'}
+                                                    </span>
+                                                    {box.warehouse_storage && (
+                                                        <span className="text-xs text-[#5f665f] font-medium flex items-center gap-1">
+                                                            📍 {box.warehouse_storage}
+                                                        </span>
+                                                    )}
+                                                    {box.profiles?.email && (
+                                                        <span className="text-xs text-[#5f665f] font-medium flex items-center gap-1 truncate mt-1" title={box.profiles.email}>
+                                                            📧 {box.profiles.email}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </Link>
+                                    </div>
                                 ))}
                                 {adminBoxes.length === 0 && (
                                     <div className="col-span-full py-12 text-center text-[#5f665f] bg-white rounded-xl border border-[#d9dfda]">
@@ -489,10 +551,16 @@ export default function AdminDashboard({ user }: { user: any }) {
                                     <span className="text-[#5f665f] font-medium">Date & Time</span>
                                     <span className="font-bold text-[#111111]">{selectedEvent.scheduled_date} @ {formatTime(selectedEvent.scheduled_time)}</span>
                                 </div>
-                                <div className="flex justify-between">
+                                <div className="flex justify-between border-b border-[#f5f7f2] pb-3">
                                     <span className="text-[#5f665f] font-medium">Status</span>
                                     <span className="bg-[#e6f4ea] text-[#087a4c] px-3 py-1 rounded-full text-xs font-bold border border-[#087a4c]">
                                         {selectedEvent.status}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Signature Required</span>
+                                    <span className="font-bold text-[#111111]">
+                                        {selectedEvent.signature_required ? 'Yes' : 'No'}
                                     </span>
                                 </div>
                                 {selectedEvent.street && (
@@ -519,7 +587,42 @@ export default function AdminDashboard({ user }: { user: any }) {
                     </div>
                 )}
 
-            </div>
+                {/* --- RENAME BOX MODAL --- */}
+                {isRenameModalOpen && (
+                    <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                        <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl">
+                            <div className="flex justify-between items-center mb-6">
+                                <h3 className="text-2xl font-black text-[#063f2b]">Rename Box</h3>
+                                <button onClick={() => setIsRenameModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
+                            </div>
+
+                            <form onSubmit={handleRenameSubmit} className="space-y-4">
+                                <div>
+                                    <label className="block text-[#111111] font-bold mb-2">Admin Box Name</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        maxLength={30}
+                                        value={newBoxName}
+                                        onChange={e => setNewBoxName(e.target.value)}
+                                        className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                                        placeholder="e.g., Rack A1"
+                                    />
+                                </div>
+
+                                <button
+                                    type="submit"
+                                    disabled={isRenaming}
+                                    className="w-full py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition mt-2 shadow-md"
+                                >
+                                    {isRenaming ? 'Saving...' : 'Save Name'}
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                )}
+
+            </main>
         </>
     )
 }

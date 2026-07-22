@@ -5,7 +5,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 
-type AuthView = 'sign_in' | 'sign_up' | 'onboarding'
+type AuthView = 'sign_in' | 'sign_up' | 'verify_email' | 'onboarding'
 
 export default function LoginPage() {
 
@@ -26,6 +26,7 @@ export default function LoginPage() {
     // Form Fields State
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
+    const [verificationCode, setVerificationCode] = useState('')
     const [fullName, setFullName] = useState('')
     const [phoneNumber, setPhoneNumber] = useState('')
 
@@ -38,7 +39,9 @@ export default function LoginPage() {
         if (view === 'sign_in') {
             const { error } = await supabase.auth.signInWithPassword({ email, password })
             if (error) {
-                setError(error.message)
+                console.error("Auth Error:", error)
+                const errorMessage = error.message && error.message !== '{}' ? error.message : 'An unexpected error occurred. Check the console for details.'
+                setError(errorMessage)
                 setLoading(false)
             } else {
                 router.push('/')
@@ -46,12 +49,37 @@ export default function LoginPage() {
         } else if (view === 'sign_up') {
             const { data, error } = await supabase.auth.signUp({ email, password })
             if (error) {
-                setError(error.message)
+                console.error("Auth Error:", error)
+                const errorMessage = error.message && error.message !== '{}' ? error.message : 'An unexpected error occurred. Check the console for details.'
+                setError(errorMessage)
                 setLoading(false)
             } else if (data.user) {
-                setView('onboarding')
+                setView('verify_email')
                 setLoading(false)
             }
+        }
+    }
+
+    // Handle the email OTP verification
+    const handleVerifyEmail = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setLoading(true)
+        setError(null)
+
+        const { data, error } = await supabase.auth.verifyOtp({
+            email,
+            token: verificationCode,
+            type: 'signup'
+        })
+
+        if (error) {
+            console.error("Auth Error:", error)
+            const errorMessage = error.message && error.message !== '{}' ? error.message : 'An unexpected error occurred. Check the console for details.'
+            setError(errorMessage)
+            setLoading(false)
+        } else if (data.session) {
+            setView('onboarding')
+            setLoading(false)
         }
     }
 
@@ -67,15 +95,15 @@ export default function LoginPage() {
         //     return
         // }
 
-        const { data: existingProfile } = await supabase.from('profiles').select('phone_number').eq('phone_number', phoneNumber)
-        console.log(phoneNumber)
-        console.log(existingProfile)
+        // const { data: existingProfile } = await supabase.from('profiles').select('phone_number').eq('phone_number', phoneNumber)
+        // console.log(phoneNumber)
+        // console.log(existingProfile)
 
-        if (existingProfile && existingProfile.length > 0) {
-            setError('Phone number already exists.')
-            setLoading(false)
-            return
-        }
+        // if (existingProfile && existingProfile.length > 0) {
+        //     setError('Phone number already exists.')
+        //     setLoading(false)
+        //     return
+        // }
 
         const { data: { user } } = await supabase.auth.getUser()
 
@@ -91,7 +119,11 @@ export default function LoginPage() {
             ])
 
             if (error) {
-                setError(error.message)
+                if (error.code === '23505') {
+                    setError('That phone number is already registered to another account.')
+                } else {
+                    setError(error.message || 'An error occurred while creating your profile.')
+                }
                 setLoading(false)
             } else {
                 router.push('/')
@@ -143,7 +175,7 @@ export default function LoginPage() {
                         margin: 0,
                         lineHeight: 1.2
                     }}>
-                        {view === 'onboarding' ? 'Almost Done!' : 'Welcome to Fort Lox'}
+                        {view === 'onboarding' ? 'Almost Done!' : view === 'verify_email' ? 'Check Your Email' : 'Welcome to Fort Lox'}
                     </h1>
                 </div>
 
@@ -155,7 +187,7 @@ export default function LoginPage() {
                 )}
 
                 {/* Step 1: Authentication View (Sign In / Sign Up) */}
-                {view !== 'onboarding' ? (
+                {(view === 'sign_in' || view === 'sign_up') && (
                     <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
 
                         <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -196,8 +228,40 @@ export default function LoginPage() {
                             )}
                         </div>
                     </form>
-                ) : (
-                    /* Step 2: In-place Onboarding View */
+                )}
+
+                {/* Step 2: Verify Email View */}
+                {view === 'verify_email' && (
+                    <form onSubmit={handleVerifyEmail} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
+                        <div style={{ width: '50%', margin: '0 auto', textAlign: 'center', color: '#5f665f', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
+                            Type in the 8-digit verification code sent to {email}.
+                        </div>
+
+                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Verification Code</label>
+                            <input
+                                type="text"
+                                required
+                                value={verificationCode}
+                                onChange={(e) => setVerificationCode(e.target.value)}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%', textAlign: 'center', letterSpacing: '2px', fontSize: '18px' }}
+                                maxLength={8}
+                                placeholder="12345678"
+                            />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={loading}
+                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', backgroundColor: '#c91e2d', color: '#ffffff', fontWeight: 800, borderRadius: '999px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                        >
+                            {loading ? 'Verifying...' : 'Verify Email'}
+                        </button>
+                    </form>
+                )}
+
+                {/* Step 3: In-place Onboarding View */}
+                {view === 'onboarding' && (
                     <form onSubmit={handleOnboarding} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
                         <div style={{ width: '50%', margin: '0 auto', textAlign: 'center', color: '#5f665f', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
                             Just a few details to finish setting up your profile.
@@ -232,7 +296,7 @@ export default function LoginPage() {
                             disabled={loading}
                             style={{ width: '50%', margin: '8px auto 0', padding: '12px', backgroundColor: '#087a4c', color: '#ffffff', fontWeight: 800, borderRadius: '999px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
-                            {'Sign Up'}
+                            {'Complete Sign Up'}
                         </button>
                     </form>
                 )}

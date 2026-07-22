@@ -101,7 +101,7 @@ export async function POST(request: Request) {
                 .from('boxes')
                 .update({
                     user_id: null,
-                    name: null,
+                    customer_name: null,
                     updated_at: new Date().toISOString()
                 })
                 .in('box_id', emptyBoxIds)
@@ -218,6 +218,7 @@ export async function POST(request: Request) {
                     city: logistics.transportMethod === 'Fort Lox' ? logistics.city : null,
                     state: logistics.transportMethod === 'Fort Lox' ? logistics.state : null,
                     zip_code: logistics.transportMethod === 'Fort Lox' ? logistics.zip : null,
+                    signature_required: logistics.signatureRequired ? true : false,
                 }])
                 .select('order_id')
                 .single()
@@ -242,6 +243,7 @@ export async function POST(request: Request) {
                     city: logistics.transportMethod === 'Fort Lox' ? logistics.city : null,
                     state: logistics.transportMethod === 'Fort Lox' ? logistics.state : null,
                     zip_code: logistics.transportMethod === 'Fort Lox' ? logistics.zip : null,
+                    signature_required: logistics.signatureRequired ? true : false,
                 }])
                 .select('order_id')
                 .single()

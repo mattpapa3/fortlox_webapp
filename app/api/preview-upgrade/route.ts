@@ -8,7 +8,7 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { stripeSubscriptionId, newItems } = body
+        const { stripeSubscriptionId, newItems, deliveryAddOn } = body
 
         // 1. Get the current subscription
         const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId)
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
         const itemsToUpdate: any[] = []
         const oldItems = subscription.items.data;
         const newItemsList = [...newItems]; // clone so we can consume it
-        
+
         oldItems.forEach(oldItem => {
             if (newItemsList.length > 0) {
                 // Match this old item with a new item to preserve its credit proration
@@ -35,7 +35,7 @@ export async function POST(request: Request) {
                 });
             }
         });
-        
+
         // If there are still new items left, they are pure additions
         newItemsList.forEach((newItem: any) => {
             itemsToUpdate.push({
@@ -73,7 +73,13 @@ export async function POST(request: Request) {
         }
 
         // Add up all the recurring line items (This is the clean new monthly rate)
-        const nextMonthTotal = recurringItems.reduce((sum, line) => sum + line.amount, 0)
+        let nextMonthTotal = recurringItems.reduce((sum, line) => sum + line.amount, 0)
+
+        // 5. Add Delivery Add-On Manually (Not Prorated)
+        if (deliveryAddOn) {
+            amountDueToday += 2500; // $25 one-off fee today
+            nextMonthTotal += 2500; // $25 recurring going forward
+        }
 
         // Return the exact separated amounts (divided by 100 to convert cents to dollars)
         return NextResponse.json({

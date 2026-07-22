@@ -1,12 +1,14 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState, useEffect } from 'react'
+import { isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 
 export default function AccountPage() {
     const router = useRouter()
+    const searchParams = useSearchParams()
     const [user, setUser] = useState<any>(null)
     const [profile, setProfile] = useState<any>(null)
     const [subscription, setSubscription] = useState<any>(null)
@@ -36,15 +38,27 @@ export default function AccountPage() {
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
     const [zip, setZip] = useState('')
+    const [signatureRequired, setSignatureRequired] = useState<boolean | null>(null)
 
     // Date Boundary States
     const [minDate, setMinDate] = useState('')
     const [maxDate, setMaxDate] = useState('')
 
+    const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string, order_id: string }[]>([])
+
     const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
     )
+
+    useEffect(() => {
+        if (searchParams.get('cancellation_success') === 'true') {
+            // Restore UI state for the success step 
+            // Note: Since we use local state for boxes, we'll just set step to 4. 
+            // The user will see a generic success message.
+            setWizardStep(4)
+        }
+    }, [searchParams])
 
     useEffect(() => {
         const fetchAccountData = async () => {
@@ -97,6 +111,17 @@ export default function AccountPage() {
                 }
             } catch (err) {
                 console.error("Failed to fetch billing cycle", err)
+            }
+
+            // Fetch upcoming booked slots to disable them in the calendar
+            const { data: upcomingOrders } = await supabase
+                .from('orders')
+                .select('scheduled_date, scheduled_time, order_id')
+                .gte('scheduled_date', today)
+                .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit'])
+
+            if (upcomingOrders) {
+                setBookedSlots(upcomingOrders.map((d: any) => ({ date: d.scheduled_date, time: d.scheduled_time, order_id: d.order_id })))
             }
 
             setLoading(false)
@@ -167,6 +192,7 @@ export default function AccountPage() {
             if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time for us to deliver your boxes.")
             if (!intakeDate || !intakeTime) return alert("Please provide a date and time for you to return the empty boxes.")
             if (transportMethod === 'Fort Lox' && (!street || !city || !state || !zip)) return alert("Please fill out the complete delivery address.")
+            if (transportMethod === 'Fort Lox' && signatureRequired === null) return alert("Please select whether a signature is required upon delivery/pickup.")
 
             setWizardStep(3)
         }
@@ -176,23 +202,47 @@ export default function AccountPage() {
         setIsSavingProfile(true) // Reusing this loading state to disable the button
 
         try {
+            const logisticsData = {
+                transportMethod,
+                retrievalDate: needsRetrieval ? retrievalDate : null,
+                retrievalTime: needsRetrieval ? retrievalTime : null,
+                intakeDate: needsOrder.length > 0 ? intakeDate : null,
+                intakeTime: needsOrder.length > 0 ? intakeTime : null,
+                street,
+                city,
+                state,
+                zip,
+                signatureRequired
+            }
+            const selectedBoxObjects = boxes.filter(b => selectedBoxes.includes(b.box_id))
+
+            // If they need retrieval but don't have the delivery add-on, charge the $25 one-off fee
+            if (needsRetrieval && !subscription?.delivery_add_on) {
+                const checkoutResponse = await fetch('/api/checkout-delivery-fee', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId: user.id,
+                        selectedBoxes: selectedBoxObjects,
+                        logistics: logisticsData
+                    })
+                })
+
+                const checkoutData = await checkoutResponse.json()
+                if (!checkoutResponse.ok) throw new Error(checkoutData.error || "Failed to initiate checkout")
+                
+                window.location.href = checkoutData.url
+                return; // Stop execution here, user is redirecting
+            }
+
+            // Otherwise, proceed directly to process-return
             const response = await fetch('/api/process-return', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     userId: user.id,
-                    selectedBoxes: boxes.filter(b => selectedBoxes.includes(b.box_id)),
-                    logistics: {
-                        transportMethod,
-                        retrievalDate: needsRetrieval ? retrievalDate : null,
-                        retrievalTime: needsRetrieval ? retrievalTime : null,
-                        intakeDate: needsOrder.length > 0 ? intakeDate : null,
-                        intakeTime: needsOrder.length > 0 ? intakeTime : null,
-                        street,
-                        city,
-                        state,
-                        zip
-                    }
+                    selectedBoxes: selectedBoxObjects,
+                    logistics: logisticsData
                 })
             })
 
@@ -209,6 +259,16 @@ export default function AccountPage() {
         } finally {
             setIsSavingProfile(false)
         }
+    }
+
+    const getMinIntakeDate = () => {
+        if (retrievalDate) {
+            // Add 1 day to retrieval date to prevent same-day scheduling
+            const date = new Date(retrievalDate + 'T00:00:00');
+            date.setDate(date.getDate() + 1);
+            return date.toISOString().split('T')[0];
+        }
+        return minDate;
     }
 
     if (loading) return <div className="min-h-screen bg-[#f5f7f2]" />
@@ -371,7 +431,7 @@ export default function AccountPage() {
                                 <div className="space-y-6">
 
                                     {/* Transport Method Toggle */}
-                                    <div>
+                                    {/* <div>
                                         <label className="block text-[#111111] font-bold mb-3">How are we exchanging these items?</label>
                                         <div className="flex gap-4">
                                             <label className="flex items-center gap-2 cursor-pointer">
@@ -381,7 +441,7 @@ export default function AccountPage() {
                                                 <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => setTransportMethod('Customer')} /> Self Drop
                                             </label>
                                         </div>
-                                    </div>
+                                    </div> */}
 
                                     {/* Only show Retrieval requirement if they selected a box that is currently in storage */}
                                     {needsRetrieval && (
@@ -396,11 +456,19 @@ export default function AccountPage() {
                                                     // Retrieval cannot happen after the Intake date OR the Max date
                                                     max={intakeDate || maxDate}
                                                     value={retrievalDate}
-                                                    onChange={e => setRetrievalDate(e.target.value)}
+                                                    onChange={e => { setRetrievalDate(e.target.value); setRetrievalTime(''); }}
                                                     className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]"
                                                 />
-                                                <input type="time" required min={retrievalDate === new Date().toISOString().split('T')[0] ? new Date().toTimeString().slice(0, 5) : undefined} value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                                <select required disabled={!retrievalDate} value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] ${retrievalDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                                    <option value="" disabled>Select Time Window</option>
+                                                    <option value="08:00" disabled={bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('08:00')) || isTimeSlotPast(retrievalDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
+                                                    <option value="11:00" disabled={bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('11:00')) || isTimeSlotPast(retrievalDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
+                                                    <option value="14:00" disabled={bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('14:00')) || isTimeSlotPast(retrievalDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
+                                                </select>
                                             </div>
+                                            {retrievalDate && bookedSlots.filter(s => s.date === retrievalDate).length >= 3 && (
+                                                <div className="text-[#c91e2d] text-sm font-bold mt-1">All time slots are booked for this date.</div>
+                                            )}
                                         </div>
                                     )}
 
@@ -412,26 +480,65 @@ export default function AccountPage() {
                                             <input
                                                 type="date"
                                                 required
-                                                // Intake cannot happen before the Retrieval date OR today
-                                                min={retrievalDate || minDate}
+                                                // Intake cannot happen before the Retrieval date + 1 day OR today
+                                                min={getMinIntakeDate()}
                                                 max={maxDate}
                                                 value={intakeDate}
-                                                onChange={e => setIntakeDate(e.target.value)}
+                                                onChange={e => { setIntakeDate(e.target.value); setIntakeTime(''); }}
                                                 className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]"
                                             />
-                                            <input type="time" required min={intakeDate === new Date().toISOString().split('T')[0] ? new Date().toTimeString().slice(0, 5) : undefined} value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                            <select required disabled={!intakeDate} value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] ${intakeDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                                <option value="" disabled>Select Time Window</option>
+                                                <option value="08:00" disabled={bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('08:00')) || isTimeSlotPast(intakeDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
+                                                <option value="11:00" disabled={bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('11:00')) || isTimeSlotPast(intakeDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
+                                                <option value="14:00" disabled={bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('14:00')) || isTimeSlotPast(intakeDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
+                                            </select>
                                         </div>
+                                        {intakeDate && bookedSlots.filter(s => s.date === intakeDate).length >= 3 && (
+                                            <div className="text-[#c91e2d] text-sm font-bold mt-1">All time slots are booked for this date.</div>
+                                        )}
                                     </div>
 
                                     {/* Address (If Delivery) */}
                                     {transportMethod === 'Fort Lox' && (
                                         <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
-                                            <h3 className="font-bold text-[#111111] text-sm">Transport Address</h3>
+                                            <h3 className="font-bold text-[#111111] text-sm">Address</h3>
                                             <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
                                             <div className="flex gap-3">
                                                 <input type="text" placeholder="City" required value={city} onChange={e => setCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
                                                 <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
                                                 <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                            </div>
+                                            <div className="flex flex-col gap-3 mt-4">
+                                                <label className="font-bold text-[#111111] text-sm">
+                                                    Require signature upon delivery/pickup? *
+                                                </label>
+                                                <div className="flex gap-4">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSignatureRequired(true)}
+                                                        className={`flex-1 py-2 rounded border font-bold transition ${signatureRequired === true ? 'border-[#087a4c] bg-[#e6f4ea] text-[#087a4c]' : 'border-[#d9dfda] bg-white text-[#5f665f]'}`}
+                                                    >
+                                                        Yes
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSignatureRequired(false)}
+                                                        className={`flex-1 py-2 rounded border font-bold transition ${signatureRequired === false ? 'border-[#087a4c] bg-[#e6f4ea] text-[#087a4c]' : 'border-[#d9dfda] bg-white text-[#5f665f]'}`}
+                                                    >
+                                                        No
+                                                    </button>
+                                                </div>
+                                                {signatureRequired === true && (
+                                                    <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                        If we are unable to receive signature during delivery & pick up there will be a $25 penalty fee and your items will not be delivered or picked up.
+                                                    </div>
+                                                )}
+                                                {signatureRequired === false && (
+                                                    <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                        When dropped off you will be responsible for all items.
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     )}

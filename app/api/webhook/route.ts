@@ -81,8 +81,104 @@ export async function POST(request: Request) {
                 return NextResponse.json({ error: 'Webhook handler failed' }, { status: 500 });
             }
 
-        }
-        else {
+        } else if (session.metadata?.type === 'cancel_delivery_request') {
+            const { order_id } = session.metadata;
+            
+            try {
+                const { error: updateError } = await supabaseAdmin
+                    .from('orders')
+                    .update({
+                        status: 'Cancelled',
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('order_id', order_id);
+
+                if (updateError) throw updateError;
+                console.log(`Order ${order_id} cancelled via paid checkout fee.`);
+            } catch (err) {
+                console.error("Error updating order status after cancellation payment:", err);
+                return NextResponse.json({ error: 'Failed to update order status' }, { status: 500 });
+            }
+        } else if (session.metadata?.type === 'delivery_fee') {
+            const metadata = session.metadata;
+
+            try {
+                // 1. Insert the order
+                const { data: newOrder, error: orderError } = await supabaseAdmin
+                    .from('orders')
+                    .insert([
+                        {
+                            user_id: metadata.user_id,
+                            status: 'Waiting for Approval',
+                            type: metadata.order_type,
+                            transport_method: metadata.transport_method,
+                            scheduled_date: metadata.scheduled_date,
+                            scheduled_time: metadata.scheduled_time,
+                            street: metadata.street || null,
+                            city: metadata.city || null,
+                            state: metadata.state || null,
+                            zip_code: metadata.zip_code || null,
+                            signature_required: metadata.signature_required === 'true',
+                        }
+                    ])
+                    .select('order_id')
+                    .single();
+
+                if (orderError) throw orderError;
+                
+                // 2. Insert order_boxes for the selected boxes
+                if (metadata.selected_boxes) {
+                    const selectedBoxesArray = metadata.selected_boxes.split(',');
+                    const orderBoxesToInsert = selectedBoxesArray.map((boxId: string) => ({
+                        order_id: newOrder.order_id,
+                        box_id: boxId.trim()
+                    }));
+
+                    const { error: joinError } = await supabaseAdmin
+                        .from('order_boxes')
+                        .insert(orderBoxesToInsert);
+
+                    if (joinError) throw joinError;
+                }
+
+                console.log(`Delivery fee paid and order ${newOrder.order_id} created.`);
+            } catch (err) {
+                console.error("Error inserting order after delivery fee payment:", err);
+                return NextResponse.json({ error: 'Failed to insert order' }, { status: 500 });
+            }
+        } else if (session.metadata?.type === 'cancellation_fee') {
+            const metadata = session.metadata;
+            try {
+                const numChunks = parseInt(metadata.selectedBoxes_chunks || '0', 10);
+                let boxesString = '';
+                for (let i = 0; i < numChunks; i++) {
+                    boxesString += metadata[`selectedBoxes_part_${i}`] || '';
+                }
+                const selectedBoxes = JSON.parse(boxesString || '[]');
+                const logistics = JSON.parse(metadata.logistics || '{}');
+
+                const response = await fetch(`${process.env.NEXT_PUBLIC_SITE_URL}/api/process-return`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId: metadata.userId,
+                        selectedBoxes: selectedBoxes,
+                        logistics: logistics,
+                        sessionId: session.id
+                    })
+                });
+
+                if (!response.ok) {
+                    const data = await response.json();
+                    throw new Error(data.error || 'Failed to process return via webhook');
+                }
+                
+                console.log(`Cancellation fee paid and return processed for session ${session.id}`);
+            } catch (err: any) {
+                console.error("Error processing return after cancellation fee payment:", err);
+                return NextResponse.json({ error: 'Failed to process cancellation fee' }, { status: 500 });
+            }
+        } else {
 
             // Pull out all the data we hid inside the metadata
             const metadata = session.metadata
@@ -118,6 +214,7 @@ export async function POST(request: Request) {
                             stripe_subscription_id: stripeSubId, // Keeps the latest reference active
                             stripe_customer_id: stripeCustomerId,
                             status: "Active",
+                            delivery_add_on: existingSub.delivery_add_on || (metadata.delivery_add_on === 'true'),
                             updated_at: new Date().toISOString()
                         })
                         .eq('subscription_id', existingSub.subscription_id)
@@ -139,7 +236,8 @@ export async function POST(request: Request) {
                                 stripe_customer_id: stripeCustomerId,
                                 status: 'Active',
                                 number_of_small_boxes: incSmall,
-                                number_of_large_boxes: incLarge
+                                number_of_large_boxes: incLarge,
+                                delivery_add_on: metadata.delivery_add_on === 'true'
                             }
                         ])
                         .select('subscription_id')
@@ -166,6 +264,7 @@ export async function POST(request: Request) {
                             city: metadata.city || null,
                             state: metadata.state || null,
                             zip_code: metadata.zip_code || null,
+                            signature_required: metadata.signature_required === 'true',
                         }
                     ])
                     .select('order_id')
@@ -187,7 +286,8 @@ export async function POST(request: Request) {
                         subscription_id: sub_id,
                         size: 'Small',
                         status: 'Empty_Inventory',
-                        name: 'Small Box ' + (i + 1),
+                        customer_name: 'Small Box ' + (i + 1),
+                        admin_name: 'Small Box ' + (i + 1),
                         qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}` // The exact URL the scanner will hit
                     })
                 }
@@ -201,7 +301,8 @@ export async function POST(request: Request) {
                         subscription_id: sub_id,
                         size: 'Large',
                         status: 'Empty_Inventory',
-                        name: 'Large Box ' + (i + 1),
+                        customer_name: 'Large Box ' + (i + 1),
+                        admin_name: 'Large Box ' + (i + 1),
                         qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
                     })
                 }

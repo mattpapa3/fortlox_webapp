@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
+import Image from 'next/image'
 import Navbar from '@/components/Navbar'
 import { QRCodeCanvas } from 'qrcode.react'
 
@@ -23,6 +24,11 @@ export default function BoxPage() {
     const [editWarehouseStorage, setEditWarehouseStorage] = useState('')
     const [isUpdatingBox, setIsUpdatingBox] = useState(false)
 
+    // Rename Modal State
+    const [isRenameModalOpen, setIsRenameModalOpen] = useState(false)
+    const [newBoxName, setNewBoxName] = useState('')
+    const [isRenaming, setIsRenaming] = useState(false)
+
     // Modal State
     const [isModalOpen, setIsModalOpen] = useState(false)
     const [modalMode, setModalMode] = useState<'add' | 'edit'>('add')
@@ -35,6 +41,7 @@ export default function BoxPage() {
     const [description, setDescription] = useState('')
     const [imageUrl, setImageUrl] = useState('') // Keeps track of existing images
     const [imageFile, setImageFile] = useState<File | null>(null)
+    const [isDragging, setIsDragging] = useState(false)
 
     const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -108,6 +115,32 @@ export default function BoxPage() {
 
 
     // --- Handlers ---
+    const openRenameModal = () => {
+        setNewBoxName(isAdmin ? (box.admin_name || '') : (box.customer_name || ''))
+        setIsRenameModalOpen(true)
+    }
+
+    const handleRenameSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setIsRenaming(true)
+        try {
+            const updateField = isAdmin ? 'admin_name' : 'customer_name'
+            const { error } = await supabase
+                .from('boxes')
+                .update({ [updateField]: newBoxName, updated_at: new Date().toISOString() })
+                .eq('box_id', box.box_id)
+
+            if (error) throw error
+
+            setBox({ ...box, [updateField]: newBoxName })
+            setIsRenameModalOpen(false)
+        } catch (error) {
+            console.error("Rename failed", error)
+        } finally {
+            setIsRenaming(false)
+        }
+    }
+
     const openModal = (mode: 'add' | 'edit', item?: any) => {
         setModalMode(mode)
         setImageFile(null)
@@ -136,6 +169,27 @@ export default function BoxPage() {
         document.body.appendChild(downloadLink)
         downloadLink.click()
         document.body.removeChild(downloadLink)
+    }
+
+    const handleDragOver = (e: React.DragEvent) => {
+        e.preventDefault()
+        setIsDragging(true)
+    }
+
+    const handleDragLeave = (e: React.DragEvent) => {
+        e.preventDefault()
+        setIsDragging(false)
+    }
+
+    const handleDrop = (e: React.DragEvent) => {
+        e.preventDefault()
+        setIsDragging(false)
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+            const file = e.dataTransfer.files[0]
+            if (file.type.startsWith('image/')) {
+                setImageFile(file)
+            }
+        }
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -271,9 +325,17 @@ export default function BoxPage() {
                                 &larr; Back
                             </button>
                             <div className="font-black text-[#063f2b] flex items-center gap-3" style={{ fontSize: '2.5rem', lineHeight: '2.5rem' }}>
-                                {box.name || `${box.size} Box`}
+                                <span>{isAdmin ? box.admin_name || `${box.size} Box` : box.customer_name || `${box.size} Box`}</span>
+                                <button
+                                    onClick={openRenameModal}
+                                    className="p-2 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-md transition-opacity"
+                                    title="Rename Box"
+                                    style={{ fontSize: '1.5rem', display: 'flex', alignItems: 'center' }}
+                                >
+                                    ✏️
+                                </button>
                             </div>
-                            {box.name && (
+                            {(box.admin_name || box.customer_name) && (
                                 <p className="text-lg text-[#5f665f] font-medium mt-1">
                                     {box.size} Box
                                 </p>
@@ -357,9 +419,9 @@ export default function BoxPage() {
                             {items.map((item) => (
                                 <div key={item.item_id} className="bg-white border border-[#d9dfda] rounded-xl overflow-hidden shadow-sm flex flex-col">
                                     {/* Image / Emoji Header */}
-                                    <div className="h-40 bg-[#f5f7f2] flex items-center justify-center border-b border-[#d9dfda]">
+                                    <div className="h-40 bg-[#f5f7f2] flex items-center justify-center border-b border-[#d9dfda] relative">
                                         {item.image_url ? (
-                                            <img src={item.image_url} alt={item.title} className="w-full h-full object-cover" />
+                                            <Image src={item.image_url} alt={item.title} fill className="object-cover" />
                                         ) : (
                                             <span className="text-6xl opacity-50">🏷️</span>
                                         )}
@@ -477,11 +539,16 @@ export default function BoxPage() {
                                         {/* If they are editing and already have an image, show a tiny preview */}
                                         {imageUrl && !imageFile && (
                                             <div className="mb-2">
-                                                <img src={imageUrl} alt="Current item" className="h-16 w-16 object-cover rounded border border-[#d9dfda]" />
+                                                <Image src={imageUrl} alt="Current item" width={64} height={64} className="h-16 w-16 object-cover rounded border border-[#d9dfda]" />
                                             </div>
                                         )}
 
-                                        <div className="relative">
+                                        <div 
+                                            className={`relative border-2 border-dashed rounded-lg p-6 text-center transition-colors ${isDragging ? 'border-[#087a4c] bg-[#e6f4ea]' : 'border-[#d9dfda] bg-white hover:border-[#087a4c]'}`}
+                                            onDragOver={handleDragOver}
+                                            onDragLeave={handleDragLeave}
+                                            onDrop={handleDrop}
+                                        >
                                             <input
                                                 type="file"
                                                 id="imageUpload"
@@ -495,12 +562,19 @@ export default function BoxPage() {
                                             />
                                             <label
                                                 htmlFor="imageUpload"
-                                                className="flex items-center justify-between w-full p-3 border border-[#d9dfda] rounded cursor-pointer hover:border-[#087a4c] transition bg-white"
+                                                className="cursor-pointer flex flex-col items-center justify-center gap-2 w-full h-full"
                                             >
-                                                <span className={imageFile ? "text-[#111111]" : "text-[#5f665f]"}>
-                                                    {imageFile ? imageFile.name : "Select an image..."}
+                                                {imageFile ? (
+                                                    <img src={URL.createObjectURL(imageFile)} alt="Preview" className="h-32 object-contain rounded mb-2 border border-[#d9dfda]" />
+                                                ) : (
+                                                    <div className="text-3xl mb-1">📸</div>
+                                                )}
+                                                <span className={imageFile ? "text-[#111111] font-bold" : "text-[#5f665f]"}>
+                                                    {imageFile ? imageFile.name : "Drag & drop an image here, or click to browse"}
                                                 </span>
-                                                <span className="bg-[#f5f7f2] text-[#5f665f] px-3 py-1 rounded text-sm font-bold border border-[#d9dfda]">Browse</span>
+                                                <span className="bg-[#f5f7f2] text-[#5f665f] px-4 py-2 mt-2 rounded text-sm font-bold border border-[#d9dfda] hover:bg-[#d9dfda] transition">
+                                                    {imageFile ? "Change Image" : "Browse Files"}
+                                                </span>
                                             </label>
                                         </div>
                                     </div>
@@ -537,6 +611,41 @@ export default function BoxPage() {
                                         Yes, Delete
                                     </button>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* --- RENAME BOX MODAL --- */}
+                    {isRenameModalOpen && (
+                        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                            <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl">
+                                <div className="flex justify-between items-center mb-6">
+                                    <h3 className="text-2xl font-black text-[#063f2b]">Rename Box</h3>
+                                    <button onClick={() => setIsRenameModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
+                                </div>
+
+                                <form onSubmit={handleRenameSubmit} className="space-y-4">
+                                    <div>
+                                        <label className="block text-[#111111] font-bold mb-2">Box Name</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            maxLength={30}
+                                            value={newBoxName}
+                                            onChange={e => setNewBoxName(e.target.value)}
+                                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                                            placeholder={isAdmin ? "e.g., Rack A1" : "e.g., Winter Clothes"}
+                                        />
+                                    </div>
+
+                                    <button
+                                        type="submit"
+                                        disabled={isRenaming}
+                                        className="w-full py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition mt-2 shadow-md"
+                                    >
+                                        {isRenaming ? 'Saving...' : 'Save Name'}
+                                    </button>
+                                </form>
                             </div>
                         </div>
                     )}

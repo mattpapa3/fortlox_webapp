@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
@@ -24,6 +25,7 @@ export default function OrdersPage() {
     // Order State
     const [smallBoxes, setSmallBoxes] = useState(0)
     const [largeBoxes, setLargeBoxes] = useState(0)
+    const [deliveryAddOn, setDeliveryAddOn] = useState(false)
     const [transportMethod, setTransportMethod] = useState<'Fort Lox' | 'Customer'>('Fort Lox')
 
     // Date & Address State
@@ -33,9 +35,13 @@ export default function OrdersPage() {
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
     const [zip, setZip] = useState('')
+    const [signatureRequired, setSignatureRequired] = useState<boolean | null>(null)
+
+    const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string }[]>([])
 
     const PRICE_SMALL_BOX = 20
     const PRICE_LARGE_BOX = 30
+    const PRICE_DELIVERY_ADDON = 25
 
     // Bundle Pricing Mapping
     const BUNDLES = {
@@ -44,16 +50,17 @@ export default function OrdersPage() {
     }
 
     const isMixed = smallBoxes > 0 && largeBoxes > 0
+    const hasBoxes = smallBoxes > 0 || largeBoxes > 0
     let activeBundleName = null
     let currentTotal = 0
-    const subtotal = (smallBoxes * PRICE_SMALL_BOX) + (largeBoxes * PRICE_LARGE_BOX)
+    const subtotal = (smallBoxes * PRICE_SMALL_BOX) + (largeBoxes * PRICE_LARGE_BOX) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
 
     if (!isMixed && smallBoxes > 0 && BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small]) {
         activeBundleName = `${smallBoxes} Small Box Bundle`
-        currentTotal = BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small]
+        currentTotal = BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small] + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
     } else if (!isMixed && largeBoxes > 0 && BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large]) {
         activeBundleName = `${largeBoxes} Large Box Bundle`
-        currentTotal = BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large]
+        currentTotal = BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large] + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
     } else {
         currentTotal = subtotal
     }
@@ -96,11 +103,25 @@ export default function OrdersPage() {
             setLoadingAuth(false)
         }
 
+        const fetchBookedSlots = async () => {
+            const todayStr = new Date().toISOString().split('T')[0];
+            const { data } = await supabase
+                .from('orders')
+                .select('scheduled_date, scheduled_time')
+                .gte('scheduled_date', todayStr)
+                .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit'])
+
+            if (data) {
+                setBookedSlots(data.map(d => ({ date: d.scheduled_date, time: d.scheduled_time })))
+            }
+        }
+
         fetchUserData()
+        fetchBookedSlots()
     }, [supabase])
 
     const calculateTotal = () => {
-        return (smallBoxes * PRICE_SMALL_BOX) + (largeBoxes * PRICE_LARGE_BOX)
+        return (smallBoxes * PRICE_SMALL_BOX) + (largeBoxes * PRICE_LARGE_BOX) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
     }
 
     const handleCheckout = async (e: React.FormEvent) => {
@@ -108,8 +129,12 @@ export default function OrdersPage() {
 
         const todayStr = new Date().toISOString().split('T')[0];
         const nowStr = new Date().toTimeString().slice(0, 5);
-        if (scheduledDate === todayStr && scheduledTime < nowStr) {
+        if (hasBoxes && scheduledDate === todayStr && scheduledTime < nowStr) {
             return alert("You cannot select a time in the past.");
+        }
+
+        if (hasBoxes && transportMethod === 'Fort Lox' && signatureRequired === null) {
+            return alert('Please select whether a signature is required upon delivery.');
         }
 
         if (!user) {
@@ -124,19 +149,31 @@ export default function OrdersPage() {
         const grandTotalSmall = existingSmall + smallBoxes
         const grandTotalLarge = existingLarge + largeBoxes
 
+        if (grandTotalSmall === 0 && grandTotalLarge === 0) {
+            return alert('You must select at least one box to checkout. You cannot purchase the delivery add-on by itself for a new subscription.');
+        }
+
         // 2. Check if the Grand Total breaks the bundle rule
         const isGrandTotalMixed = grandTotalSmall > 0 && grandTotalLarge > 0
 
         // Determine which Stripe Price IDs to send based on your bundle logic
         let checkoutItems = []
 
-        if (activeBundleName && !isGrandTotalMixed) {
-            if (activeBundleName === '3 Small Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_SMALL, quantity: 1 })
-            else if (activeBundleName === '6 Small Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_SMALL, quantity: 1 })
-            else if (activeBundleName === '12 Small Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_SMALL, quantity: 1 })
-            else if (activeBundleName === '3 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_LARGE, quantity: 1 })
-            else if (activeBundleName === '6 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_LARGE, quantity: 1 })
-            else if (activeBundleName === '12 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_LARGE, quantity: 1 })
+        // Determine what the new bundle state is for the Grand Total
+        let grandTotalBundleName = null;
+        if (!isGrandTotalMixed && grandTotalSmall > 0 && BUNDLES.small[grandTotalSmall as keyof typeof BUNDLES.small]) {
+            grandTotalBundleName = `${grandTotalSmall} Small Box Bundle`;
+        } else if (!isGrandTotalMixed && grandTotalLarge > 0 && BUNDLES.large[grandTotalLarge as keyof typeof BUNDLES.large]) {
+            grandTotalBundleName = `${grandTotalLarge} Large Box Bundle`;
+        }
+
+        if (grandTotalBundleName) {
+            if (grandTotalBundleName === '3 Small Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_SMALL, quantity: 1 })
+            else if (grandTotalBundleName === '6 Small Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_SMALL, quantity: 1 })
+            else if (grandTotalBundleName === '12 Small Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_SMALL, quantity: 1 })
+            else if (grandTotalBundleName === '3 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_LARGE, quantity: 1 })
+            else if (grandTotalBundleName === '6 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_LARGE, quantity: 1 })
+            else if (grandTotalBundleName === '12 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_LARGE, quantity: 1 })
         } else {
             // If it's custom, send the custom Price IDs multiplied by quantities
             if (grandTotalSmall > 0) checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_SMALL_BOX, quantity: grandTotalSmall })
@@ -148,7 +185,8 @@ export default function OrdersPage() {
             newItems: checkoutItems,
             smallBoxesAdded: smallBoxes,
             largeBoxesAdded: largeBoxes,
-            logistics: { transportMethod, scheduledDate, scheduledTime, street, city, state, zip }
+            logistics: { transportMethod, scheduledDate, scheduledTime, street, city, state, zip, signatureRequired },
+            deliveryAddOn
         }
 
         try {
@@ -160,7 +198,8 @@ export default function OrdersPage() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         stripeSubscriptionId: currentSubscription.stripe_subscription_id,
-                        newItems: checkoutItems
+                        newItems: checkoutItems,
+                        deliveryAddOn
                     }),
                 })
 
@@ -186,9 +225,11 @@ export default function OrdersPage() {
                             city: transportMethod === 'Fort Lox' ? city : null,
                             state: transportMethod === 'Fort Lox' ? state : null,
                             zip: transportMethod === 'Fort Lox' ? zip : null,
+                            signatureRequired
                         },
                         smallBoxes,
-                        largeBoxes
+                        largeBoxes,
+                        deliveryAddOn
                     }),
                 })
 
@@ -349,11 +390,28 @@ export default function OrdersPage() {
                                     <button type="button" onClick={() => setLargeBoxes(largeBoxes + 1)} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--green-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>+</button>
                                 </div>
                             </div>
+
+                            {/* Delivery Add-On Row */}
+                            {!currentSubscription?.delivery_add_on && (
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', border: deliveryAddOn ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '8px', backgroundColor: deliveryAddOn ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => setDeliveryAddOn(!deliveryAddOn)}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                                        <div style={{ width: '80px', height: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#e2e8f0', borderRadius: '8px', fontSize: '2rem' }}>🚚</div>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                            <h3 style={{ fontSize: '1.4rem', color: 'var(--ink)', margin: 0, fontWeight: 900 }}>Free Delivery & Pick ups</h3>
+                                            <span style={{ color: 'var(--muted)', fontSize: '1rem' }}>Never pay a delivery fee again</span>
+                                            <span style={{ color: 'var(--green-700)', fontWeight: 800, fontSize: '1.1rem' }}>$25 / month</span>
+                                        </div>
+                                    </div>
+                                    <div style={{ paddingRight: '20px' }}>
+                                        <input type="checkbox" checked={deliveryAddOn} onChange={() => setDeliveryAddOn(!deliveryAddOn)} style={{ transform: 'scale(1.5)', accentColor: 'var(--green-700)', cursor: 'pointer' }} onClick={(e) => e.stopPropagation()} />
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         <form id="checkout-form" onSubmit={handleCheckout} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--green-900)', marginBottom: '12px' }}>How are do you want to receive your boxes?</label>
+                            {/* <div>
+                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--green-900)', marginBottom: '12px' }}>How do you want to receive your boxes?</label>
                                 <div style={{ display: 'flex', gap: '16px' }}>
                                     <button
                                         type="button"
@@ -372,17 +430,17 @@ export default function OrdersPage() {
                                         Pick Up
                                     </button>
                                 </div>
-                            </div>
+                            </div> */}
 
                             {transportMethod === 'Fort Lox' && (
                                 <div style={{ backgroundColor: 'var(--soft)', padding: '24px', borderRadius: '8px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                                     <h4 style={{ margin: 0, fontWeight: 900, color: 'var(--green-900)', fontSize: '1.1rem' }}>Delivery Address</h4>
-                                    <input type="text" required placeholder="Street Address" value={street} onChange={(e) => setStreet(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                    <input type="text" required={hasBoxes} placeholder="Street Address" value={street} onChange={(e) => setStreet(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
                                     <div style={{ display: 'flex', gap: '16px' }}>
-                                        <input type="text" required placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} style={{ flex: 2, padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                        <input type="text" required={hasBoxes} placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} style={{ flex: 2, padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
                                         <div style={{ display: 'flex', gap: '16px', flex: 3 }}>
-                                            <input type="text" required placeholder="State" value={state} onChange={(e) => setState(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
-                                            <input type="text" required placeholder="Zip" value={zip} onChange={(e) => setZip(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                            <input type="text" required={hasBoxes} placeholder="State" value={state} onChange={(e) => setState(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                            <input type="text" required={hasBoxes} placeholder="Zip" value={zip} onChange={(e) => setZip(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
                                         </div>
                                     </div>
                                 </div>
@@ -391,13 +449,54 @@ export default function OrdersPage() {
                             <div style={{ display: 'flex', gap: '16px' }}>
                                 <div style={{ flex: 1 }}>
                                     <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--green-900)', marginBottom: '8px' }}>{transportMethod === 'Fort Lox' ? 'Delivery Date' : 'Pick Up Date'}</label>
-                                    <input type="date" min={new Date().toISOString().split('T')[0]} required value={scheduledDate} onChange={(e) => setScheduledDate(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                    <input type="date" min={new Date().toISOString().split('T')[0]} required={hasBoxes} value={scheduledDate} onChange={(e) => { setScheduledDate(e.target.value); setScheduledTime(''); }} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box' }} />
                                 </div>
                                 <div style={{ flex: 1 }}>
                                     <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--green-900)', marginBottom: '8px' }}>Time</label>
-                                    <input type="time" required min={scheduledDate === new Date().toISOString().split('T')[0] ? new Date().toTimeString().slice(0, 5) : undefined} value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                    <select required={hasBoxes} disabled={!scheduledDate} value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: scheduledDate ? '#fff' : 'var(--soft)', cursor: scheduledDate ? 'pointer' : 'not-allowed', color: scheduledDate ? 'inherit' : '#9ca3af', appearance: 'auto' }}>
+                                        <option value="" disabled>Select Time Window</option>
+                                        <option value="08:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) || isTimeSlotPast(scheduledDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
+                                        <option value="11:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('11:00')) || isTimeSlotPast(scheduledDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
+                                        <option value="14:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) || isTimeSlotPast(scheduledDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
+                                    </select>
+                                    {scheduledDate && bookedSlots.filter(s => s.date === scheduledDate).length >= 3 && (
+                                        <span style={{ color: '#c91e2d', fontSize: '0.85rem', fontWeight: 700, marginTop: '8px', display: 'block' }}>All time slots are booked for this date.</span>
+                                    )}
                                 </div>
                             </div>
+                            {transportMethod === 'Fort Lox' && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
+                                    <label style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--green-900)' }}>
+                                        Require signature upon delivery? *
+                                    </label>
+                                    <div style={{ display: 'flex', gap: '16px' }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSignatureRequired(true)}
+                                            style={{ flex: 1, padding: '12px', borderRadius: '8px', border: signatureRequired === true ? '2px solid var(--green-700)' : '1px solid var(--line)', backgroundColor: signatureRequired === true ? 'var(--soft-blue)' : '#ffffff', fontWeight: 800, color: 'var(--ink)', cursor: 'pointer', transition: 'all 0.2s' }}
+                                        >
+                                            Yes
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSignatureRequired(false)}
+                                            style={{ flex: 1, padding: '12px', borderRadius: '8px', border: signatureRequired === false ? '2px solid var(--green-700)' : '1px solid var(--line)', backgroundColor: signatureRequired === false ? 'var(--soft-blue)' : '#ffffff', fontWeight: 800, color: 'var(--ink)', cursor: 'pointer', transition: 'all 0.2s' }}
+                                        >
+                                            No
+                                        </button>
+                                    </div>
+                                    {signatureRequired === true && (
+                                        <span style={{ color: 'var(--ink)', fontSize: '0.9rem', fontWeight: 600, backgroundColor: '#f0f4f8', padding: '10px', borderRadius: '6px', borderLeft: '4px solid var(--green-700)' }}>
+                                            If we are unable to receive signature during delivery there will be a $25 penalty fee and your items will not be delivered.
+                                        </span>
+                                    )}
+                                    {signatureRequired === false && (
+                                        <span style={{ color: 'var(--ink)', fontSize: '0.9rem', fontWeight: 600, backgroundColor: '#f0f4f8', padding: '10px', borderRadius: '6px', borderLeft: '4px solid var(--green-700)' }}>
+                                            When dropped off you will be responsible for all items.
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                         </form>
                     </div>
                 </div>
@@ -416,6 +515,12 @@ export default function OrdersPage() {
                                 <span>Large Boxes ({largeBoxes})</span>
                                 <span>${largeBoxes * PRICE_LARGE_BOX}.00</span>
                             </div>
+                            {deliveryAddOn && (
+                                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: '1.1rem' }}>
+                                    <span>Delivery Add-on</span>
+                                    <span>${PRICE_DELIVERY_ADDON}.00</span>
+                                </div>
+                            )}
                         </div>
 
                         {/* Dynamic Bundle Notification Banner */}
@@ -456,9 +561,9 @@ export default function OrdersPage() {
                         <button
                             type="submit"
                             form="checkout-form"
-                            disabled={smallBoxes === 0 && largeBoxes === 0}
-                            className={smallBoxes === 0 && largeBoxes === 0 ? 'button button-secondary button-large' : 'button button-primary button-large'}
-                            style={{ width: '100%', opacity: smallBoxes === 0 && largeBoxes === 0 ? 0.6 : 1, cursor: smallBoxes === 0 && largeBoxes === 0 ? 'not-allowed' : 'pointer', fontSize: '1.1rem' }}
+                            disabled={(smallBoxes === 0 && largeBoxes === 0) && !deliveryAddOn}
+                            className={((smallBoxes === 0 && largeBoxes === 0) && !deliveryAddOn) ? 'button button-secondary button-large' : 'button button-primary button-large'}
+                            style={{ width: '100%', opacity: ((smallBoxes === 0 && largeBoxes === 0) && !deliveryAddOn) ? 0.6 : 1, cursor: ((smallBoxes === 0 && largeBoxes === 0) && !deliveryAddOn) ? 'not-allowed' : 'pointer', fontSize: '1.1rem' }}
                         >
                             {'Continue to Checkout'}
                         </button>

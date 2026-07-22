@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
+import Stripe from 'stripe'
+
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
@@ -11,7 +13,49 @@ export async function POST(request: Request) {
         const body = await request.json()
         const { userId, requestType, selectedBoxes, logistics } = body
 
-        // 1. Insert the Order and get the ID back
+        // 1. Fetch Subscription Data
+        const { data: subData, error: subError } = await supabaseAdmin
+            .from('subscriptions')
+            .select('delivery_add_on, stripe_customer_id')
+            .eq('user_id', userId)
+            .single()
+
+        if (subError) throw new Error("Could not verify subscription status")
+
+        // 2. Handle Delivery Fee for Retrievals without Add-On
+        if (requestType === 'Customer Retrieval' && !subData.delivery_add_on) {
+            const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })
+            
+            const session = await stripe.checkout.sessions.create({
+                customer: subData.stripe_customer_id,
+                payment_method_types: ['card'],
+                mode: 'payment',
+                line_items: [{
+                    price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF,
+                    quantity: 1,
+                }],
+                success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_paid=true`,
+                cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_canceled=true`,
+                metadata: {
+                    type: 'delivery_fee',
+                    user_id: userId,
+                    order_type: requestType,
+                    transport_method: logistics.transportMethod,
+                    scheduled_date: logistics.scheduledDate,
+                    scheduled_time: logistics.scheduledTime,
+                    street: logistics.street || '',
+                    city: logistics.city || '',
+                    state: logistics.state || '',
+                    zip_code: logistics.zip || '',
+                    signature_required: logistics.signatureRequired ? 'true' : 'false',
+                    selected_boxes: selectedBoxes.join(',')
+                }
+            })
+
+            return NextResponse.json({ requiresCheckout: true, url: session.url })
+        }
+
+        // 3. Free Request -> Insert the Order and get the ID back
         const { data: newOrder, error: orderError } = await supabaseAdmin
             .from('orders')
             .insert([{
@@ -25,6 +69,7 @@ export async function POST(request: Request) {
                 city: logistics.city || null,
                 state: logistics.state || null,
                 zip_code: logistics.zip || null,
+                signature_required: logistics.signatureRequired ? true : false,
             }])
             .select('order_id')
             .single()

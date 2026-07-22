@@ -15,7 +15,7 @@ const supabaseAdmin = createClient(
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { userId, items, logistics, smallBoxes, largeBoxes } = body
+        const { userId, items, logistics, smallBoxes, largeBoxes, deliveryAddOn } = body
 
         // 1. Build the Line Items for Stripe
         // The frontend will pass an array of items with their Stripe Price IDs
@@ -23,6 +23,14 @@ export async function POST(request: Request) {
             price: item.priceId,
             quantity: item.quantity,
         }))
+
+        // Add the Delivery Add-On if selected
+        if (deliveryAddOn) {
+            lineItems.push({
+                price: process.env.NEXT_PUBLIC_STRIPE_PRICE_DELIVERY_ADD_ON_RECURRING,
+                quantity: 1,
+            });
+        }
 
         const { data: existingCustomer, error } = await supabaseAdmin
             .from('subscriptions')
@@ -52,7 +60,9 @@ export async function POST(request: Request) {
                 state: logistics.state || '',
                 zip_code: logistics.zip || '',
                 // Include what kind of order it is for your 'Intake / Retrieval' column
-                order_type: 'New Box'
+                order_type: 'New Box',
+                signature_required: logistics.signatureRequired ? 'true' : 'false',
+                delivery_add_on: deliveryAddOn ? 'true' : 'false'
             }
         }
         if (existingCustomer?.stripe_customer_id) {

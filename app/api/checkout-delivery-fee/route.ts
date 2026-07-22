@@ -1,0 +1,80 @@
+import { NextResponse } from 'next/server'
+import Stripe from 'stripe'
+import { createClient } from '@supabase/supabase-js'
+
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
+    apiVersion: '2026-06-24.dahlia',
+})
+
+const supabaseAdmin = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+)
+
+// Helper to chunk strings into 500 character pieces for Stripe metadata
+function chunkString(str: string, size: number): string[] {
+    const numChunks = Math.ceil(str.length / size)
+    const chunks = new Array(numChunks)
+    for (let i = 0, o = 0; i < numChunks; ++i, o += size) {
+        chunks[i] = str.substring(o, o + size)
+    }
+    return chunks
+}
+
+export async function POST(request: Request) {
+    try {
+        const body = await request.json()
+        const { userId, selectedBoxes, logistics } = body
+
+        // 1. Get the customer ID
+        const { data: existingCustomer, error } = await supabaseAdmin
+            .from('subscriptions')
+            .select('stripe_customer_id')
+            .eq('user_id', userId)
+            .single()
+            
+        if (error || !existingCustomer) {
+            throw new Error("Could not find subscription for user.")
+        }
+
+        // 2. Prepare metadata
+        const metadata: any = {
+            type: 'cancellation_fee',
+            userId: userId,
+            logistics: JSON.stringify(logistics),
+        }
+
+        // Chunk selectedBoxes to bypass Stripe's 500 character limit per key
+        const boxesString = JSON.stringify(selectedBoxes)
+        const boxChunks = chunkString(boxesString, 450) // 450 to be safe
+        
+        boxChunks.forEach((chunk, index) => {
+            metadata[`selectedBoxes_part_${index}`] = chunk
+        })
+        metadata[`selectedBoxes_chunks`] = boxChunks.length.toString()
+
+        // 3. Create the Checkout Session
+        const sessionConfig: Stripe.Checkout.SessionCreateParams = {
+            payment_method_types: ['card'],
+            mode: 'payment', // One-time payment
+            customer: existingCustomer.stripe_customer_id,
+            line_items: [
+                {
+                    price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF,
+                    quantity: 1,
+                }
+            ],
+            success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/account?cancellation_success=true&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/account`,
+            metadata: metadata
+        }
+
+        const session = await stripe.checkout.sessions.create(sessionConfig)
+
+        return NextResponse.json({ url: session.url })
+
+    } catch (error: any) {
+        console.error('Stripe Checkout Error:', error)
+        return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+}

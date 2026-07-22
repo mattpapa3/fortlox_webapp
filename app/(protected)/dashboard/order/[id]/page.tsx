@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
+import SignatureCanvas from 'react-signature-canvas'
 
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     const titles: Record<string, Record<string, string>> = {
@@ -29,6 +30,10 @@ export default function AdminOrderDetailsPage() {
     const [isUpdating, setIsUpdating] = useState(false)
     const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false)
     const [statusToUpdateTo, setStatusToUpdateTo] = useState<string>('')
+
+    const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false)
+    const [isSubmittingSignature, setIsSubmittingSignature] = useState(false)
+    const signatureCanvasRef = useRef<any>(null)
 
     const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -89,8 +94,59 @@ export default function AdminOrderDetailsPage() {
 
     // --- Status Pipeline Logic ---
     const updateOrderStatus = (newStatus: string) => {
-        setStatusToUpdateTo(newStatus)
-        setIsConfirmModalOpen(true)
+        if (newStatus === 'Completed' && order.signature_required && !order.signature_url) {
+            setStatusToUpdateTo(newStatus)
+            setIsSignatureModalOpen(true)
+        } else {
+            setStatusToUpdateTo(newStatus)
+            setIsConfirmModalOpen(true)
+        }
+    }
+
+    const submitSignature = async () => {
+        if (signatureCanvasRef.current?.isEmpty()) {
+            alert("Please provide a signature.")
+            return
+        }
+
+        setIsSubmittingSignature(true)
+        try {
+            // Get data URL from canvas
+            const dataURL = signatureCanvasRef.current.getTrimmedCanvas().toDataURL('image/png')
+
+            // Convert dataURL to Blob
+            const res = await fetch(dataURL)
+            const blob = await res.blob()
+
+            // Upload to Supabase Storage bucket 'signatures'
+            const fileName = `${orderId}_${Date.now()}.png`
+            const { data, error } = await supabase.storage
+                .from('signatures')
+                .upload(fileName, blob, { contentType: 'image/png' })
+
+            if (error) throw error
+
+            // Get public URL
+            const { data: { publicUrl } } = supabase.storage.from('signatures').getPublicUrl(fileName)
+
+            // Update the order in the database
+            const { error: updateError } = await supabase
+                .from('orders')
+                .update({ signature_url: publicUrl })
+                .eq('order_id', orderId)
+
+            if (updateError) throw updateError
+
+            setOrder({ ...order, signature_url: publicUrl })
+            setIsSignatureModalOpen(false)
+
+            // Now proceed to the status update confirmation modal
+            setIsConfirmModalOpen(true)
+        } catch (error: any) {
+            alert("Failed to submit signature: " + error.message)
+        } finally {
+            setIsSubmittingSignature(false)
+        }
     }
 
     const confirmUpdateOrderStatus = async () => {
@@ -123,7 +179,7 @@ export default function AdminOrderDetailsPage() {
                         .from('boxes')
                         .update({
                             user_id: null,               // Unassign from the customer
-                            name: null,                  // Erase the customer's custom name
+                            customer_name: null,                  // Erase the customer's custom name
                             status: 'Empty_Inventory',
                             // Note: size, qr_code, and warehouse_storage is left untouched
                             updated_at: new Date().toISOString()
@@ -146,6 +202,7 @@ export default function AdminOrderDetailsPage() {
                         .update({
                             number_of_large_boxes: (subscription.number_of_large_boxes || 0) - large_boxes,
                             number_of_small_boxes: (subscription.number_of_small_boxes || 0) - small_boxes,
+                            delivery_add_on: false
                         })
                         .eq('user_id', customer.user_id)
 
@@ -172,6 +229,10 @@ export default function AdminOrderDetailsPage() {
 
     const formatTime = (timeString: string) => {
         if (!timeString) return ''
+        if (timeString.startsWith('08:00')) return 'Morning (8-11 AM)'
+        if (timeString.startsWith('11:00')) return 'Afternoon (11 AM-2 PM)'
+        if (timeString.startsWith('14:00')) return 'Evening (2-5 PM)'
+
         const [hourStr, minuteStr] = timeString.split(':')
         if (!hourStr || !minuteStr) return timeString
         let hour = parseInt(hourStr, 10)
@@ -302,6 +363,14 @@ export default function AdminOrderDetailsPage() {
                                     <span className="text-[#5f665f] font-medium">Scheduled Time:</span>
                                     <span className="font-bold text-[#111111]">{formatTime(order.scheduled_time || '')}</span>
                                 </div>
+                                <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Signature Required:</span>
+                                    {order.signature_required ? (
+                                        <span className="font-bold text-[#c91e2d]">Yes</span>
+                                    ) : (
+                                        <span className="font-bold text-[#5f665f]">No</span>
+                                    )}
+                                </div>
 
                                 {/* Address Block (Only shows if delivery or pickup) */}
                                 {order.street && (
@@ -317,6 +386,13 @@ export default function AdminOrderDetailsPage() {
                                 )}
                             </div>
                         </div>
+
+                        {order.signature_url && (
+                            <div className="bg-white border border-[#d9dfda] rounded-xl p-6 shadow-sm md:col-span-2">
+                                <h2 className="!text-xl !font-bold text-[#111111] !mb-4 border-b border-[#d9dfda] pb-2">Customer Signature</h2>
+                                <img src={order.signature_url} alt="Customer Signature" className="max-h-48 object-contain border border-[#d9dfda] rounded p-2 bg-[#f5f7f2]" />
+                            </div>
+                        )}
 
                     </div>
 
@@ -394,6 +470,50 @@ export default function AdminOrderDetailsPage() {
                                 className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
                             >
                                 {isUpdating ? 'Updating...' : 'Yes, Update'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* --- SIGNATURE REQUIRED MODAL --- */}
+            {isSignatureModalOpen && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative">
+                        <div className="mb-6 text-center">
+                            <h2 className="!text-4xl font-black text-[#063f2b] mb-2 whitespace-nowrap text-center">Customer Signature</h2>
+                        </div>
+
+                        <div className="border-2 border-dashed border-[#d9dfda] rounded-lg bg-[#f5f7f2] mb-4 overflow-hidden">
+                            <SignatureCanvas
+                                ref={signatureCanvasRef}
+                                penColor="#111111"
+                                canvasProps={{ width: 380, height: 200, className: 'signature-canvas' }}
+                            />
+                        </div>
+
+                        <div className="flex justify-end mb-6">
+                            <button
+                                onClick={() => signatureCanvasRef.current?.clear()}
+                                className="text-sm font-bold text-[#c91e2d] hover:underline"
+                            >
+                                Clear Signature
+                            </button>
+                        </div>
+
+                        <div className="flex gap-4">
+                            <button
+                                onClick={() => setIsSignatureModalOpen(false)}
+                                className="flex-1 py-3 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={submitSignature}
+                                disabled={isSubmittingSignature}
+                                className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
+                            >
+                                {isSubmittingSignature ? 'Saving...' : 'Submit & Continue'}
                             </button>
                         </div>
                     </div>

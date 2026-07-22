@@ -154,9 +154,9 @@ export default function AdminCustomerProfilePage() {
                                         />
                                         <span
                                             className="font-black text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
-                                            title={box.name || `${box.size} Box`}
+                                            title={box.admin_name || `${box.size} Box`}
                                         >
-                                            {box.name || `${box.size} Box`}
+                                            {box.admin_name || `${box.size} Box`}
                                         </span>
                                         <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider mb-2">
                                             {box.status.replace('_', ' ')}

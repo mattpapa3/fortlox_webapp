@@ -5,6 +5,8 @@ import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
+import EditBoxModal from '@/components/EditBoxModal'
+import QrCodeModal from '@/components/QrCodeModal'
 
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     const titles: Record<string, Record<string, string>> = {
@@ -29,6 +31,12 @@ export default function AdminCustomerProfilePage() {
     const [pastOrders, setPastOrders] = useState<any[]>([])
     const [loading, setLoading] = useState(true)
     const [showPastOrders, setShowPastOrders] = useState(false)
+
+    // Modal states for boxes
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+    const [boxToEdit, setBoxToEdit] = useState<any>(null)
+    const [isQrModalOpen, setIsQrModalOpen] = useState(false)
+    const [qrBox, setQrBox] = useState<any>(null)
 
     const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -102,6 +110,17 @@ export default function AdminCustomerProfilePage() {
         fetchCustomerData()
     }, [customerId, router, supabase])
 
+    const openEditModal = (e: React.MouseEvent, box: any) => {
+        e.preventDefault()
+        setBoxToEdit(box)
+        setIsEditModalOpen(true)
+    }
+
+    const openQrModal = (e: React.MouseEvent, box: any) => {
+        e.preventDefault()
+        setQrBox(box)
+        setIsQrModalOpen(true)
+    }
 
     // --- UI Rendering ---
     if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#f5f7f2]">Loading...</div>
@@ -142,37 +161,52 @@ export default function AdminCustomerProfilePage() {
                         ) : (
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                                 {boxes.map((box) => (
-                                    <Link
+                                    <div
                                         key={box.box_id}
-                                        href={`/box/${box.box_id}`}
-                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition group p-4 flex flex-col items-center justify-center text-center aspect-square"
+                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col"
                                     >
-                                        <img
-                                            src={(box.size || '').toLowerCase().includes('large') ? "/assets/Images/36 x 24 x 16 box.png" : "/assets/Images/24 x 20 x 12 box.png"}
-                                            alt={`${box.size || 'Small'} Box`}
-                                            className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
-                                        />
-                                        <span
-                                            className="font-black text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
-                                            title={box.admin_name || `${box.size} Box`}
-                                        >
-                                            {box.admin_name || `${box.size} Box`}
-                                        </span>
-                                        <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider mb-2">
-                                            {box.status.replace('_', ' ')}
-                                        </span>
+                                        <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
+                                            <img
+                                                src={(box.size || '').toLowerCase().includes('large') ? "/assets/Images/36 x 24 x 16 box.png" : "/assets/Images/24 x 20 x 12 box.png"}
+                                                alt={`${box.size || 'Small'} Box`}
+                                                className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
+                                            />
+                                            <span
+                                                className="font-black text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
+                                                title={box.admin_name || `${box.size} Box`}
+                                            >
+                                                {box.admin_name || `${box.size} Box`}
+                                            </span>
+                                            <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider mb-2">
+                                                {box.status.replace('_', ' ')}
+                                            </span>
 
-                                        {/* Warehouse Storage Display */}
-                                        {box.warehouse_storage ? (
-                                            <span className="text-xs font-bold text-[#c91e2d] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate" title={box.warehouse_storage}>
-                                                📍 {box.warehouse_storage}
-                                            </span>
-                                        ) : (
-                                            <span className="text-xs font-medium text-[#5f665f] italic opacity-50">
-                                                No Location in Storage.
-                                            </span>
-                                        )}
-                                    </Link>
+                                            {/* Warehouse Storage Display */}
+                                            {box.warehouse_storage ? (
+                                                <span className="text-xs font-bold text-[#c91e2d] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate mt-2" title={box.warehouse_storage}>
+                                                    📍 {box.warehouse_storage}
+                                                </span>
+                                            ) : (
+                                                <span className="text-xs font-medium text-[#5f665f] italic opacity-50 mt-2">
+                                                    No Location in Storage.
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2 mt-auto">
+                                            <button
+                                                onClick={(e) => openEditModal(e, box)}
+                                                className="flex-1 py-1.5 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-xs"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                onClick={(e) => openQrModal(e, box)}
+                                                className="flex-1 py-1.5 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#111111] hover:border-[#111111] transition text-xs flex items-center justify-center gap-1"
+                                            >
+                                                🖨️ QR
+                                            </button>
+                                        </div>
+                                    </div>
                                 ))}
                             </div>
                         )}
@@ -255,6 +289,22 @@ export default function AdminCustomerProfilePage() {
 
                 </div>
             </div>
+
+            {/* --- REUSABLE MODALS --- */}
+            <EditBoxModal
+                isOpen={isEditModalOpen}
+                onClose={() => setIsEditModalOpen(false)}
+                box={boxToEdit}
+                onSuccess={(updatedBox) => {
+                    setBoxes(boxes.map(b => b.box_id === updatedBox.box_id ? updatedBox : b))
+                }}
+            />
+
+            <QrCodeModal
+                isOpen={isQrModalOpen}
+                onClose={() => setIsQrModalOpen(false)}
+                box={qrBox}
+            />
         </>
     )
 }

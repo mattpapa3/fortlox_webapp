@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
+import EditBoxModal from '@/components/EditBoxModal'
+import QrCodeModal from '@/components/QrCodeModal'
 import 'react-big-calendar/lib/css/react-big-calendar.css'
 import { enUS } from 'date-fns/locale'
 import { Calendar, dateFnsLocalizer, Views, type View } from 'react-big-calendar'
@@ -86,11 +88,17 @@ export default function AdminDashboard({ user }: { user: any }) {
 
     const [customerSearchQuery, setCustomerSearchQuery] = useState('')
 
-    // Rename Box States
-    const [isRenameModalOpen, setIsRenameModalOpen] = useState(false)
-    const [boxToRename, setBoxToRename] = useState<any>(null)
-    const [newBoxName, setNewBoxName] = useState('')
-    const [isRenaming, setIsRenaming] = useState(false)
+    // Inventory Filters
+    const [inventoryCustomerFilter, setInventoryCustomerFilter] = useState('All')
+    const [inventoryStatusFilter, setInventoryStatusFilter] = useState('All')
+
+    // Edit Box States
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+    const [boxToEdit, setBoxToEdit] = useState<any>(null)
+
+    // QR Code Modal State
+    const [isQrModalOpen, setIsQrModalOpen] = useState(false)
+    const [qrBox, setQrBox] = useState<any>(null)
 
     useEffect(() => {
         const scheduled = adminOrders.filter(o => o.status !== 'Waiting for Approval')
@@ -174,7 +182,7 @@ export default function AdminDashboard({ user }: { user: any }) {
         // Fetch Inventory Boxes
         const { data: boxesData } = await supabase
             .from('boxes')
-            .select('*, profiles(email)')
+            .select('*, profiles(name, email)')
             .not('user_id', 'is', null)
 
         if (boxesData) {
@@ -187,35 +195,16 @@ export default function AdminDashboard({ user }: { user: any }) {
         fetchAdminData()
     }, [supabase])
 
-    const openRenameModal = (e: React.MouseEvent, box: any) => {
+    const openEditModal = (e: React.MouseEvent, box: any) => {
         e.preventDefault()
-        setBoxToRename(box)
-        setNewBoxName(box.admin_name || `${box.size} Box`)
-        setIsRenameModalOpen(true)
+        setBoxToEdit(box)
+        setIsEditModalOpen(true)
     }
 
-    const handleRenameSubmit = async (e: React.FormEvent) => {
+    const openQrModal = (e: React.MouseEvent, box: any) => {
         e.preventDefault()
-        if (!boxToRename) return
-        setIsRenaming(true)
-        try {
-            const { error } = await supabase
-                .from('boxes')
-                .update({ admin_name: newBoxName, updated_at: new Date().toISOString() })
-                .eq('box_id', boxToRename.box_id)
-
-            if (error) throw error
-
-            setAdminBoxes(adminBoxes.map(b =>
-                b.box_id === boxToRename.box_id ? { ...b, admin_name: newBoxName } : b
-            ))
-
-            setIsRenameModalOpen(false)
-        } catch (error) {
-            console.error("Rename failed", error)
-        } finally {
-            setIsRenaming(false)
-        }
+        setQrBox(box)
+        setIsQrModalOpen(true)
     }
 
     const handleApprove = async (orderId: string) => {
@@ -238,6 +227,39 @@ export default function AdminDashboard({ user }: { user: any }) {
         if (error) return alert("Failed to reject order.")
         fetchAdminData()
     }
+
+    // Inventory Computations
+    const uniqueCustomers = useMemo(() => {
+        const customersMap = new Map()
+        adminBoxes.forEach(box => {
+            if (box.user_id && box.profiles?.name) {
+                if (!customersMap.has(box.user_id)) {
+                    customersMap.set(box.user_id, box.profiles.name)
+                }
+            } else if (box.user_id && box.profiles?.email) {
+                if (!customersMap.has(box.user_id)) {
+                    customersMap.set(box.user_id, box.profiles.email)
+                }
+            }
+        })
+        return Array.from(customersMap.entries()).map(([id, name]) => ({ user_id: id, name }))
+    }, [adminBoxes])
+
+    const uniqueStatuses = useMemo(() => {
+        const statuses = new Set<string>()
+        adminBoxes.forEach(box => {
+            if (box.status) statuses.add(box.status)
+        })
+        return Array.from(statuses)
+    }, [adminBoxes])
+
+    const filteredBoxes = useMemo(() => {
+        return adminBoxes.filter(box => {
+            const matchCustomer = inventoryCustomerFilter === 'All' || box.user_id === inventoryCustomerFilter
+            const matchStatus = inventoryStatusFilter === 'All' || box.status === inventoryStatusFilter
+            return matchCustomer && matchStatus
+        })
+    }, [adminBoxes, inventoryCustomerFilter, inventoryStatusFilter])
 
     if (loading && adminOrders.length === 0) return <div className="min-h-screen flex items-center justify-center bg-[#f5f7f2]">Loading...</div>
 
@@ -471,11 +493,35 @@ export default function AdminDashboard({ user }: { user: any }) {
                     {/* --- INVENTORY VIEW --- */}
                     {activeTab === 'Inventory' && (
                         <div className="space-y-6">
-                            <h2 className="text-2xl font-black text-[#111111]">Inventory ({adminBoxes.length} Boxes)</h2>
+                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                                <h2 className="text-2xl font-black text-[#111111]">Inventory ({filteredBoxes.length} Boxes)</h2>
+                                <div className="flex gap-4">
+                                    <select
+                                        value={inventoryCustomerFilter}
+                                        onChange={(e) => setInventoryCustomerFilter(e.target.value)}
+                                        className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c] text-sm"
+                                    >
+                                        <option value="All">All Customers</option>
+                                        {uniqueCustomers.map(customer => (
+                                            <option key={customer.user_id} value={customer.user_id}>{customer.name}</option>
+                                        ))}
+                                    </select>
+                                    <select
+                                        value={inventoryStatusFilter}
+                                        onChange={(e) => setInventoryStatusFilter(e.target.value)}
+                                        className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c] text-sm"
+                                    >
+                                        <option value="All">All Statuses</option>
+                                        {uniqueStatuses.map(status => (
+                                            <option key={status} value={status}>{status.replace('_', ' ')}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                                {adminBoxes.map(box => (
-                                    <div key={box.box_id} className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group block">
-                                        <Link href={`/box/${box.box_id}`} className="block h-full w-full">
+                                {filteredBoxes.map(box => (
+                                    <div key={box.box_id} className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col">
+                                        <div className="block flex-1 w-full">
                                             <div className="bg-[#f5f7f2] aspect-square flex items-center justify-center p-4">
                                                 <img
                                                     src={box.size === 'Small' ? '/assets/Images/24 x 20 x 12 box.png' : '/assets/Images/36 x 24 x 16 box.png'}
@@ -486,13 +532,6 @@ export default function AdminDashboard({ user }: { user: any }) {
                                             <div className="p-4 border-t border-[#d9dfda]">
                                                 <div className="flex justify-between items-start mb-1">
                                                     <h3 className="font-bold text-[#111111] text-lg pr-2 leading-tight">{box.admin_name || 'Unnamed Box'}</h3>
-                                                    <button
-                                                        onClick={(e) => openRenameModal(e, box)}
-                                                        className="p-1 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-10 -mt-1 -mr-1"
-                                                        title="Rename Box"
-                                                    >
-                                                        ✏️
-                                                    </button>
                                                 </div>
                                                 <div className="flex flex-col gap-2 mt-3">
                                                     <span className={`px-2 py-1 text-xs font-bold rounded w-fit ${box.status === 'In Storage' ? 'bg-[#e6f4ea] text-[#087a4c]' :
@@ -511,14 +550,33 @@ export default function AdminDashboard({ user }: { user: any }) {
                                                             📧 {box.profiles.email}
                                                         </span>
                                                     )}
+                                                    {box.customer_name && (
+                                                        <span className="text-xs text-[#5f665f] font-medium flex items-center gap-1 truncate mt-1" title={box.customer_name}>
+                                                            👤 {box.customer_name}
+                                                        </span>
+                                                    )}
                                                 </div>
                                             </div>
-                                        </Link>
+                                        </div>
+                                        <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2 mt-auto">
+                                            <button
+                                                onClick={(e) => openEditModal(e, box)}
+                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-sm"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                onClick={(e) => openQrModal(e, box)}
+                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#111111] hover:border-[#111111] transition text-sm flex items-center justify-center gap-1"
+                                            >
+                                                🖨️ QR Code
+                                            </button>
+                                        </div>
                                     </div>
                                 ))}
-                                {adminBoxes.length === 0 && (
+                                {filteredBoxes.length === 0 && (
                                     <div className="col-span-full py-12 text-center text-[#5f665f] bg-white rounded-xl border border-[#d9dfda]">
-                                        No boxes found in inventory.
+                                        No boxes match the selected filters.
                                     </div>
                                 )}
                             </div>
@@ -587,40 +645,22 @@ export default function AdminDashboard({ user }: { user: any }) {
                     </div>
                 )}
 
-                {/* --- RENAME BOX MODAL --- */}
-                {isRenameModalOpen && (
-                    <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
-                        <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl">
-                            <div className="flex justify-between items-center mb-6">
-                                <h3 className="text-2xl font-black text-[#063f2b]">Rename Box</h3>
-                                <button onClick={() => setIsRenameModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
-                            </div>
+                {/* --- EDIT BOX MODAL --- */}
+                <EditBoxModal
+                    isOpen={isEditModalOpen}
+                    onClose={() => setIsEditModalOpen(false)}
+                    box={boxToEdit}
+                    onSuccess={(updatedBox) => {
+                        setAdminBoxes(adminBoxes.map(b => b.box_id === updatedBox.box_id ? updatedBox : b))
+                    }}
+                />
 
-                            <form onSubmit={handleRenameSubmit} className="space-y-4">
-                                <div>
-                                    <label className="block text-[#111111] font-bold mb-2">Admin Box Name</label>
-                                    <input
-                                        type="text"
-                                        required
-                                        maxLength={30}
-                                        value={newBoxName}
-                                        onChange={e => setNewBoxName(e.target.value)}
-                                        className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
-                                        placeholder="e.g., Rack A1"
-                                    />
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    disabled={isRenaming}
-                                    className="w-full py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition mt-2 shadow-md"
-                                >
-                                    {isRenaming ? 'Saving...' : 'Save Name'}
-                                </button>
-                            </form>
-                        </div>
-                    </div>
-                )}
+                {/* --- QR CODE MODAL --- */}
+                <QrCodeModal
+                    isOpen={isQrModalOpen}
+                    onClose={() => setIsQrModalOpen(false)}
+                    box={qrBox}
+                />
 
             </main>
         </>

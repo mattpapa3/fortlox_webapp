@@ -543,7 +543,7 @@ export default function BoxPage() {
                                             </div>
                                         )}
 
-                                        <div 
+                                        <div
                                             className={`relative border-2 border-dashed rounded-lg p-6 text-center transition-colors ${isDragging ? 'border-[#087a4c] bg-[#e6f4ea]' : 'border-[#d9dfda] bg-white hover:border-[#087a4c]'}`}
                                             onDragOver={handleDragOver}
                                             onDragLeave={handleDragLeave}

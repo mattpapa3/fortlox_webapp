@@ -6,6 +6,8 @@ import { useRouter, useParams } from 'next/navigation'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import SignatureCanvas from 'react-signature-canvas'
+import EditBoxModal from '@/components/EditBoxModal'
+import QrCodeModal from '@/components/QrCodeModal'
 
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     const titles: Record<string, Record<string, string>> = {
@@ -34,6 +36,12 @@ export default function AdminOrderDetailsPage() {
     const [isSignatureModalOpen, setIsSignatureModalOpen] = useState(false)
     const [isSubmittingSignature, setIsSubmittingSignature] = useState(false)
     const signatureCanvasRef = useRef<any>(null)
+
+    // Modal states for boxes
+    const [isEditModalOpen, setIsEditModalOpen] = useState(false)
+    const [boxToEdit, setBoxToEdit] = useState<any>(null)
+    const [isQrModalOpen, setIsQrModalOpen] = useState(false)
+    const [qrBox, setQrBox] = useState<any>(null)
 
     const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -91,6 +99,18 @@ export default function AdminOrderDetailsPage() {
 
         fetchOrderDetails()
     }, [orderId, router, supabase])
+
+    const openEditModal = (e: React.MouseEvent, box: any) => {
+        e.preventDefault()
+        setBoxToEdit(box)
+        setIsEditModalOpen(true)
+    }
+
+    const openQrModal = (e: React.MouseEvent, box: any) => {
+        e.preventDefault()
+        setQrBox(box)
+        setIsQrModalOpen(true)
+    }
 
     // --- Status Pipeline Logic ---
     const updateOrderStatus = (newStatus: string) => {
@@ -409,34 +429,49 @@ export default function AdminOrderDetailsPage() {
                         ) : (
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                                 {boxes.map((box) => (
-                                    <Link
+                                    <div
                                         key={box.box_id}
-                                        href={`/box/${box.box_id}`}
-                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group p-4 flex flex-col items-center justify-center aspect-square text-center"
+                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col"
                                     >
-                                        <img
-                                            src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/Images/24%20x%2020%20x%2012%20box.jpeg'}
-                                            alt={box.name || `${box.size} Box`}
-                                            className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
-                                        />
+                                        <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
+                                            <img
+                                                src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/Images/24%20x%2020%20x%2012%20box.jpeg'}
+                                                alt={box.admin_name || box.name || `${box.size} Box`}
+                                                className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
+                                            />
 
-                                        <span
-                                            className="font-black text-lg text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
-                                            title={box.name || `${box.size} Box`}
-                                        >
-                                            {box.name || `${box.size} Box`}
-                                        </span>
-
-                                        <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider">
-                                            {box.status.replace('_', ' ')}
-                                        </span>
-                                        {/* Warehouse Storage Display */}
-                                        {box.warehouse_storage && (
-                                            <span className="text-xs font-bold text-[#c91e2d] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate" title={box.warehouse_storage}>
-                                                📍 {box.warehouse_storage}
+                                            <span
+                                                className="font-black text-lg text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
+                                                title={box.admin_name || box.name || `${box.size} Box`}
+                                            >
+                                                {box.admin_name || box.name || `${box.size} Box`}
                                             </span>
-                                        )}
-                                    </Link>
+
+                                            <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider">
+                                                {box.status.replace('_', ' ')}
+                                            </span>
+                                            {/* Warehouse Storage Display */}
+                                            {box.warehouse_storage && (
+                                                <span className="text-xs font-bold text-[#c91e2d] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate mt-2" title={box.warehouse_storage}>
+                                                    📍 {box.warehouse_storage}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2 mt-auto">
+                                            <button
+                                                onClick={(e) => openEditModal(e, box)}
+                                                className="flex-1 py-1.5 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-xs"
+                                            >
+                                                Edit
+                                            </button>
+                                            <button
+                                                onClick={(e) => openQrModal(e, box)}
+                                                className="flex-1 py-1.5 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#111111] hover:border-[#111111] transition text-xs flex items-center justify-center gap-1"
+                                            >
+                                                🖨️ QR
+                                            </button>
+                                        </div>
+                                    </div>
                                 ))}
                             </div>
                         )}
@@ -519,6 +554,21 @@ export default function AdminOrderDetailsPage() {
                     </div>
                 </div>
             )}
+            {/* --- REUSABLE MODALS --- */}
+            <EditBoxModal
+                isOpen={isEditModalOpen}
+                onClose={() => setIsEditModalOpen(false)}
+                box={boxToEdit}
+                onSuccess={(updatedBox) => {
+                    setBoxes(boxes.map(b => b.box_id === updatedBox.box_id ? updatedBox : b))
+                }}
+            />
+
+            <QrCodeModal
+                isOpen={isQrModalOpen}
+                onClose={() => setIsQrModalOpen(false)}
+                box={qrBox}
+            />
         </>
     )
 }

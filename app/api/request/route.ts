@@ -11,7 +11,7 @@ const supabaseAdmin = createClient(
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { userId, requestType, selectedBoxes, logistics } = body
+        const { userId, requestType, selectedBoxes, logistics, returnUrl } = body
 
         // 1. Fetch Subscription Data
         const { data: subData, error: subError } = await supabaseAdmin
@@ -34,8 +34,8 @@ export async function POST(request: Request) {
                     price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF,
                     quantity: 1,
                 }],
-                success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_paid=true`,
-                cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_canceled=true`,
+                success_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_paid=true`,
+                cancel_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_canceled=true`,
                 metadata: {
                     type: 'delivery_fee',
                     user_id: userId,

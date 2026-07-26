@@ -11,7 +11,7 @@ const supabaseAdmin = createClient(
 
 export async function POST(request: Request) {
     try {
-        const { orderId } = await request.json()
+        const { orderId, returnUrl } = await request.json()
         if (!orderId) throw new Error("Missing orderId")
 
         // 1. Fetch the order details
@@ -102,8 +102,8 @@ export async function POST(request: Request) {
                 price: process.env.STRIPE_PRICE_CANCEL_ORDER_FEE,
                 quantity: 1,
             }],
-            success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?cancel_success=true&session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?cancel_error=true`,
+            success_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?cancel_success=true&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?cancel_error=true`,
             metadata: {
                 type: 'cancel_delivery_request',
                 order_id: orderId

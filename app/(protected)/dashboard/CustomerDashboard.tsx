@@ -31,7 +31,7 @@ const getOrderDisplayTitle = (type: string, transportMethod: string) => {
         'New Box': { 'Fort Lox': 'New Box Delivery', 'Customer': 'New Box Pick Up' },
         'Customer Retrieval': { 'Fort Lox': 'Fort Lox Delivery', 'Customer': 'Customer Pick Up' },
         'Fort Lox Retrieval': { 'Fort Lox': 'Fort Lox Pick Up', 'Customer': 'Customer Drop Off' },
-        'Box Return': { 'Fort Lox': 'Box Return Fort Lox Pick Up', 'Customer': 'Box Return Customer Drop Off' }
+        'Box Return': { 'Fort Lox': 'Box Return', 'Customer': 'Box Return' }
     };
     return titles[type]?.[transportMethod] || type;
 };
@@ -80,6 +80,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [editCity, setEditCity] = useState('')
     const [editState, setEditState] = useState('')
     const [editZip, setEditZip] = useState('')
+    const [editSignatureRequired, setEditSignatureRequired] = useState<boolean | null>(null)
     const [isUpdatingOrder, setIsUpdatingOrder] = useState(false)
     const [editSelectedBoxes, setEditSelectedBoxes] = useState<string[]>([])
 
@@ -263,6 +264,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
         setEditCity(order.city || '')
         setEditState(order.state || '')
         setEditZip(order.zip_code || '')
+        setEditSignatureRequired(order.signature_required !== undefined ? order.signature_required : null)
         setIsEditOrderModalOpen(true)
     }
 
@@ -277,6 +279,10 @@ export default function CustomerDashboard({ user }: { user: any }) {
         const nowStr = new Date().toTimeString().slice(0, 5);
         if (editDate === todayStr && editTime < nowStr) {
             return alert("You cannot select a time in the past.");
+        }
+
+        if (editTransport === 'Fort Lox' && editSignatureRequired === null) {
+            return alert('Please select whether a signature is required.');
         }
 
         setIsUpdatingOrder(true)
@@ -294,7 +300,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         street: editTransport === 'Fort Lox' ? editStreet : null,
                         city: editTransport === 'Fort Lox' ? editCity : null,
                         state: editTransport === 'Fort Lox' ? editState : null,
-                        zip: editTransport === 'Fort Lox' ? editZip : null
+                        zip: editTransport === 'Fort Lox' ? editZip : null,
+                        signatureRequired: editTransport === 'Fort Lox' ? editSignatureRequired : null
                     }
                 })
             })
@@ -778,7 +785,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             </div>
 
                             {/* Address (Only show if Delivery) */}
-                            {editTransport === 'Fort Lox' && !editingOrder.type.includes('New_Box_Order') && (
+                            {editTransport === 'Fort Lox' && (
                                 <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
                                     <h3 className="font-bold text-[#111111] text-sm mb-2">Delivery Address</h3>
                                     <input type="text" placeholder="Street Address" required value={editStreet} onChange={e => setEditStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
@@ -787,11 +794,42 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         <input type="text" placeholder="State" required value={editState} onChange={e => setEditState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
                                         <input type="text" placeholder="ZIP" required value={editZip} onChange={e => setEditZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
                                     </div>
+                                    <div className="flex flex-col gap-3 mt-4">
+                                        <label className="font-bold text-[#111111]">
+                                            Require signature upon delivery? *
+                                        </label>
+                                        <div className="flex gap-4">
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditSignatureRequired(true)}
+                                                className={`flex-1 py-2 rounded border font-bold transition ${editSignatureRequired === true ? 'border-[#087a4c] bg-[#e6f4ea] text-[#087a4c]' : 'border-[#d9dfda] bg-white text-[#5f665f]'}`}
+                                            >
+                                                Yes
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditSignatureRequired(false)}
+                                                className={`flex-1 py-2 rounded border font-bold transition ${editSignatureRequired === false ? 'border-[#087a4c] bg-[#e6f4ea] text-[#087a4c]' : 'border-[#d9dfda] bg-white text-[#5f665f]'}`}
+                                            >
+                                                No
+                                            </button>
+                                        </div>
+                                        {editSignatureRequired === true && (
+                                            <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                {editingOrder.type === 'Customer Retrieval' ? 'If we are unable to receive signature during delivery there will be a $25 penalty fee and your items will not be delivered.' : 'If we are unable to receive signature during pick up there will be a $25 penalty fee and we will not pick up your boxes.'}
+                                            </div>
+                                        )}
+                                        {editSignatureRequired === false && (
+                                            <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                {editingOrder.type === 'Customer Retrieval' ? 'When dropped off you will be responsible for all items.' : 'Please leave your items outside during pick up. You will be responsible for all items.'}
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
 
-                            {/* BOX SELECTION (Hidden for New Box Orders) */}
-                            {!editingOrder.type.includes('New Box') && (
+                            {/* BOX SELECTION (Hidden for New Box Orders and Box Returns) */}
+                            {(!editingOrder.type.includes('New Box') && !editingOrder.type.includes('Box Return')) && (
                                 <div className="pt-4 border-t border-[#d9dfda]">
                                     <label className="block text-[#111111] font-bold mb-2">Select Boxes for this Request</label>
                                     {getAvailableBoxesForEdit().length === 0 ? (

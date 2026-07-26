@@ -24,7 +24,7 @@ function chunkString(str: string, size: number): string[] {
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { userId, selectedBoxes, logistics } = body
+        const { userId, selectedBoxes, logistics, returnUrl } = body
 
         // 1. Get the customer ID
         const { data: existingCustomer, error } = await supabaseAdmin
@@ -64,8 +64,8 @@ export async function POST(request: Request) {
                     quantity: 1,
                 }
             ],
-            success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/account?cancellation_success=true&session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/account`,
+            success_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/account?cancellation_success=true&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/account`,
             metadata: metadata
         }
 

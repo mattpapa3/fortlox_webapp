@@ -230,7 +230,7 @@ export default function AccountPage() {
 
                 const checkoutData = await checkoutResponse.json()
                 if (!checkoutResponse.ok) throw new Error(checkoutData.error || "Failed to initiate checkout")
-                
+
                 window.location.href = checkoutData.url
                 return; // Stop execution here, user is redirecting
             }
@@ -411,7 +411,7 @@ export default function AccountPage() {
                                                         alt={`${box.size || 'Small'} Box`}
                                                         className="h-16 w-auto mx-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                                     />
-                                                    <span className="font-bold text-sm block line-clamp-1">{box.name || `${box.size} Box`}</span>
+                                                    <span className="font-bold text-sm block line-clamp-1">{box.customer_name || `${box.size} Box`}</span>
                                                     <span className="text-[10px] text-[#5f665f] block mt-1 uppercase">{box.status.replace('_', ' ')}</span>
                                                 </div>
                                             )

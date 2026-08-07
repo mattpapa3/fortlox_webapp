@@ -177,8 +177,12 @@ export default function AdminCustomerProfilePage() {
                                             >
                                                 {box.admin_name || `${box.size} Box`}
                                             </span>
-                                            <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider mb-2">
-                                                {box.status.replace('_', ' ')}
+                                            <span className={`text-xs font-bold mt-1 px-2 py-1 rounded-full uppercase tracking-wider mb-2 ${
+                                                box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
+                                                box.status === 'With Customer' ? 'bg-[#e6f4ea] text-[#063f2b]' :
+                                                'bg-[#f5f7f2] text-[#5f665f]'
+                                            }`}>
+                                                {box.status ? box.status.replace('_', ' ') : 'Unknown Status'}
                                             </span>
 
                                             {/* Warehouse Storage Display */}

@@ -143,6 +143,20 @@ export default function CustomerDashboard({ user }: { user: any }) {
             setBookedSlots(upcomingOrders.map(d => ({ date: d.scheduled_date, time: d.scheduled_time, order_id: d.order_id })))
         }
 
+        // Fetch user profile for address autofill
+        const { data: profile } = await supabase
+            .from('profiles')
+            .select('address, city, state, zip')
+            .eq('user_id', user.id)
+            .single()
+
+        if (profile) {
+            if (profile.address) setStreet(profile.address)
+            if (profile.city) setCity(profile.city)
+            if (profile.state) setState(profile.state)
+            if (profile.zip) setZip(profile.zip)
+        }
+
         setLoading(false)
     }
 

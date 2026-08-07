@@ -38,13 +38,16 @@ export async function POST(request: Request) {
             .eq('user_id', userId)
             .single()
 
+        const successUrl = body.returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?checkout=success`
+        const cancelUrl = body.returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/orders?checkout=canceled`
+
         // 2. Create the Checkout Session
         const sessionConfig: Stripe.Checkout.SessionCreateParams = {
             payment_method_types: ['card'],
             mode: 'subscription', // Because these are monthly recurring boxes
             line_items: lineItems,
-            success_url: `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?checkout=success`,
-            cancel_url: `${process.env.NEXT_PUBLIC_SITE_URL}/orders?checkout=canceled`,
+            success_url: successUrl,
+            cancel_url: cancelUrl,
 
             // THE MAGIC: Hide the order details in the metadata!
             // All metadata values MUST be strings.

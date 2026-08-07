@@ -24,6 +24,19 @@ export async function POST(request: Request) {
             .eq('user_id', userId)
             .single()
 
+        // 0.5 Update Profile Address
+        if (logistics && logistics.street) {
+            await supabaseAdmin
+                .from('profiles')
+                .update({
+                    address: logistics.street,
+                    city: logistics.city,
+                    state: logistics.state,
+                    zip: logistics.zip
+                })
+                .eq('user_id', userId)
+        }
+
         // 1. Process Delivery Add-On if requested
         if (deliveryAddOn) {
             // Add the recurring add-on to the subscription without prorating it for the current month

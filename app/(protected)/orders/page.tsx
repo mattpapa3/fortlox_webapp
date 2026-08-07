@@ -99,6 +99,20 @@ export default function OrdersPage() {
                     .single()
 
                 if (sub) setCurrentSubscription(sub)
+
+                // Fetch their profile for address autofill
+                const { data: profile } = await supabase
+                    .from('profiles')
+                    .select('address, city, state, zip')
+                    .eq('user_id', session.user.id)
+                    .single()
+
+                if (profile) {
+                    if (profile.address) setStreet(profile.address)
+                    if (profile.city) setCity(profile.city)
+                    if (profile.state) setState(profile.state)
+                    if (profile.zip) setZip(profile.zip)
+                }
             }
             setLoadingAuth(false)
         }
@@ -296,7 +310,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('small', 3)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Small Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Small Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Basic%20Bins.jpeg" alt="3 Small" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Basic%20Bins.png" alt="3 Small" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>3 Small</span>
                                 </button>
 
@@ -305,7 +319,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('small', 6)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Small Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Small Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Most%20Popular.jpeg" alt="6 Small" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Most%20Popular.png" alt="6 Small" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>6 Small</span>
                                 </button>
 
@@ -314,7 +328,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('small', 12)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Small Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Small Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Best%20Value.jpeg" alt="12 Small" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Best%20Value.png" alt="12 Small" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>12 Small</span>
                                 </button>
 
@@ -324,7 +338,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('large', 3)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Large Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Basic%20Bins%20Large.jpeg" alt="3 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Basic%20Bins%20Large.png" alt="3 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>3 Large</span>
                                 </button>
 
@@ -333,7 +347,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('large', 6)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Large Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Most%20Popular%20Large.jpeg" alt="6 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Most%20Popular%20Large.png" alt="6 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>6 Large</span>
                                 </button>
 
@@ -342,7 +356,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('large', 12)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Large Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Best%20Value%20Large.jpeg" alt="12 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Best%20Value%20Large.png" alt="12 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>12 Large</span>
                                 </button>
                             </div>

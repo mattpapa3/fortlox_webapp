@@ -284,7 +284,7 @@ export default function AdminOrderDetailsPage() {
         if (currentStatus === 'Ready' || currentStatus === 'Scheduled') {
             return (
                 <div className="flex gap-3">
-                    <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#f5f7f2] border border-[#087a4c] text-[#087a4c] hover:bg-[#e6f4ea] font-bold py-3 px-6 rounded-md shadow-sm transition">
+                    <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#f0fdf4] border border-[#22c55e] text-[#22c55e] hover:bg-[#22c55e] hover:text-white font-bold py-3 px-6 rounded-md shadow-sm transition">
                         Mark as Completed ✓
                     </button>
                     {order.transport_method === "Fort Lox" && (
@@ -297,7 +297,7 @@ export default function AdminOrderDetailsPage() {
         }
         if (currentStatus === 'In Transit') {
             return (
-                <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#22c55e] hover:bg-[#16a34a] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
                     Mark as Completed ✓
                 </button>
             )
@@ -328,7 +328,14 @@ export default function AdminOrderDetailsPage() {
                                 <span className="text-sm font-bold text-[#5f665f] bg-[#e6f4ea] px-3 py-1 rounded-full border border-[#d9dfda]">
                                     {getOrderDisplayTitle(order.type, order.transport_method)}
                                 </span>
-                                <span className="text-sm font-bold text-white bg-[#063f2b] px-3 py-1 rounded-full uppercase tracking-wider shadow-sm">
+                                <span className={`text-sm font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm border ${
+                                    order.status === 'Completed' ? 'bg-[#f0fdf4] text-[#22c55e] border-[#bbf7d0]' :
+                                    order.status === 'Cancelled' ? 'bg-[#f3f4f6] text-[#9ca3af] border-[#e5e7eb]' :
+                                    order.status === 'In Transit' ? 'bg-[#fff7ed] text-[#f97316] border-[#ffedd5]' :
+                                    order.status === 'Waiting for Approval' ? 'bg-[#e6f4ea] text-[#063f2b] border-[#c6e7d0]' :
+                                    order.status === 'Scheduled' ? 'bg-[#e8f1fd] text-[#1b58a6] border-[#c7dcfa]' :
+                                    'bg-[#063f2b] text-white border-transparent'
+                                }`}>
                                     {order.status.replace('_', ' ')}
                                 </span>
                                 {(order.status === 'Completed' || order.status === 'Cancelled') && order.updated_at && (
@@ -447,8 +454,12 @@ export default function AdminOrderDetailsPage() {
                                                 {box.admin_name || box.name || `${box.size} Box`}
                                             </span>
 
-                                            <span className="text-xs font-bold text-[#5f665f] mt-1 bg-[#f5f7f2] px-2 py-1 rounded-full uppercase tracking-wider">
-                                                {box.status.replace('_', ' ')}
+                                            <span className={`text-xs font-bold mt-1 px-2 py-1 rounded-full uppercase tracking-wider ${
+                                                box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
+                                                box.status === 'With Customer' ? 'bg-[#e6f4ea] text-[#063f2b]' :
+                                                'bg-[#f5f7f2] text-[#5f665f]'
+                                            }`}>
+                                                {box.status ? box.status.replace('_', ' ') : 'Unknown Status'}
                                             </span>
                                             {/* Warehouse Storage Display */}
                                             {box.warehouse_storage && (

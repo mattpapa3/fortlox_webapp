@@ -22,6 +22,19 @@ export async function POST(request: Request) {
 
         if (subError) throw new Error("Could not verify subscription status")
 
+        // 1.5 Update Profile Address
+        if (logistics && logistics.street) {
+            await supabaseAdmin
+                .from('profiles')
+                .update({
+                    address: logistics.street,
+                    city: logistics.city,
+                    state: logistics.state,
+                    zip: logistics.zip
+                })
+                .eq('user_id', userId)
+        }
+
         // 2. Handle Delivery Fee for Retrievals without Add-On
         if (requestType === 'Customer Retrieval' && !subData.delivery_add_on) {
             const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })

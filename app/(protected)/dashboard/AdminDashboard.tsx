@@ -534,11 +534,11 @@ export default function AdminDashboard({ user }: { user: any }) {
                                                     <h3 className="font-bold text-[#111111] text-lg pr-2 leading-tight">{box.admin_name || 'Unnamed Box'}</h3>
                                                 </div>
                                                 <div className="flex flex-col gap-2 mt-3">
-                                                    <span className={`px-2 py-1 text-xs font-bold rounded w-fit ${box.status === 'In Storage' ? 'bg-[#e6f4ea] text-[#087a4c]' :
-                                                        box.status === 'With Customer' ? 'bg-[#eef8fb] text-[#1688c7]' :
+                                                    <span className={`px-2 py-1 text-xs font-bold rounded w-fit ${box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
+                                                        box.status === 'With Customer' ? 'bg-[#e6f4ea] text-[#063f2b]' :
                                                             'bg-[#f5f7f2] text-[#5f665f]'
                                                         }`}>
-                                                        {box.status || 'Unknown Status'}
+                                                        {box.status ? box.status.replace('_', ' ') : 'Unknown Status'}
                                                     </span>
                                                     {box.warehouse_storage && (
                                                         <span className="text-xs text-[#5f665f] font-medium flex items-center gap-1">

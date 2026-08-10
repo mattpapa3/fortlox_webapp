@@ -300,9 +300,9 @@ export default function AdminDashboard({ user }: { user: any }) {
                 )}
             </div>
             <div className="flex gap-2 mt-4 pt-4 border-t border-[#d9dfda]">
-                <button onClick={(e) => { e.preventDefault(); handleReject(order.order_id); }} className="flex-1 bg-white border border-[#c91e2d] text-[#c91e2d] py-2 rounded text-sm font-bold hover:bg-red-50 transition">
+                {/* <button onClick={(e) => { e.preventDefault(); handleReject(order.order_id); }} className="flex-1 bg-white border border-[#c91e2d] text-[#c91e2d] py-2 rounded text-sm font-bold hover:bg-red-50 transition">
                     Reject
-                </button>
+                </button> */}
                 <button onClick={(e) => { e.preventDefault(); handleApprove(order.order_id); }} className="flex-1 bg-[#087a4c] text-white py-2 rounded text-sm font-bold hover:bg-[#063f2b] transition">
                     Approve
                 </button>
@@ -521,17 +521,17 @@ export default function AdminDashboard({ user }: { user: any }) {
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                                 {filteredBoxes.map(box => (
                                     <div key={box.box_id} className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col">
-                                        <div className="block flex-1 w-full">
+                                        <Link href={`/box/${box.box_id}`} className="block flex-1 w-full cursor-pointer group">
                                             <div className="bg-[#f5f7f2] aspect-square flex items-center justify-center p-4">
                                                 <img
-                                                    src={box.size === 'Small' ? '/assets/Images/24 x 20 x 12 box.png' : '/assets/Images/36 x 24 x 16 box.png'}
+                                                    src={box.size === 'Small' ? '/assets/New_Box.png' : '/assets/Images/36 x 24 x 16 box.png'}
                                                     alt={`${box.size} box`}
                                                     className="max-h-full object-contain group-hover:scale-105 transition-transform"
                                                 />
                                             </div>
                                             <div className="p-4 border-t border-[#d9dfda]">
                                                 <div className="flex justify-between items-start mb-1">
-                                                    <h3 className="font-bold text-[#111111] text-lg pr-2 leading-tight">{box.admin_name || 'Unnamed Box'}</h3>
+                                                    <h3 className="font-bold text-[#111111] text-lg pr-2 leading-tight group-hover:text-[#087a4c] transition">{box.admin_name || 'Unnamed Box'}</h3>
                                                 </div>
                                                 <div className="flex flex-col gap-2 mt-3">
                                                     <span className={`px-2 py-1 text-xs font-bold rounded w-fit ${box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
@@ -557,7 +557,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                                     )}
                                                 </div>
                                             </div>
-                                        </div>
+                                        </Link>
                                         <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2 mt-auto">
                                             <button
                                                 onClick={(e) => openEditModal(e, box)}

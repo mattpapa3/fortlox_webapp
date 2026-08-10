@@ -37,6 +37,11 @@ export default function AdminOrderDetailsPage() {
     const [isSubmittingSignature, setIsSubmittingSignature] = useState(false)
     const signatureCanvasRef = useRef<any>(null)
 
+    const [isImageModalOpen, setIsImageModalOpen] = useState(false)
+    const [imageFile, setImageFile] = useState<File | null>(null)
+    const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
+    const [isSubmittingImage, setIsSubmittingImage] = useState(false)
+
     // Modal states for boxes
     const [isEditModalOpen, setIsEditModalOpen] = useState(false)
     const [boxToEdit, setBoxToEdit] = useState<any>(null)
@@ -114,12 +119,66 @@ export default function AdminOrderDetailsPage() {
 
     // --- Status Pipeline Logic ---
     const updateOrderStatus = (newStatus: string) => {
-        if (newStatus === 'Completed' && order.signature_required && !order.signature_url) {
+        if (newStatus === 'Completed' && !order.image_url) {
+            setStatusToUpdateTo(newStatus)
+            setIsImageModalOpen(true)
+        } else if (newStatus === 'Completed' && order.signature_required && !order.signature_url) {
             setStatusToUpdateTo(newStatus)
             setIsSignatureModalOpen(true)
         } else {
             setStatusToUpdateTo(newStatus)
             setIsConfirmModalOpen(true)
+        }
+    }
+
+    const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (file) {
+            setImageFile(file)
+            setImagePreviewUrl(URL.createObjectURL(file))
+        }
+    }
+
+    const submitImage = async () => {
+        if (!imageFile) {
+            alert("Please select a photo.")
+            return
+        }
+
+        setIsSubmittingImage(true)
+        try {
+            const fileExt = imageFile.name.split('.').pop()
+            const fileName = `${orderId}_${Date.now()}.${fileExt}`
+
+            const { data, error } = await supabase.storage
+                .from('order-photos')
+                .upload(fileName, imageFile, { contentType: imageFile.type })
+
+            if (error) throw error
+
+            const { data: { publicUrl } } = supabase.storage.from('order-photos').getPublicUrl(fileName)
+
+            const { error: updateError } = await supabase
+                .from('orders')
+                .update({ image_url: publicUrl })
+                .eq('order_id', orderId)
+
+            if (updateError) throw updateError
+
+            setOrder({ ...order, image_url: publicUrl })
+            setIsImageModalOpen(false)
+            setImageFile(null)
+            setImagePreviewUrl(null)
+
+            if (order.signature_required && !order.signature_url) {
+                setIsSignatureModalOpen(true)
+            } else {
+                setIsConfirmModalOpen(true)
+            }
+        } catch (error: any) {
+            alert("Failed to submit photo: " + error.message)
+        } finally {
+            setIsSubmittingImage(false)
         }
     }
 
@@ -284,9 +343,9 @@ export default function AdminOrderDetailsPage() {
         if (currentStatus === 'Ready' || currentStatus === 'Scheduled') {
             return (
                 <div className="flex gap-3">
-                    <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#f0fdf4] border border-[#22c55e] text-[#22c55e] hover:bg-[#22c55e] hover:text-white font-bold py-3 px-6 rounded-md shadow-sm transition">
+                    {/* <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#f0fdf4] border border-[#22c55e] text-[#22c55e] hover:bg-[#22c55e] hover:text-white font-bold py-3 px-6 rounded-md shadow-sm transition">
                         Mark as Completed ✓
-                    </button>
+                    </button> */}
                     {order.transport_method === "Fort Lox" && (
                         <button onClick={() => updateOrderStatus('In Transit')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
                             In Transit 🚚
@@ -328,14 +387,13 @@ export default function AdminOrderDetailsPage() {
                                 <span className="text-sm font-bold text-[#5f665f] bg-[#e6f4ea] px-3 py-1 rounded-full border border-[#d9dfda]">
                                     {getOrderDisplayTitle(order.type, order.transport_method)}
                                 </span>
-                                <span className={`text-sm font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm border ${
-                                    order.status === 'Completed' ? 'bg-[#f0fdf4] text-[#22c55e] border-[#bbf7d0]' :
-                                    order.status === 'Cancelled' ? 'bg-[#f3f4f6] text-[#9ca3af] border-[#e5e7eb]' :
-                                    order.status === 'In Transit' ? 'bg-[#fff7ed] text-[#f97316] border-[#ffedd5]' :
-                                    order.status === 'Waiting for Approval' ? 'bg-[#e6f4ea] text-[#063f2b] border-[#c6e7d0]' :
-                                    order.status === 'Scheduled' ? 'bg-[#e8f1fd] text-[#1b58a6] border-[#c7dcfa]' :
-                                    'bg-[#063f2b] text-white border-transparent'
-                                }`}>
+                                <span className={`text-sm font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm border ${order.status === 'Completed' ? 'bg-[#f0fdf4] text-[#22c55e] border-[#bbf7d0]' :
+                                        order.status === 'Cancelled' ? 'bg-[#f3f4f6] text-[#9ca3af] border-[#e5e7eb]' :
+                                            order.status === 'In Transit' ? 'bg-[#fff7ed] text-[#f97316] border-[#ffedd5]' :
+                                                order.status === 'Waiting for Approval' ? 'bg-[#e6f4ea] text-[#063f2b] border-[#c6e7d0]' :
+                                                    order.status === 'Scheduled' ? 'bg-[#e8f1fd] text-[#1b58a6] border-[#c7dcfa]' :
+                                                        'bg-[#063f2b] text-white border-transparent'
+                                    }`}>
                                     {order.status.replace('_', ' ')}
                                 </span>
                                 {(order.status === 'Completed' || order.status === 'Cancelled') && order.updated_at && (
@@ -414,6 +472,13 @@ export default function AdminOrderDetailsPage() {
                             </div>
                         </div>
 
+                        {order.image_url && (
+                            <div className="bg-white border border-[#d9dfda] rounded-xl p-6 shadow-sm md:col-span-2 mt-6">
+                                <h2 className="!text-xl !font-bold text-[#111111] !mb-4 border-b border-[#d9dfda] pb-2">Delivery Photo</h2>
+                                <img src={order.image_url} alt="Delivery Photo" className="max-h-64 object-contain border border-[#d9dfda] rounded p-2 bg-[#f5f7f2]" />
+                            </div>
+                        )}
+
                         {order.signature_url && (
                             <div className="bg-white border border-[#d9dfda] rounded-xl p-6 shadow-sm md:col-span-2">
                                 <h2 className="!text-xl !font-bold text-[#111111] !mb-4 border-b border-[#d9dfda] pb-2">Customer Signature</h2>
@@ -442,7 +507,7 @@ export default function AdminOrderDetailsPage() {
                                     >
                                         <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
                                             <img
-                                                src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/Images/24%20x%2020%20x%2012%20box.jpeg'}
+                                                src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/New_Box.png'}
                                                 alt={box.admin_name || box.name || `${box.size} Box`}
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />
@@ -454,11 +519,10 @@ export default function AdminOrderDetailsPage() {
                                                 {box.admin_name || box.name || `${box.size} Box`}
                                             </span>
 
-                                            <span className={`text-xs font-bold mt-1 px-2 py-1 rounded-full uppercase tracking-wider ${
-                                                box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
-                                                box.status === 'With Customer' ? 'bg-[#e6f4ea] text-[#063f2b]' :
-                                                'bg-[#f5f7f2] text-[#5f665f]'
-                                            }`}>
+                                            <span className={`text-xs font-bold mt-1 px-2 py-1 rounded-full uppercase tracking-wider ${box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
+                                                    box.status === 'With Customer' ? 'bg-[#e6f4ea] text-[#063f2b]' :
+                                                        'bg-[#f5f7f2] text-[#5f665f]'
+                                                }`}>
                                                 {box.status ? box.status.replace('_', ' ') : 'Unknown Status'}
                                             </span>
                                             {/* Warehouse Storage Display */}
@@ -516,6 +580,63 @@ export default function AdminOrderDetailsPage() {
                                 className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
                             >
                                 {isUpdating ? 'Updating...' : 'Yes, Update'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* --- IMAGE REQUIRED MODAL --- */}
+            {isImageModalOpen && (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                    <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative">
+                        <div className="mb-6 text-center">
+                            <h2 className="!text-3xl font-black text-[#063f2b] mb-2">Delivery Photo</h2>
+                            <p className="text-[#5f665f] text-sm">Please upload a photo of the completed delivery/pickup.</p>
+                        </div>
+
+                        <div className="mb-6">
+                            {imagePreviewUrl ? (
+                                <div className="relative">
+                                    <img src={imagePreviewUrl} alt="Preview" className="w-full max-h-64 object-contain border-2 border-dashed border-[#087a4c] rounded-lg bg-[#f5f7f2]" />
+                                    <button
+                                        onClick={() => {
+                                            setImageFile(null)
+                                            setImagePreviewUrl(null)
+                                        }}
+                                        className="absolute top-2 right-2 bg-white rounded-full p-1 shadow hover:bg-gray-100"
+                                    >
+                                        ❌
+                                    </button>
+                                </div>
+                            ) : (
+                                <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[#d9dfda] rounded-lg cursor-pointer bg-[#f5f7f2] hover:bg-[#e6f4ea] transition">
+                                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                                        <span className="text-4xl mb-2">📷</span>
+                                        <p className="mb-2 text-sm text-[#5f665f] font-semibold">Click to upload photo</p>
+                                    </div>
+                                    <input type="file" accept="image/*" className="hidden" onChange={handleImageFileChange} />
+                                </label>
+                            )}
+                        </div>
+
+                        <div className="flex gap-4">
+                            <button
+                                onClick={() => {
+                                    setIsImageModalOpen(false)
+                                    setImageFile(null)
+                                    setImagePreviewUrl(null)
+                                }}
+                                className="flex-1 py-3 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={submitImage}
+                                disabled={isSubmittingImage || !imageFile}
+                                className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md disabled:opacity-50"
+                            >
+                                {isSubmittingImage ? 'Uploading...' : 'Submit & Continue'}
                             </button>
                         </div>
                     </div>

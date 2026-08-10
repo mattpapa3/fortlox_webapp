@@ -156,13 +156,13 @@ img {
 }
 
 .button-primary {
-  background: var(--red-600);
-  box-shadow: 0 12px 26px rgba(201, 30, 45, 0.26);
-  color: #ffffff;
+  background: var(--red-600) !important;
+  box-shadow: 0 12px 26px rgba(201, 30, 45, 0.26) !important;
+  color: #ffffff !important;
 }
 
 .button-primary:hover {
-  background: #a91725;
+  background: #a91725 !important;
 }
 
 .button-secondary {
@@ -525,22 +525,23 @@ h3 {
 }
 
 .box-size-grid {
-  display: grid;
-  gap: 22px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  max-width: 920px;
+  display: flex;
+  justify-content: center;
+  margin-inline: auto;
+  max-width: 440px;
   width: 100%;
 }
 
 .box-size-card {
-  background: #ffffff;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 16px 45px rgba(7, 27, 18, 0.1);
+  background: transparent;
+  border: none;
+  box-shadow: none;
   display: grid;
   gap: 20px;
-  padding: 24px;
-  text-align: left;
+  padding: 0;
+  text-align: center;
+  width: 100%;
+  max-width: 380px;
 }
 
 .box-size-card-large {
@@ -549,8 +550,7 @@ h3 {
 
 .box-size-image {
   aspect-ratio: 4 / 3;
-  background: var(--soft);
-  border-radius: 8px;
+  background: transparent;
   object-fit: contain;
   width: 100%;
 }
@@ -1440,9 +1440,6 @@ body.modal-open {
     grid-template-columns: 1fr;
   }
 
-  .box-size-grid {
-    grid-template-columns: 1fr;
-  }
 
   .order-page {
     padding-top: 112px;

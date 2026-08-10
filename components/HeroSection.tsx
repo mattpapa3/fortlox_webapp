@@ -87,7 +87,7 @@ export default function HeroSection() {
                     <article className="step-card">
                         <img
                             className="step-image"
-                            src="/assets/Images/Moving Boxes.jpeg"
+                            src="/assets/Images/Moving Boxes.jpg"
                             alt="Fort Lox moving boxes ready to pack"
                             loading="lazy"
                         />
@@ -98,7 +98,7 @@ export default function HeroSection() {
                     <article className="step-card">
                         <img
                             className="step-image"
-                            src="/assets/Images/fort lox storage service image.jpeg"
+                            src="/assets/Images/fort lox storage service image.jpg"
                             alt="Fort Lox storage service pickup and delivery"
                             loading="lazy"
                         />
@@ -112,7 +112,7 @@ export default function HeroSection() {
                     <article className="step-card">
                         <img
                             className="step-image"
-                            src="/assets/Images/Fort Lox Box image.jpeg"
+                            src="/assets/Images/Fort Lox Box image.jpg"
                             alt="Fort Lox box for organized storage"
                             loading="lazy"
                         />
@@ -139,17 +139,17 @@ export default function HeroSection() {
                     <article className="box-size-card">
                         <img
                             className="box-size-image"
-                            src="/assets/Images/24 x 20 x 12 box.png"
-                            alt="24 x 20 x 12 Fort Lox box"
+                            src="/assets/New_Box.png"
+                            alt="28 x 20 x 15 Fort Lox box"
                             loading="lazy"
                         />
                         <div className="box-size-copy">
                             <p className="box-size-label">Standard Lox Box</p>
-                            <h3>24 x 20 x 12</h3>
+                            <h3>28 x 20 x 15</h3>
                             <p>Holds up to 60 pounds.</p>
                         </div>
                     </article>
-                    <article className="box-size-card box-size-card-large">
+                    {/* <article className="box-size-card box-size-card-large">
                         <img
                             className="box-size-image"
                             src="/assets/Images/36 x 24 x 16 box.png"
@@ -161,7 +161,7 @@ export default function HeroSection() {
                             <h3>36 x 24 x 18</h3>
                             <p>Holds up to 100 pounds.</p>
                         </div>
-                    </article>
+                    </article> */}
                 </div>
                 <div className="perk-row" aria-label="Included perks">
                     <div className="perk">
@@ -193,20 +193,20 @@ export default function HeroSection() {
                 <div className="bundle-plan-groups">
                     <div className="bundle-plan-group" aria-labelledby="small-bundle-title">
                         <div className="bundle-plan-heading">
-                            <p className="eyebrow">Small Boxes</p>
-                            <h3 id="small-bundle-title">Small Box Plans</h3>
-                            <p>24 x 20 x 12 boxes that hold up to 60 pounds.</p>
+                            <p className="eyebrow">Boxes</p>
+                            <h3 id="small-bundle-title">Box Plans</h3>
+                            <p>28 x 20 x 15 boxes that hold up to 60 pounds.</p>
                         </div>
                         <div className="bundle-grid">
                             <article className="bundle-card">
                                 <img
                                     className="bundle-image"
-                                    src="/assets/Images/24 x 20 x 12 box.png"
+                                    src="/assets/New_Box.png"
                                     alt="24 x 20 x 12 Fort Lox box"
                                     loading="lazy"
                                 />
                                 <div>
-                                    <h3>1 Small Box</h3>
+                                    <h3>1 Box</h3>
                                     <p className="bundle-sub">
                                         A simple starter option for one focused storage need.
                                     </p>
@@ -225,12 +225,12 @@ export default function HeroSection() {
                             <article className="bundle-card">
                                 <img
                                     className="bundle-image"
-                                    src="/assets/Bin Options/Basic Bins.jpeg"
+                                    src="/assets/Bin Options/Basic Bins Red.png"
                                     alt="Three Fort Lox storage boxes"
                                     loading="lazy"
                                 />
                                 <div>
-                                    <h3>3 Small Boxes</h3>
+                                    <h3>3 Boxes</h3>
                                     <p className="bundle-sub">
                                         Small closets, seasonal gear, and extra linens.
                                     </p>
@@ -250,12 +250,12 @@ export default function HeroSection() {
                                 <span className="badge">Most Popular</span>
                                 <img
                                     className="bundle-image"
-                                    src="/assets/Bin Options/Most Popular.jpeg"
+                                    src="/assets/Bin Options/Most Popular Red.png"
                                     alt="Six Fort Lox storage boxes"
                                     loading="lazy"
                                 />
                                 <div>
-                                    <h3>6 Small Boxes</h3>
+                                    <h3>6 Boxes</h3>
                                     <p className="bundle-sub">
                                         A stronger fit for apartments, families, and refresh projects.
                                     </p>
@@ -275,12 +275,12 @@ export default function HeroSection() {
                                 <span className="badge badge-value">Best Value</span>
                                 <img
                                     className="bundle-image"
-                                    src="/assets/Bin Options/Best Value.jpeg"
+                                    src="/assets/Bin Options/Best Value Red.png"
                                     alt="Twelve Fort Lox storage boxes"
                                     loading="lazy"
                                 />
                                 <div>
-                                    <h3>12 Small Boxes</h3>
+                                    <h3>12 Boxes</h3>
                                     <p className="bundle-sub">
                                         The roomiest small-box option for home storage cycles.
                                     </p>
@@ -298,6 +298,7 @@ export default function HeroSection() {
                             </article>
                         </div>
                     </div>
+                    {/*
                     <div className="bundle-plan-group" aria-labelledby="large-bundle-title">
                         <div className="bundle-plan-heading">
                             <p className="eyebrow">Large Boxes</p>
@@ -405,6 +406,7 @@ export default function HeroSection() {
                             </article>
                         </div>
                     </div>
+                    */}
                 </div>
             </section>
             <section
@@ -418,7 +420,7 @@ export default function HeroSection() {
                 </div>
                 <div className="fit-gallery-label">
                     <p className="eyebrow">Standard Box</p>
-                    <h3>Fits inside the 24 x 20 x 12 Lox Box</h3>
+                    <h3>Fits inside the 28 x 20 x 15 Lox Box</h3>
                 </div>
                 <div
                     className="fit-marquee"
@@ -571,6 +573,7 @@ export default function HeroSection() {
                         </figure>
                     </div>
                 </div>
+                {/* 
                 <div className="fit-gallery-label fit-gallery-label-large">
                     <p className="eyebrow">Large Box</p>
                     <h3>Fits inside the 36 x 24 x 18 Lox Box</h3>
@@ -710,6 +713,7 @@ export default function HeroSection() {
                         </figure>
                     </div>
                 </div>
+                */}
             </section>
             <section
                 className="section dashboard-section"

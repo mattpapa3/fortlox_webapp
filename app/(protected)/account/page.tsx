@@ -38,7 +38,6 @@ export default function AccountPage() {
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
     const [zip, setZip] = useState('')
-    const [signatureRequired, setSignatureRequired] = useState<boolean | null>(null)
 
     // Date Boundary States
     const [minDate, setMinDate] = useState('')
@@ -192,7 +191,6 @@ export default function AccountPage() {
             if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time for us to deliver your boxes.")
             if (!intakeDate || !intakeTime) return alert("Please provide a date and time for you to return the empty boxes.")
             if (transportMethod === 'Fort Lox' && (!street || !city || !state || !zip)) return alert("Please fill out the complete delivery address.")
-            if (transportMethod === 'Fort Lox' && signatureRequired === null) return alert("Please select whether a signature is required upon delivery/pickup.")
 
             setWizardStep(3)
         }
@@ -212,7 +210,7 @@ export default function AccountPage() {
                 city,
                 state,
                 zip,
-                signatureRequired
+                signatureRequired: true
             }
             const selectedBoxObjects = boxes.filter(b => selectedBoxes.includes(b.box_id))
 
@@ -269,6 +267,34 @@ export default function AccountPage() {
             return date.toISOString().split('T')[0];
         }
         return minDate;
+    }
+
+    const getSubscriptionTotal = () => {
+        if (!subscription) return 0;
+
+        const smallBoxes = subscription.number_of_small_boxes || 0;
+        const largeBoxes = subscription.number_of_large_boxes || 0;
+        const deliveryAddOn = subscription.delivery_add_on;
+
+        const PRICE_SMALL_BOX = 20;
+        const PRICE_LARGE_BOX = 30;
+        const PRICE_DELIVERY_ADDON = 25;
+
+        const BUNDLES = {
+            small: { 3: 54, 6: 96, 12: 180 },
+            large: { 3: 75, 6: 150, 12: 275 }
+        };
+
+        const isMixed = smallBoxes > 0 && largeBoxes > 0;
+        const subtotal = (smallBoxes * PRICE_SMALL_BOX) + (largeBoxes * PRICE_LARGE_BOX) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0);
+
+        if (!isMixed && smallBoxes > 0 && BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small]) {
+            return BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small] + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0);
+        } else if (!isMixed && largeBoxes > 0 && BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large]) {
+            return BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large] + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0);
+        }
+
+        return subtotal;
     }
 
     if (loading) return <div className="min-h-screen bg-[#f5f7f2]" />
@@ -334,16 +360,32 @@ export default function AccountPage() {
                         </div>
                         <div className="p-6 space-y-6">
 
-                            <div className="flex justify-between items-center">
-                                <div>
-                                    <p className="text-[#5f665f] font-medium text-sm">Current Status</p>
-                                    <p className="text-xl font-black text-[#111111] mt-1">
-                                        {subscription?.status === 'Active' ? 'Active Subscription' : subscription?.status}
-                                    </p>
+                            <div className="space-y-4">
+                                <div className="flex justify-between items-center border-b border-[#f5f7f2] pb-4">
+                                    <div>
+                                        <p className="text-[#5f665f] font-medium text-sm">Current Status</p>
+                                        <p className="text-xl font-black text-[#111111] mt-1">
+                                            {subscription?.status}
+                                        </p>
+                                    </div>
+                                    <span className="bg-[#e6f4ea] text-[#087a4c] px-4 py-2 rounded-full font-bold text-sm border border-[#087a4c]">
+                                        {boxes.length} Boxes
+                                    </span>
                                 </div>
-                                <span className="bg-[#e6f4ea] text-[#087a4c] px-4 py-2 rounded-full font-bold text-sm border border-[#087a4c]">
-                                    {boxes.length} Active Boxes
-                                </span>
+
+                                <div className="flex justify-between items-center border-b border-[#f5f7f2] pb-4">
+                                    <span className="text-[#5f665f] font-medium text-sm">Delivery & Pick Ups</span>
+                                    <span className={`font-bold ${subscription?.delivery_add_on ? 'text-[#087a4c]' : 'text-[#111111]'}`}>
+                                        {subscription?.delivery_add_on ? 'Free (Add-on Included)' : 'Pay-per-use'}
+                                    </span>
+                                </div>
+
+                                <div className="flex justify-between items-center">
+                                    <span className="text-[#5f665f] font-medium text-sm">Monthly Total</span>
+                                    <span className="text-xl font-black text-[#087a4c]">
+                                        ${getSubscriptionTotal()} <span className="text-sm font-medium">/ mo</span>
+                                    </span>
+                                </div>
                             </div>
 
                             {subscription?.status === "Active" && (
@@ -407,7 +449,7 @@ export default function AccountPage() {
                                                     className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#c91e2d] bg-red-50 shadow-inner' : 'border-[#d9dfda] hover:border-[#c91e2d]'}`}
                                                 >
                                                     <img
-                                                        src={(box.size || '').toLowerCase().includes('large') ? "/assets/Images/36 x 24 x 16 box.png" : "/assets/Images/24 x 20 x 12 box.png"}
+                                                        src={(box.size || '').toLowerCase().includes('large') ? "/assets/Images/36 x 24 x 16 box.png" : "/assets/New_Box.png"}
                                                         alt={`${box.size || 'Small'} Box`}
                                                         className="h-16 w-auto mx-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                                     />
@@ -510,35 +552,9 @@ export default function AccountPage() {
                                                 <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
                                             </div>
                                             <div className="flex flex-col gap-3 mt-4">
-                                                <label className="font-bold text-[#111111] text-sm">
-                                                    Require signature upon delivery/pickup? *
-                                                </label>
-                                                <div className="flex gap-4">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSignatureRequired(true)}
-                                                        className={`flex-1 py-2 rounded border font-bold transition ${signatureRequired === true ? 'border-[#087a4c] bg-[#e6f4ea] text-[#087a4c]' : 'border-[#d9dfda] bg-white text-[#5f665f]'}`}
-                                                    >
-                                                        Yes
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSignatureRequired(false)}
-                                                        className={`flex-1 py-2 rounded border font-bold transition ${signatureRequired === false ? 'border-[#087a4c] bg-[#e6f4ea] text-[#087a4c]' : 'border-[#d9dfda] bg-white text-[#5f665f]'}`}
-                                                    >
-                                                        No
-                                                    </button>
+                                                <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                    (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
                                                 </div>
-                                                {signatureRequired === true && (
-                                                    <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
-                                                        If we are unable to receive signature during delivery & pick up there will be a $25 penalty fee and your items will not be delivered or picked up.
-                                                    </div>
-                                                )}
-                                                {signatureRequired === false && (
-                                                    <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
-                                                        When dropped off you will be responsible for all items.
-                                                    </div>
-                                                )}
                                             </div>
                                         </div>
                                     )}

@@ -86,7 +86,7 @@ export default function BoxPage() {
                 setIsAdmin(true)
                 const { data: boxData, error: boxError } = await supabase
                     .from('boxes')
-                    .select('*')
+                    .select('*, profiles(name, email, phone_number)')
                     .eq('box_id', boxId)
                     .single()
                 if (boxError || !boxData) {
@@ -318,145 +318,209 @@ export default function BoxPage() {
             <div className="min-h-screen bg-[#f5f7f2] pt-32 pb-12 px-4 sm:px-6 lg:px-8 font-sans">
                 <div className="max-w-5xl mx-auto space-y-8">
 
-                    {/* Header & Navigation */}
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                        <div>
-                            <button onClick={() => router.back()} className="text-[#5f665f] hover:text-[#111111] font-bold text-sm mb-2 inline-block bg-transparent border-none p-0 cursor-pointer text-left">
-                                &larr; Back
-                            </button>
-                            <div className="font-black text-[#063f2b] flex items-center gap-3" style={{ fontSize: '2.5rem', lineHeight: '2.5rem' }}>
-                                <span>{isAdmin ? box.admin_name || `${box.size} Box` : box.customer_name || `${box.size} Box`}</span>
-                                <button
-                                    onClick={openRenameModal}
-                                    className="p-2 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-md transition-opacity"
-                                    title="Rename Box"
-                                    style={{ fontSize: '1.5rem', display: 'flex', alignItems: 'center' }}
-                                >
-                                    ✏️
-                                </button>
-                            </div>
-                            {(box.admin_name || box.customer_name) && (
-                                <p className="text-lg text-[#5f665f] font-medium mt-1">
-                                    {box.size} Box
-                                </p>
-                            )}
-                            {!isAdmin && (
-                                <p className="text-sm font-bold text-[#5f665f] bg-[#e6f4ea] px-3 py-1 rounded-full inline-block uppercase tracking-wider" style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>
-                                    Status: {box.status === 'With Customer' ? 'With You' : box.status.replace('_', ' ')}
-                                </p>
-                            )}
+                    {/* Back Button */}
+                    <button onClick={() => router.back()} className="text-[#5f665f] hover:text-[#111111] font-bold text-sm mb-2 inline-block bg-transparent border-none p-0 cursor-pointer text-left">
+                        &larr; Back
+                    </button>
 
-                            {/* ADMIN VIEW: Inline Control Panel */}
-                            {isAdmin && (
-                                <div className="p-4 bg-white border border-[#d9dfda] rounded-xl shadow-sm flex flex-col sm:flex-row gap-4 items-end w-full max-w-2xl" style={{ marginTop: '2rem' }}>
-                                    <div className="flex-1 w-full">
-                                        <label className="block text-xs font-bold text-[#5f665f] mb-1 uppercase tracking-wider">Box Status</label>
-                                        <select
-                                            value={editBoxStatus}
-                                            onChange={(e) => setEditBoxStatus(e.target.value)}
-                                            className="w-full p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c] text-sm font-bold text-[#111111] bg-[#f5f7f2]"
-                                        >
-                                            <option value="Empty_Inventory">Empty Inventory</option>
-                                            <option value="With Customer">With Customer</option>
-                                            <option value="In Storage">In Storage</option>
-                                            <option value="Lost/Damaged">Lost/Damaged</option>
-                                        </select>
+                    {isAdmin ? (
+                        <>
+                            {/* ADMIN VIEW */}
+                            {/* Owner Details Card */}
+                            <div className="bg-white p-8 border border-[#d9dfda] rounded-2xl shadow-sm">
+                                <h2 className="text-2xl font-black text-[#063f2b] tracking-tight border-b border-[#e6f4ea] pb-4 mb-6 flex items-center gap-2">
+                                    <span>👤</span> Owner Details
+                                </h2>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#e6f4ea]">
+                                        <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Customer Name</p>
+                                        <p className="text-lg font-bold text-[#111111]">{box.profiles?.name || 'Unknown'}</p>
                                     </div>
-                                    <div className="flex-1 w-full">
-                                        <label className="block text-xs font-bold text-[#5f665f] mb-1 uppercase tracking-wider">Warehouse Storage</label>
-                                        <input
-                                            type="text"
-                                            value={editWarehouseStorage}
-                                            onChange={(e) => setEditWarehouseStorage(e.target.value)}
-                                            placeholder="e.g., Shelf A-12"
-                                            className="w-full p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c] text-sm font-medium bg-[#f5f7f2]"
-                                        />
+                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#e6f4ea]">
+                                        <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Email Address</p>
+                                        <p className="text-lg font-bold text-[#111111] truncate">{box.profiles?.email || 'Unknown'}</p>
                                     </div>
+                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#e6f4ea]">
+                                        <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Phone Number</p>
+                                        <p className="text-lg font-bold text-[#111111]">{box.profiles?.phone_number || 'Unknown'}</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Box Details Card */}
+                            <div className="bg-white p-8 border border-[#d9dfda] rounded-2xl shadow-sm space-y-8">
+                                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#e6f4ea] pb-4">
+                                    <h2 className="text-2xl font-black text-[#063f2b] tracking-tight flex items-center gap-2">
+                                        <span>📦</span> Box Details
+                                    </h2>
                                     <button
-                                        onClick={handleBoxUpdate}
-                                        // Button is disabled if nothing has changed to prevent empty network requests
-                                        disabled={isUpdatingBox || (editBoxStatus === box.status && editWarehouseStorage === (box.warehouse_storage || ''))}
-                                        className="py-2 px-6 bg-[#111111] hover:bg-black disabled:bg-[#d9dfda] disabled:text-[#5f665f] disabled:cursor-not-allowed text-white font-bold rounded transition text-sm whitespace-nowrap h-[38px]"
+                                        onClick={() => setIsQrModalOpen(true)}
+                                        className="bg-[#111111] hover:bg-black text-white font-bold py-3 px-6 rounded-xl shadow-md transition flex items-center gap-2 text-sm"
                                     >
-                                        {isUpdatingBox ? 'Saving...' : 'Update Details'}
+                                        <span>🖨️</span> Print QR Code
                                     </button>
                                 </div>
-                            )}
-                        </div>
-                        <div className="flex gap-3">
-                            {isAdmin && (
-                                <button
-                                    onClick={() => setIsQrModalOpen(true)}
-                                    className="bg-[#111111] hover:bg-black text-white font-bold py-3 px-6 rounded-full shadow-md transition"
-                                >
-                                    🖨️ QR Code
-                                </button>
-                            )}
 
-                            {/* ONLY show Add button if they actually have physical possession of the box */}
-                            {(isWithCustomer || isAdmin) && (
-                                <button
-                                    onClick={() => openModal('add')}
-                                    className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-full shadow-md transition"
-                                >
-                                    + Add Item
-                                </button>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Items Grid */}
-                    {items.length === 0 ? (
-                        <div className="bg-white p-12 border border-[#d9dfda] rounded-xl text-center shadow-sm">
-                            <span className="text-4xl mb-4 block">🪹</span>
-                            <h3 className="text-xl font-bold text-[#111111]">This box is empty</h3>
-                            <p className="text-[#5f665f] mt-2">
-                                {isWithCustomer ? "Click the button above to start logging your items." : "You cannot add items while this box is in storage."}
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                            {items.map((item) => (
-                                <div key={item.item_id} className="bg-white border border-[#d9dfda] rounded-xl overflow-hidden shadow-sm flex flex-col">
-                                    {/* Image / Emoji Header */}
-                                    <div className="h-40 bg-[#f5f7f2] flex items-center justify-center border-b border-[#d9dfda] relative">
-                                        {item.image_url ? (
-                                            <Image src={item.image_url} alt={item.title} fill className="object-cover" />
-                                        ) : (
-                                            <span className="text-6xl opacity-50">🏷️</span>
-                                        )}
-                                    </div>
-
-                                    {/* Content */}
-                                    <div className="p-4 flex-1">
-                                        <h3 className="font-bold text-[#111111] text-lg truncate">{item.title}</h3>
-                                        {item.description && (
-                                            <p className="text-[#5f665f] text-sm mt-1 line-clamp-2">{item.description}</p>
-                                        )}
-                                    </div>
-
-                                    {/* Action Buttons */}
-                                    <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2">
-                                        <button
-                                            onClick={() => openModal('edit', item)}
-                                            className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-sm"
-                                        >
-                                            Edit
-                                        </button>
-
-                                        {/* ONLY show Delete button if they possess the box */}
-                                        {(isWithCustomer || isAdmin) && (
+                                {/* Box Info Summary */}
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 bg-[#f8faf7] p-6 rounded-xl border border-[#e6f4ea]">
+                                    <div>
+                                        <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Admin Box Name</p>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xl font-black text-[#063f2b]">{box.admin_name || 'Box'}</span>
                                             <button
-                                                onClick={() => confirmDelete(item.item_id)}
-                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#c91e2d] hover:bg-[#c91e2d] hover:text-white transition text-sm"
+                                                onClick={openRenameModal}
+                                                className="p-1.5 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-lg transition"
+                                                title="Rename Admin Box Name"
                                             >
-                                                Delete
+                                                ✏️
                                             </button>
-                                        )}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Customer Box Name</p>
+                                        <p className="text-lg font-bold text-[#111111]">{box.customer_name || 'Not set'}</p>
+                                    </div>
+                                    {/* 
+                                    <div>
+                                        <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Box Size</p>
+                                        <p className="text-lg font-bold text-[#111111]">{box.size} Box</p>
+                                    </div>
+                                    */}
+                                </div>
+
+                                {/* Controls Form */}
+                                <div className="pt-2">
+                                    <h3 className="text-sm font-extrabold text-[#5f665f] uppercase tracking-wider mb-4">Management & Storage</h3>
+                                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 items-end">
+                                        <div className="sm:col-span-5">
+                                            <label className="block text-xs font-extrabold text-[#5f665f] mb-2 uppercase tracking-wider">Box Status</label>
+                                            <select
+                                                value={editBoxStatus}
+                                                onChange={(e) => setEditBoxStatus(e.target.value)}
+                                                className="w-full p-3.5 border border-[#d9dfda] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#087a4c] text-base font-bold text-[#111111] bg-white shadow-sm"
+                                            >
+                                                <option value="Empty_Inventory">Empty Inventory</option>
+                                                <option value="With Customer">With Customer</option>
+                                                <option value="In Storage">In Storage</option>
+                                                <option value="Lost/Damaged">Lost/Damaged</option>
+                                            </select>
+                                        </div>
+                                        <div className="sm:col-span-4">
+                                            <label className="block text-xs font-extrabold text-[#c91e2d] mb-2 uppercase tracking-wider">Warehouse Storage Location</label>
+                                            <input
+                                                type="text"
+                                                value={editWarehouseStorage}
+                                                onChange={(e) => setEditWarehouseStorage(e.target.value)}
+                                                placeholder="e.g., Shelf A-12"
+                                                className="w-full p-3.5 border border-[#fcd5d5] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#c91e2d] text-base font-bold text-[#c91e2d] bg-[#fff8f8] shadow-sm"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-3">
+                                            <button
+                                                onClick={handleBoxUpdate}
+                                                disabled={isUpdatingBox || (editBoxStatus === box.status && editWarehouseStorage === (box.warehouse_storage || ''))}
+                                                className="w-full py-3.5 px-6 bg-[#087a4c] hover:bg-[#063f2b] disabled:bg-[#d9dfda] disabled:text-[#5f665f] disabled:cursor-not-allowed text-white font-bold rounded-xl transition-all shadow-sm text-base"
+                                            >
+                                                {isUpdatingBox ? 'Saving...' : 'Update Details'}
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
-                            ))}
-                        </div>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            {/* CUSTOMER VIEW */}
+                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                                <div>
+                                    <div className="font-black text-[#063f2b] flex items-center gap-3" style={{ fontSize: '2.5rem', lineHeight: '2.5rem' }}>
+                                        <span>{box.customer_name || 'Box'}</span>
+                                        <button
+                                            onClick={openRenameModal}
+                                            className="p-2 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-md transition-opacity"
+                                            title="Rename Box"
+                                            style={{ fontSize: '1.5rem', display: 'flex', alignItems: 'center' }}
+                                        >
+                                            ✏️
+                                        </button>
+                                    </div>
+                                    {/* 
+                                    {(box.customer_name) && (
+                                        <p className="text-lg text-[#5f665f] font-medium mt-1">
+                                            {box.size} Box
+                                        </p>
+                                    )}
+                                    */}
+                                    <p className="text-sm font-bold text-[#5f665f] bg-[#e6f4ea] px-3 py-1 rounded-full inline-block uppercase tracking-wider" style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>
+                                        Status: {box.status === 'With Customer' ? 'With You' : box.status.replace('_', ' ')}
+                                    </p>
+                                </div>
+                                <div className="flex gap-3">
+                                    {isWithCustomer && (
+                                        <button
+                                            onClick={() => openModal('add')}
+                                            className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-full shadow-md transition"
+                                        >
+                                            + Add Item
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Items Grid */}
+                            {items.length === 0 ? (
+                                <div className="bg-white p-12 border border-[#d9dfda] rounded-xl text-center shadow-sm">
+                                    <span className="text-4xl mb-4 block">🪹</span>
+                                    <h3 className="text-xl font-bold text-[#111111]">This box is empty</h3>
+                                    <p className="text-[#5f665f] mt-2">
+                                        {isWithCustomer ? "Click the button above to start logging your items." : "You cannot add items while this box is in storage."}
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                                    {items.map((item) => (
+                                        <div key={item.item_id} className="bg-white border border-[#d9dfda] rounded-xl overflow-hidden shadow-sm flex flex-col">
+                                            {/* Image / Emoji Header */}
+                                            <div className="h-40 bg-[#f5f7f2] flex items-center justify-center border-b border-[#d9dfda] relative">
+                                                {item.image_url ? (
+                                                    <Image src={item.image_url} alt={item.title} fill className="object-cover" />
+                                                ) : (
+                                                    <span className="text-6xl opacity-50">🏷️</span>
+                                                )}
+                                            </div>
+
+                                            {/* Content */}
+                                            <div className="p-4 flex-1">
+                                                <h3 className="font-bold text-[#111111] text-lg truncate">{item.title}</h3>
+                                                {item.description && (
+                                                    <p className="text-[#5f665f] text-sm mt-1 line-clamp-2">{item.description}</p>
+                                                )}
+                                            </div>
+
+                                            {/* Action Buttons */}
+                                            <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2">
+                                                <button
+                                                    onClick={() => openModal('edit', item)}
+                                                    className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-sm"
+                                                >
+                                                    Edit
+                                                </button>
+
+                                                {/* ONLY show Delete button if they possess the box */}
+                                                {(isWithCustomer) && (
+                                                    <button
+                                                        onClick={() => confirmDelete(item.item_id)}
+                                                        className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#c91e2d] hover:bg-[#c91e2d] hover:text-white transition text-sm"
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </>
                     )}
 
                     {/* --- ADMIN QR CODE MODAL --- */}

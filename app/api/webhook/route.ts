@@ -286,13 +286,14 @@ export async function POST(request: Request) {
                         subscription_id: sub_id,
                         size: 'Small',
                         status: 'Empty_Inventory',
-                        customer_name: 'Small Box ' + (i + 1),
-                        admin_name: 'Small Box ' + (i + 1),
+                        customer_name: 'Box ' + (i + 1),
+                        admin_name: 'Box ' + (i + 1),
                         qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}` // The exact URL the scanner will hit
                     })
                 }
 
                 // Loop to build Large Boxes
+                /*
                 for (let i = 0; i < incLarge; i++) {
                     const newBoxId = randomUUID()
                     boxesToInsert.push({
@@ -306,6 +307,7 @@ export async function POST(request: Request) {
                         qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
                     })
                 }
+                */
                 // Bulk insert all boxes at once
                 if (boxesToInsert.length > 0) {
                     const { error: boxesError } = await supabaseAdmin

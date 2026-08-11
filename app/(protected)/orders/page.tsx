@@ -309,7 +309,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('small', 3)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Basic%20Bins%20Red.jpg" alt="3 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Basic%20Bins%20Red.png" alt="3 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>3 Boxes</span>
                                 </button>
 
@@ -318,7 +318,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('small', 6)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Most%20Popular%20Red.jpg" alt="6 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Most%20Popular%20Red.png" alt="6 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>6 Boxes</span>
                                 </button>
 
@@ -327,7 +327,7 @@ export default function OrdersPage() {
                                     onClick={() => applyBundle('small', 12)}
                                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
-                                    <img src="/assets/Bin%20Options/Best%20Value%20Red.jpg" alt="12 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
+                                    <img src="/assets/Bin%20Options/Best%20Value%20Red.png" alt="12 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>12 Boxes</span>
                                 </button>
 

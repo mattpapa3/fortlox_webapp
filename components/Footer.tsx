@@ -16,6 +16,9 @@ export default function Footer() {
                 <Link href="#pricing">Pricing</Link>
                 <Link href="#fits">What fits</Link>
                 <Link href="#faq">FAQ</Link>
+                <Link href="/privacy">Privacy Policy</Link>
+                <Link href="/terms">Terms of Service</Link>
+                <Link href="/cookies">Cookie Policy</Link>
             </div>
         </footer>
     );

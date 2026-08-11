@@ -29,6 +29,7 @@ export default function LoginPage() {
     const [verificationCode, setVerificationCode] = useState('')
     const [fullName, setFullName] = useState('')
     const [phoneNumber, setPhoneNumber] = useState('')
+    const [agreedToTerms, setAgreedToTerms] = useState(false)
 
     // Handle Sign In or Sign Up submissions
     const handleAuth = async (e: React.FormEvent) => {
@@ -47,6 +48,11 @@ export default function LoginPage() {
                 router.push('/')
             }
         } else if (view === 'sign_up') {
+            if (!agreedToTerms) {
+                setError('You must agree to the Terms of Service and Privacy Policy to continue.')
+                setLoading(false)
+                return
+            }
             const { data, error } = await supabase.auth.signUp({ email, password })
             if (error) {
                 console.error("Auth Error:", error)
@@ -211,6 +217,35 @@ export default function LoginPage() {
                                 style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
                             />
                         </div>
+
+                        {view === 'sign_up' && (
+                            <div style={{ width: '50%', margin: '4px auto 0', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#5f665f' }}>
+                                <input
+                                    type="checkbox"
+                                    id="terms-checkbox"
+                                    required
+                                    checked={agreedToTerms}
+                                    onChange={(e) => setAgreedToTerms(e.target.checked)}
+                                    style={{
+                                        width: '16px',
+                                        height: '16px',
+                                        cursor: 'pointer',
+                                        accentColor: '#087a4c',
+                                        flexShrink: 0
+                                    }}
+                                />
+                                <label htmlFor="terms-checkbox" style={{ cursor: 'pointer', lineHeight: 1.4 }}>
+                                    I agree to the{' '}
+                                    <a href="/terms" target="_blank" rel="noreferrer" style={{ color: '#087a4c', textDecoration: 'underline', fontWeight: 600 }}>
+                                        Terms of Service
+                                    </a>{' '}
+                                    and{' '}
+                                    <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: '#087a4c', textDecoration: 'underline', fontWeight: 600 }}>
+                                        Privacy Policy
+                                    </a>
+                                </label>
+                            </div>
+                        )}
 
                         <button
                             type="submit"

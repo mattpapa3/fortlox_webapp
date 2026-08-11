@@ -1278,25 +1278,50 @@ h3 {
   color: #ffffff;
   display: flex;
   justify-content: space-between;
-  padding: 42px max(24px, calc((100% - 1120px) / 2));
+  padding: 32px max(24px, calc((100% - 1120px) / 2));
+}
+
+.footer-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .footer-logo {
   background: #ffffff;
-  border-radius: 8px;
-  margin-bottom: 14px;
+  border-radius: 10px;
+  margin-bottom: 8px;
   object-fit: contain;
-  padding: 6px 12px;
-  width: 240px;
+  padding: 6px 10px;
+  width: 90px;
+  height: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
 .site-footer p {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.85rem;
   margin-bottom: 0;
 }
 
+.footer-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
 .footer-links a {
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.footer-links a:hover {
+  color: #ffffff;
+  opacity: 0.85;
 }
 
 .modal-backdrop {

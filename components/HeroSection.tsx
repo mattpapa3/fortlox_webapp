@@ -93,7 +93,7 @@ export default function HeroSection() {
                         />
                         <span className="step-number">01</span>
                         <h3>Order your box delivery and pack</h3>
-                        <p>Order by phone or order through our app ordering made simple.</p>
+                        <p>Order online or through our app.</p>
                     </article>
                     <article className="step-card">
                         <img
@@ -105,8 +105,8 @@ export default function HeroSection() {
                         <span className="step-number">02</span>
                         <h3>Activate and organize</h3>
                         <p>
-                            Use our app to name each box make simple notes and keep a clean
-                            record of what you are storing in each box.
+                            Record your items on the app and name each box to keep a clean
+                            record of what you are storing.
                         </p>
                     </article>
                     <article className="step-card">
@@ -117,10 +117,9 @@ export default function HeroSection() {
                             loading="lazy"
                         />
                         <span className="step-number">03</span>
-                        <h3>Order your pick up</h3>
+                        <h3>Request pick up</h3>
                         <p>
-                            Order your pick up directly through the app or drop your box off at
-                            our facility for safe secure storage on demand.
+                            Request a pick up directly through the app for safe and secure storage on demand.
                         </p>
                     </article>
                 </div>
@@ -133,7 +132,7 @@ export default function HeroSection() {
                 <div className="pricing-intro">
                     <p className="eyebrow">Pricing</p>
                     <h2 id="pricing-title">Flexible storage plan.</h2>
-                    <p>Choose the box size that fits your storage needs.</p>
+                    <p>$20 per box /month</p>
                 </div>
                 <div className="box-size-grid" aria-label="Fort Lox box size options">
                     <article className="box-size-card">
@@ -166,7 +165,7 @@ export default function HeroSection() {
                 <div className="perk-row" aria-label="Included perks">
                     <div className="perk">
                         <span className="perk-icon" aria-hidden="true" />
-                        <span>Free pick up and drop off at our facility</span>
+                        <span>Easy online ordering process</span>
                     </div>
                     <div className="perk">
                         <span className="perk-icon" aria-hidden="true" />
@@ -175,8 +174,7 @@ export default function HeroSection() {
                     <div className="perk">
                         <span className="perk-icon" aria-hidden="true" />
                         <span>
-                            On demand drop off and retrieval delivered and picked up right at
-                            your door for a fee.
+                            On demand delivery and pick up right at your door
                         </span>
                     </div>
                 </div>
@@ -186,14 +184,12 @@ export default function HeroSection() {
                     <p className="eyebrow">Bundle &amp; Save</p>
                     <h2 id="bundle-title">More boxes. More savings.</h2>
                     <p>
-                        Choose a small or large Lox Box plan that matches how much you need to
-                        store.
+                        Choose a plan that matches how much you need to store.
                     </p>
                 </div>
                 <div className="bundle-plan-groups">
                     <div className="bundle-plan-group" aria-labelledby="small-bundle-title">
                         <div className="bundle-plan-heading">
-                            <p className="eyebrow">Boxes</p>
                             <h3 id="small-bundle-title">Box Plans</h3>
                             <p>28 x 20 x 15 boxes that hold up to 60 pounds.</p>
                         </div>
@@ -282,7 +278,7 @@ export default function HeroSection() {
                                 <div>
                                     <h3>12 Boxes</h3>
                                     <p className="bundle-sub">
-                                        The roomiest small-box option for home storage cycles.
+                                        Perfect for home storage cycles.
                                     </p>
                                 </div>
                                 <div className="bundle-price">
@@ -429,7 +425,7 @@ export default function HeroSection() {
                     <div className="fit-track">
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/Outdoors.jpeg"
+                                src="/assets/Aeiral boxes with items/Outdoors.jpg"
                                 alt="Outdoor items stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -437,7 +433,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/sporting goods.jpeg"
+                                src="/assets/Aeiral boxes with items/sporting_goods.jpg"
                                 alt="Sporting goods stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -445,7 +441,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/books.jpeg"
+                                src="/assets/Aeiral boxes with items/books.jpg"
                                 alt="Books stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -453,7 +449,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/halloween.jpeg"
+                                src="/assets/Aeiral boxes with items/halloween.jpg"
                                 alt="Halloween decorations stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -461,7 +457,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/kitchen equip.jpeg"
+                                src="/assets/Aeiral boxes with items/kitchen_equip.jpg"
                                 alt="Kitchen equipment stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -469,7 +465,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/Seasonal Clothing.jpeg"
+                                src="/assets/Aeiral boxes with items/Seasonal_Clothing.jpg"
                                 alt="Seasonal clothing stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -477,7 +473,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/Technology.jpeg"
+                                src="/assets/Aeiral boxes with items/Technology.jpg"
                                 alt="Technology items stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -485,7 +481,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/tools.jpeg"
+                                src="/assets/Aeiral boxes with items/tools.jpg"
                                 alt="Tools stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -493,7 +489,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item">
                             <img
-                                src="/assets/Aeiral boxes with items/toys .jpeg"
+                                src="/assets/Aeiral boxes with items/toys.jpg"
                                 alt="Toys stored in a Fort Lox box"
                                 loading="lazy"
                             />
@@ -501,7 +497,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/Outdoors.jpeg"
+                                src="/assets/Aeiral boxes with items/Outdoors.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -509,7 +505,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/sporting goods.jpeg"
+                                src="/assets/Aeiral boxes with items/sporting_goods.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -517,7 +513,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/books.jpeg"
+                                src="/assets/Aeiral boxes with items/books.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -525,7 +521,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/halloween.jpeg"
+                                src="/assets/Aeiral boxes with items/halloween.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -533,7 +529,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/kitchen equip.jpeg"
+                                src="/assets/Aeiral boxes with items/kitchen_equip.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -541,7 +537,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/Seasonal Clothing.jpeg"
+                                src="/assets/Aeiral boxes with items/Seasonal_Clothing.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -549,7 +545,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/Technology.jpeg"
+                                src="/assets/Aeiral boxes with items/Technology.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -557,7 +553,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/tools.jpeg"
+                                src="/assets/Aeiral boxes with items/tools.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -565,7 +561,7 @@ export default function HeroSection() {
                         </figure>
                         <figure className="fit-item" aria-hidden="true">
                             <img
-                                src="/assets/Aeiral boxes with items/toys .jpeg"
+                                src="/assets/Aeiral boxes with items/toys.jpg"
                                 alt=""
                                 loading="lazy"
                             />
@@ -761,26 +757,25 @@ export default function HeroSection() {
                 </div>
                 <div className="faq-list">
                     <details>
-                        <summary>What is included in the 3-month plan?</summary>
-                        <p>Discounted delivery and pick up and free packing supplies.</p>
-                    </details>
-                    <details>
-                        <summary>Are there additional fees?</summary>
+                        <summary>How much does delivery and pickup cost?</summary>
                         <p>
-                            Additional fees would be for door-to-door delivery or pick up.
-                            Shipping charges will apply for any delivery and retrieval outside
-                            of a 25 mile radius.
+                            Your first delivery is free. After that, each delivery or pickup is $25. Alternatively, for $25 per month, you can upgrade to unlimited free deliveries and pickups.
                         </p>
                     </details>
                     <details>
-                        <summary>How long does retrieval take?</summary>
+                        <summary>How do I cancel my subscription?</summary>
                         <p>
-                            Retrieval timing depends on location. The intended service model is
-                            simple request-based delivery, typically in a short business-day
-                            window.
+                            You can set up a cancellation at any time online or through the app. When requesting a cancellation, you'll schedule two requests: one to retrieve your items from storage, and another to return the empty boxes.
+                        </p>
+                    </details>
+                    <details>
+                        <summary>How long does delivery take?</summary>
+                        <p>
+                            When placing an order, simply select an available date and time window, and we will deliver your items right within that window.
                         </p>
                     </details>
                 </div>
+
             </section>
         </main>
     );

@@ -57,7 +57,7 @@ export default function Navbar() {
         <header className="site-header" data-header="">
             <Link className="brand" href="/#top" aria-label="Fort Lox home">
                 <img
-                    src="/assets/fortloxlogo-web.png"
+                    src="/assets/fortlox-new-logo.png"
                     alt="Fort Lox"
                     className="brand-logo brand-logo-stacked"
                 />
@@ -94,9 +94,9 @@ export default function Navbar() {
                                 minWidth: '160px',
                                 zIndex: 100
                             }}>
-                                <button onClick={() => router.push('/dashboard')} style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#063f2b', fontWeight: 700 }}>Dashboard</button>
-                                <button onClick={() => router.push('/account')} style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#063f2b', fontWeight: 700 }}>Account</button>
-                                <button onClick={handleLogout} style={{ padding: '14px 20px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#c91e2d', fontWeight: 700 }}>Logout</button>
+                                <button onClick={() => router.push('/dashboard')} style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}>Dashboard</button>
+                                <button onClick={() => router.push('/account')} style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}>Account</button>
+                                <button onClick={handleLogout} style={{ padding: '14px 20px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#eab308', fontWeight: 700 }}>Logout</button>
                             </div>
                         )}
                     </div>

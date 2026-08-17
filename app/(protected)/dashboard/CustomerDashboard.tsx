@@ -414,12 +414,12 @@ export default function CustomerDashboard({ user }: { user: any }) {
                     {/* Header */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
-                            <h1 className="!text-3xl font-black text-[#063f2b]">My Storage</h1>
+                            <h1 className="!text-3xl font-black text-[#1d3557]">My Storage</h1>
                             <p className="text-[#5f665f] font-medium mt-2">Manage your boxes or request a delivery/pickup.</p>
                         </div>
                         <button
                             onClick={() => setIsRequestModalOpen(true)}
-                            className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-full shadow-md transition shrink-0"
+                            className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-full shadow-md transition shrink-0"
                         >
                             + New Request
                         </button>
@@ -431,7 +431,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         {boxes.length === 0 ? (
                             <div className="bg-white p-8 border border-[#d9dfda] rounded-xl text-center">
                                 <p className="text-[#5f665f]">You don't have any boxes in storage yet.</p>
-                                <Link href="/orders" className="mt-4 inline-block text-[#c91e2d] font-bold hover:underline">
+                                <Link href="/orders" className="mt-4 inline-block text-[#eab308] font-bold hover:underline">
                                     Order a box today &rarr;
                                 </Link>
                             </div>
@@ -440,7 +440,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                 {boxes.map((box) => (
                                     <div
                                         key={box.box_id}
-                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group"
+                                        className="bg-white border border-[#d9dfda] hover:border-[#2563eb] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group"
                                     >
                                         {/* Floating Edit Button (z-10 keeps it clickable above the link) */}
                                         <button
@@ -448,7 +448,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                 e.preventDefault()
                                                 openRenameModal(box)
                                             }}
-                                            className="absolute top-2 right-2 p-2 bg-white/90 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-10 border border-transparent hover:border-[#087a4c]"
+                                            className="absolute top-2 right-2 p-2 bg-white/90 hover:bg-[#eff6ff] text-[#5f665f] hover:text-[#2563eb] rounded-md opacity-0 group-hover:opacity-100 transition-opacity z-10 border border-transparent hover:border-[#2563eb]"
                                             title="Rename Box"
                                         >
                                             ✏️
@@ -466,7 +466,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             />
 
                                             <span
-                                                className="font-black text-lg text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
+                                                className="font-black text-lg text-[#1d3557] leading-tight line-clamp-1 w-full px-1"
                                                 title={box.customer_name || `${box.size} Box`}
                                             >
                                                 {box.customer_name || `${box.size} Box`}
@@ -490,11 +490,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                 {activeOrders.map((order) => (
-                                    <div key={order.order_id} className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl p-5 shadow-sm hover:shadow-md transition cursor-pointer group flex flex-col h-full">
+                                    <div key={order.order_id} className="bg-white border border-[#d9dfda] hover:border-[#2563eb] rounded-xl p-5 shadow-sm hover:shadow-md transition cursor-pointer group flex flex-col h-full">
                                         <div className="flex flex-col gap-3 text-sm w-full grow">
                                             <div className="flex justify-between items-center border-b border-[#f5f7f2] pb-3 mb-1">
                                                 <span className="text-[#5f665f] font-bold">Request Type:</span>
-                                                <span className="font-black text-lg text-[#063f2b] flex items-center gap-2 text-right">
+                                                <span className="font-black text-lg text-[#1d3557] flex items-center gap-2 text-right">
                                                     <span className="text-2xl group-hover:scale-110 transition-transform">🚚</span>
                                                     <span className="text-center">{getOrderDisplayTitle(order.type, order.transport_method)}</span>
                                                 </span>
@@ -545,13 +545,13 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         <div className="pt-4 mt-4 border-t border-[#f5f7f2] flex gap-2">
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); openEditOrderModal(order); }}
-                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-sm shadow-sm"
+                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#2563eb] hover:border-[#2563eb] transition text-sm shadow-sm"
                                             >
                                                 Edit
                                             </button>
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); handleCancelOrder(order); }}
-                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#c91e2d] hover:bg-[#c91e2d] hover:text-white transition text-sm shadow-sm"
+                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#eab308] hover:bg-[#eab308] hover:text-white transition text-sm shadow-sm"
                                             >
                                                 Cancel
                                             </button>
@@ -578,7 +578,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                     {completedOrders.map((order) => (
                                         <div key={order.order_id} className="bg-[#f5f7f2] border border-[#d9dfda] rounded-lg p-4 opacity-75 flex justify-between items-center">
                                             <div>
-                                                <p className="font-bold text-[#063f2b]">{order.type}</p>
+                                                <p className="font-bold text-[#1d3557]">{order.type}</p>
                                                 <p className="text-xs text-[#5f665f]">{order.transport_method} • {order.scheduled_date}</p>
                                             </div>
                                             <span className="text-sm font-bold text-[#5f665f]">{order.status}</span>
@@ -596,7 +596,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8">
                         <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-2xl font-black text-[#063f2b]">New Request</h2>
+                            <h2 className="text-2xl font-black text-[#1d3557]">New Request</h2>
                             <button onClick={() => setIsRequestModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
                         </div>
 
@@ -606,10 +606,10 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             <div>
                                 <label className="block text-[#111111] font-bold mb-2">Type of Request</label>
                                 <div className="flex gap-4">
-                                    <button type="button" onClick={() => { setRequestType('Customer Retrieval'); setSelectedBoxes([]) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Customer Retrieval' ? 'bg-[#e6f4ea] border-[#087a4c] text-[#087a4c]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
+                                    <button type="button" onClick={() => { setRequestType('Customer Retrieval'); setSelectedBoxes([]) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Customer Retrieval' ? 'bg-[#eff6ff] border-[#2563eb] text-[#2563eb]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
                                         Request Boxes
                                     </button>
-                                    <button type="button" onClick={() => { setRequestType('Fort Lox Retrieval'); setSelectedBoxes([]) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Fort Lox Retrieval' ? 'bg-[#e6f4ea] border-[#087a4c] text-[#087a4c]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
+                                    <button type="button" onClick={() => { setRequestType('Fort Lox Retrieval'); setSelectedBoxes([]) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Fort Lox Retrieval' ? 'bg-[#eff6ff] border-[#2563eb] text-[#2563eb]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
                                         Send to Storage
                                     </button>
                                 </div>
@@ -624,7 +624,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             <button
                                                 type="button"
                                                 onClick={() => setSelectedBoxes(selectedBoxes.length === availableBoxes.length ? [] : availableBoxes.map(b => b.box_id))}
-                                                className="text-[#087a4c] text-sm font-bold hover:underline"
+                                                className="text-[#2563eb] text-sm font-bold hover:underline"
                                             >
                                                 {selectedBoxes.length === availableBoxes.length ? 'Deselect All' : 'Select All'}
                                             </button>
@@ -644,7 +644,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                             prev.includes(box.box_id) ? prev.filter(id => id !== box.box_id) : [...prev, box.box_id]
                                                         )
                                                     }}
-                                                    className={`group cursor-pointer p-3 border rounded text-center transition flex flex-col items-center justify-center ${selectedBoxes.includes(box.box_id) ? 'border-[#087a4c] bg-[#e6f4ea] shadow-inner' : 'border-[#d9dfda] hover:border-[#087a4c]'}`}
+                                                    className={`group cursor-pointer p-3 border rounded text-center transition flex flex-col items-center justify-center ${selectedBoxes.includes(box.box_id) ? 'border-[#2563eb] bg-[#eff6ff] shadow-inner' : 'border-[#d9dfda] hover:border-[#2563eb]'}`}
                                                 >
                                                     <img
                                                         src={box.size === 'Large' ? '/assets/Images/36 x 24 x 16 box.png' : '/assets/New_Box.png'}
@@ -691,7 +691,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </select>
                                     </div>
                                     {scheduledDate && bookedSlots.filter(s => s.date === scheduledDate).length >= 3 && (
-                                        <div className="text-[#c91e2d] text-sm font-bold mt-1">All time slots are booked for this date.</div>
+                                        <div className="text-[#eab308] text-sm font-bold mt-1">All time slots are booked for this date.</div>
                                     )}
 
                                     {transportMethod === 'Fort Lox' && (
@@ -703,14 +703,14 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                 <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded" />
                                             </div>
                                             <div className="flex flex-col gap-3 mt-4">
-                                                <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#2563eb]">
                                                     (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
                                                 </div>
                                             </div>
                                         </div>
                                     )}
 
-                                    <button type="submit" disabled={isSubmitting} className="w-full py-4 rounded font-black text-white bg-[#c91e2d] hover:bg-[#a91725] transition mt-4">
+                                    <button type="submit" disabled={isSubmitting} className="w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-4">
                                         {isSubmitting ? 'Submitting...' : 'Submit Request'}
                                     </button>
                                 </div>
@@ -726,7 +726,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8">
                         <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-2xl font-black text-[#063f2b]">Edit Order Details</h2>
+                            <h2 className="text-2xl font-black text-[#1d3557]">Edit Order Details</h2>
                         </div>
 
                         <form onSubmit={handleEditOrderSubmit} className="space-y-6">
@@ -753,18 +753,18 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             <div className="flex gap-4">
                                 <div className="flex-1">
                                     <label className="block text-[#111111] font-bold mb-2 text-sm">Date</label>
-                                    <input type="date" min={new Date().toISOString().split('T')[0]} required value={editDate} onChange={e => { setEditDate(e.target.value); setEditTime(''); }} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                    <input type="date" min={new Date().toISOString().split('T')[0]} required value={editDate} onChange={e => { setEditDate(e.target.value); setEditTime(''); }} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
                                 </div>
                                 <div className="flex-1">
                                     <label className="block text-[#111111] font-bold mb-2 text-sm">Time</label>
-                                    <select required disabled={!editDate} value={editTime} onChange={e => setEditTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none ${editDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                    <select required disabled={!editDate} value={editTime} onChange={e => setEditTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none ${editDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
                                         <option value="" disabled>Select Time Window</option>
                                         <option value="08:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('08:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('08:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
                                         <option value="11:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('11:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('11:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
                                         <option value="14:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('14:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('14:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
                                     </select>
                                     {editDate && bookedSlots.filter(s => s.date === editDate && s.order_id !== editingOrder.order_id).length >= 3 && (
-                                        <div className="text-[#c91e2d] text-xs font-bold mt-2">All time slots are booked for this date.</div>
+                                        <div className="text-[#eab308] text-xs font-bold mt-2">All time slots are booked for this date.</div>
                                     )}
                                 </div>
                             </div>
@@ -773,14 +773,14 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             {editTransport === 'Fort Lox' && (
                                 <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
                                     <h3 className="font-bold text-[#111111] text-sm mb-2">Delivery Address</h3>
-                                    <input type="text" placeholder="Street Address" required value={editStreet} onChange={e => setEditStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                    <input type="text" placeholder="Street Address" required value={editStreet} onChange={e => setEditStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
                                     <div className="flex gap-3">
-                                        <input type="text" placeholder="City" required value={editCity} onChange={e => setEditCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
-                                        <input type="text" placeholder="State" required value={editState} onChange={e => setEditState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
-                                        <input type="text" placeholder="ZIP" required value={editZip} onChange={e => setEditZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                        <input type="text" placeholder="City" required value={editCity} onChange={e => setEditCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
+                                        <input type="text" placeholder="State" required value={editState} onChange={e => setEditState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
+                                        <input type="text" placeholder="ZIP" required value={editZip} onChange={e => setEditZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
                                     </div>
                                     <div className="flex flex-col gap-3 mt-4">
-                                        <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                        <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#2563eb]">
                                             (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
                                         </div>
                                     </div>
@@ -807,7 +807,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                                 isSelected ? prev.filter(id => id !== box.box_id) : [...prev, box.box_id]
                                                             )
                                                         }}
-                                                        className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#087a4c] bg-[#e6f4ea] shadow-inner' : 'border-[#d9dfda] hover:border-[#087a4c]'}`}
+                                                        className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#2563eb] bg-[#eff6ff] shadow-inner' : 'border-[#d9dfda] hover:border-[#2563eb]'}`}
                                                     >
                                                         <span className="font-bold text-sm block line-clamp-1" title={box.customer_name || `${box.size} Box`}>
                                                             {box.customer_name || `${box.size} Box`}
@@ -824,7 +824,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                 <button type="button" onClick={() => setIsEditOrderModalOpen(false)} className="flex-1 py-3 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition">
                                     Discard Changes
                                 </button>
-                                <button type="submit" disabled={isUpdatingOrder} className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md">
+                                <button type="submit" disabled={isUpdatingOrder} className="flex-1 py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
                                     {isUpdatingOrder ? 'Saving...' : 'Save Updates'}
                                 </button>
                             </div>
@@ -847,13 +847,13 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                     if (isPast24Hours) {
                                         return (
                                             <>
-                                                <strong className="text-[#c91e2d]">Cancelling this request will incur a $25 cancellation fee.</strong> We will attempt to charge your card on file automatically. If no card is on file, you will be redirected to checkout to pay the fee.
+                                                <strong className="text-[#eab308]">Cancelling this request will incur a $25 cancellation fee.</strong> We will attempt to charge your card on file automatically. If no card is on file, you will be redirected to checkout to pay the fee.
                                             </>
                                         );
                                     }
                                     return (
                                         <>
-                                            <strong className="text-[#087a4c]">Because you are cancelling within 24 hours of placing the order, there is no cancellation fee.</strong>
+                                            <strong className="text-[#2563eb]">Because you are cancelling within 24 hours of placing the order, there is no cancellation fee.</strong>
                                         </>
                                     );
                                 })()}
@@ -882,7 +882,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
             {/* --- BOX RETURN SPECIFIC CANCEL CONFIRMATION MODAL --- */}
             {isReturnCancelModalOpen && (
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
-                    <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative text-center border-t-4 border-[#087a4c]">
+                    <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative text-center border-t-4 border-[#2563eb]">
                         <div className="mb-6">
                             <h3 className="text-2xl font-black text-[#111111] mb-2">Reactivate Subscription?</h3>
                             <p className="text-[#5f665f] text-base">
@@ -900,7 +900,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             <button
                                 onClick={executeCancelOrder}
                                 disabled={isCancelling}
-                                className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
+                                className="flex-1 py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md"
                             >
                                 {isCancelling ? 'Processing...' : 'Yes'}
                             </button>
@@ -914,7 +914,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl">
                         <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-2xl font-black text-[#063f2b]">Rename Box</h3>
+                            <h3 className="text-2xl font-black text-[#1d3557]">Rename Box</h3>
                             <button onClick={() => setIsRenameModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
                         </div>
 
@@ -927,7 +927,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                     maxLength={30}
                                     value={newBoxName}
                                     onChange={e => setNewBoxName(e.target.value)}
-                                    className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                                    className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb]"
                                     placeholder="e.g., Winter Clothes"
                                 />
                             </div>
@@ -935,7 +935,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             <button
                                 type="submit"
                                 disabled={isRenaming}
-                                className="w-full py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition mt-2 shadow-md"
+                                className="w-full py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-2 shadow-md"
                             >
                                 {isRenaming ? 'Saving...' : 'Save Name'}
                             </button>

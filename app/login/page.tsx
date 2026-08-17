@@ -168,7 +168,7 @@ export default function LoginPage() {
                     marginBottom: '32px'
                 }}>
                     <Image
-                        src="/assets/fortlox-mark.png"
+                        src="/assets/fortlox-new-logo.png"
                         alt="FortLox Logo"
                         width={40}
                         height={40}
@@ -177,7 +177,7 @@ export default function LoginPage() {
                     <h1 style={{
                         fontSize: '36px',
                         fontWeight: 800,
-                        color: '#063f2b', // Using standard green-900 theme color
+                        color: '#1d3557', // Using standard green-900 theme color
                         margin: 0,
                         lineHeight: 1.2
                     }}>
@@ -187,7 +187,7 @@ export default function LoginPage() {
 
                 {/* Error Message Display */}
                 {error && (
-                    <div style={{ width: '50%', margin: '0 auto 16px', padding: '12px', backgroundColor: '#fef2f2', color: '#c91e2d', borderRadius: '8px', fontSize: '14px', textAlign: 'center', fontWeight: 600 }}>
+                    <div style={{ width: '50%', margin: '0 auto 16px', padding: '12px', backgroundColor: '#fefce8', color: '#eab308', borderRadius: '8px', fontSize: '14px', textAlign: 'center', fontWeight: 600 }}>
                         {error}
                     </div>
                 )}
@@ -230,17 +230,17 @@ export default function LoginPage() {
                                         width: '16px',
                                         height: '16px',
                                         cursor: 'pointer',
-                                        accentColor: '#087a4c',
+                                        accentColor: '#2563eb',
                                         flexShrink: 0
                                     }}
                                 />
                                 <label htmlFor="terms-checkbox" style={{ cursor: 'pointer', lineHeight: 1.4 }}>
                                     I agree to the{' '}
-                                    <a href="/terms" target="_blank" rel="noreferrer" style={{ color: '#087a4c', textDecoration: 'underline', fontWeight: 600 }}>
+                                    <a href="/terms" target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'underline', fontWeight: 600 }}>
                                         Terms of Service
                                     </a>{' '}
                                     and{' '}
-                                    <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: '#087a4c', textDecoration: 'underline', fontWeight: 600 }}>
+                                    <a href="/privacy" target="_blank" rel="noreferrer" style={{ color: '#2563eb', textDecoration: 'underline', fontWeight: 600 }}>
                                         Privacy Policy
                                     </a>
                                 </label>
@@ -250,16 +250,17 @@ export default function LoginPage() {
                         <button
                             type="submit"
                             disabled={loading}
-                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', backgroundColor: '#c91e2d', color: '#ffffff', fontWeight: 800, borderRadius: '999px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                            className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-extrabold rounded-full transition shadow-md"
+                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
                             {loading ? 'Processing...' : view === 'sign_in' ? 'Log In' : 'Continue'}
                         </button>
 
                         <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>
                             {view === 'sign_in' ? (
-                                <p style={{ margin: 0 }}>Don't have an account? <span onClick={() => setView('sign_up')} style={{ color: '#087a4c', cursor: 'pointer' }}>Sign Up</span></p>
+                                <p style={{ margin: 0 }}>Don't have an account? <span onClick={() => setView('sign_up')} style={{ color: '#2563eb', cursor: 'pointer' }}>Sign Up</span></p>
                             ) : (
-                                <p style={{ margin: 0 }}>Already have an account? <span onClick={() => setView('sign_in')} style={{ color: '#087a4c', cursor: 'pointer' }}>Log In</span></p>
+                                <p style={{ margin: 0 }}>Already have an account? <span onClick={() => setView('sign_in')} style={{ color: '#2563eb', cursor: 'pointer' }}>Log In</span></p>
                             )}
                         </div>
                     </form>
@@ -288,7 +289,8 @@ export default function LoginPage() {
                         <button
                             type="submit"
                             disabled={loading}
-                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', backgroundColor: '#c91e2d', color: '#ffffff', fontWeight: 800, borderRadius: '999px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                            className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-extrabold rounded-full transition shadow-md"
+                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
                             {loading ? 'Verifying...' : 'Verify Email'}
                         </button>
@@ -329,7 +331,8 @@ export default function LoginPage() {
                         <button
                             type="submit"
                             disabled={loading}
-                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', backgroundColor: '#087a4c', color: '#ffffff', fontWeight: 800, borderRadius: '999px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                            className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-extrabold rounded-full transition shadow-md"
+                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
                             {'Complete Sign Up'}
                         </button>

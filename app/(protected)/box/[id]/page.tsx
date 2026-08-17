@@ -328,19 +328,19 @@ export default function BoxPage() {
                             {/* ADMIN VIEW */}
                             {/* Owner Details Card */}
                             <div className="bg-white p-8 border border-[#d9dfda] rounded-2xl shadow-sm">
-                                <h2 className="text-2xl font-black text-[#063f2b] tracking-tight border-b border-[#e6f4ea] pb-4 mb-6 flex items-center gap-2">
+                                <h2 className="text-2xl font-black text-[#1d3557] tracking-tight border-b border-[#eff6ff] pb-4 mb-6 flex items-center gap-2">
                                     <span>👤</span> Owner Details
                                 </h2>
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#e6f4ea]">
+                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#eff6ff]">
                                         <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Customer Name</p>
                                         <p className="text-lg font-bold text-[#111111]">{box.profiles?.name || 'Unknown'}</p>
                                     </div>
-                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#e6f4ea]">
+                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#eff6ff]">
                                         <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Email Address</p>
                                         <p className="text-lg font-bold text-[#111111] truncate">{box.profiles?.email || 'Unknown'}</p>
                                     </div>
-                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#e6f4ea]">
+                                    <div className="bg-[#f8faf7] p-4 rounded-xl border border-[#eff6ff]">
                                         <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Phone Number</p>
                                         <p className="text-lg font-bold text-[#111111]">{box.profiles?.phone_number || 'Unknown'}</p>
                                     </div>
@@ -349,8 +349,8 @@ export default function BoxPage() {
 
                             {/* Box Details Card */}
                             <div className="bg-white p-8 border border-[#d9dfda] rounded-2xl shadow-sm space-y-8">
-                                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#e6f4ea] pb-4">
-                                    <h2 className="text-2xl font-black text-[#063f2b] tracking-tight flex items-center gap-2">
+                                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-[#eff6ff] pb-4">
+                                    <h2 className="text-2xl font-black text-[#1d3557] tracking-tight flex items-center gap-2">
                                         <span>📦</span> Box Details
                                     </h2>
                                     <button
@@ -362,14 +362,14 @@ export default function BoxPage() {
                                 </div>
 
                                 {/* Box Info Summary */}
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 bg-[#f8faf7] p-6 rounded-xl border border-[#e6f4ea]">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 bg-[#f8faf7] p-6 rounded-xl border border-[#eff6ff]">
                                     <div>
                                         <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Admin Box Name</p>
                                         <div className="flex items-center gap-2">
-                                            <span className="text-xl font-black text-[#063f2b]">{box.admin_name || 'Box'}</span>
+                                            <span className="text-xl font-black text-[#1d3557]">{box.admin_name || 'Box'}</span>
                                             <button
                                                 onClick={openRenameModal}
-                                                className="p-1.5 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-lg transition"
+                                                className="p-1.5 hover:bg-[#eff6ff] text-[#5f665f] hover:text-[#2563eb] rounded-lg transition"
                                                 title="Rename Admin Box Name"
                                             >
                                                 ✏️
@@ -397,7 +397,7 @@ export default function BoxPage() {
                                             <select
                                                 value={editBoxStatus}
                                                 onChange={(e) => setEditBoxStatus(e.target.value)}
-                                                className="w-full p-3.5 border border-[#d9dfda] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#087a4c] text-base font-bold text-[#111111] bg-white shadow-sm"
+                                                className="w-full p-3.5 border border-[#d9dfda] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#2563eb] text-base font-bold text-[#111111] bg-white shadow-sm"
                                             >
                                                 <option value="Empty_Inventory">Empty Inventory</option>
                                                 <option value="With Customer">With Customer</option>
@@ -406,20 +406,20 @@ export default function BoxPage() {
                                             </select>
                                         </div>
                                         <div className="sm:col-span-4">
-                                            <label className="block text-xs font-extrabold text-[#c91e2d] mb-2 uppercase tracking-wider">Warehouse Storage Location</label>
+                                            <label className="block text-xs font-extrabold text-[#eab308] mb-2 uppercase tracking-wider">Warehouse Storage Location</label>
                                             <input
                                                 type="text"
                                                 value={editWarehouseStorage}
                                                 onChange={(e) => setEditWarehouseStorage(e.target.value)}
                                                 placeholder="e.g., Shelf A-12"
-                                                className="w-full p-3.5 border border-[#fcd5d5] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#c91e2d] text-base font-bold text-[#c91e2d] bg-[#fff8f8] shadow-sm"
+                                                className="w-full p-3.5 border border-[#fcd5d5] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#eab308] text-base font-bold text-[#eab308] bg-[#fff8f8] shadow-sm"
                                             />
                                         </div>
                                         <div className="sm:col-span-3">
                                             <button
                                                 onClick={handleBoxUpdate}
                                                 disabled={isUpdatingBox || (editBoxStatus === box.status && editWarehouseStorage === (box.warehouse_storage || ''))}
-                                                className="w-full py-3.5 px-6 bg-[#087a4c] hover:bg-[#063f2b] disabled:bg-[#d9dfda] disabled:text-[#5f665f] disabled:cursor-not-allowed text-white font-bold rounded-xl transition-all shadow-sm text-base"
+                                                className="w-full py-3.5 px-6 bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] disabled:bg-[#d9dfda] disabled:text-[#5f665f] disabled:cursor-not-allowed text-white font-bold rounded-xl transition-all shadow-sm text-base"
                                             >
                                                 {isUpdatingBox ? 'Saving...' : 'Update Details'}
                                             </button>
@@ -433,11 +433,11 @@ export default function BoxPage() {
                             {/* CUSTOMER VIEW */}
                             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                                 <div>
-                                    <div className="font-black text-[#063f2b] flex items-center gap-3" style={{ fontSize: '2.5rem', lineHeight: '2.5rem' }}>
+                                    <div className="font-black text-[#1d3557] flex items-center gap-3" style={{ fontSize: '2.5rem', lineHeight: '2.5rem' }}>
                                         <span>{box.customer_name || 'Box'}</span>
                                         <button
                                             onClick={openRenameModal}
-                                            className="p-2 hover:bg-[#e6f4ea] text-[#5f665f] hover:text-[#087a4c] rounded-md transition-opacity"
+                                            className="p-2 hover:bg-[#eff6ff] text-[#5f665f] hover:text-[#2563eb] rounded-md transition-opacity"
                                             title="Rename Box"
                                             style={{ fontSize: '1.5rem', display: 'flex', alignItems: 'center' }}
                                         >
@@ -451,7 +451,7 @@ export default function BoxPage() {
                                         </p>
                                     )}
                                     */}
-                                    <p className="text-sm font-bold text-[#5f665f] bg-[#e6f4ea] px-3 py-1 rounded-full inline-block uppercase tracking-wider" style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>
+                                    <p className="text-sm font-bold text-[#5f665f] bg-[#eff6ff] px-3 py-1 rounded-full inline-block uppercase tracking-wider" style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>
                                         Status: {box.status === 'With Customer' ? 'With You' : box.status.replace('_', ' ')}
                                     </p>
                                 </div>
@@ -459,7 +459,7 @@ export default function BoxPage() {
                                     {isWithCustomer && (
                                         <button
                                             onClick={() => openModal('add')}
-                                            className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-full shadow-md transition"
+                                            className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-full shadow-md transition"
                                         >
                                             + Add Item
                                         </button>
@@ -501,7 +501,7 @@ export default function BoxPage() {
                                             <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2">
                                                 <button
                                                     onClick={() => openModal('edit', item)}
-                                                    className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-sm"
+                                                    className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#2563eb] hover:border-[#2563eb] transition text-sm"
                                                 >
                                                     Edit
                                                 </button>
@@ -510,7 +510,7 @@ export default function BoxPage() {
                                                 {(isWithCustomer) && (
                                                     <button
                                                         onClick={() => confirmDelete(item.item_id)}
-                                                        className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#c91e2d] hover:bg-[#c91e2d] hover:text-white transition text-sm"
+                                                        className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#eab308] hover:bg-[#eab308] hover:text-white transition text-sm"
                                                     >
                                                         Delete
                                                     </button>
@@ -528,7 +528,7 @@ export default function BoxPage() {
                         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
                             <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl text-center">
                                 <div className="flex justify-between items-center mb-6">
-                                    <h2 className="text-2xl font-black text-[#063f2b]">Box Label</h2>
+                                    <h2 className="text-2xl font-black text-[#1d3557]">Box Label</h2>
                                     <button onClick={() => setIsQrModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
                                 </div>
 
@@ -548,7 +548,7 @@ export default function BoxPage() {
 
                                 <button
                                     onClick={downloadQRCode}
-                                    className="w-full py-4 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
+                                    className="w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md"
                                 >
                                     Download
                                 </button>
@@ -568,20 +568,20 @@ export default function BoxPage() {
                                     &times;
                                 </button>
                                 <div className="mb-6">
-                                    <h2 className="text-2xl font-black text-[#063f2b]">
+                                    <h2 className="text-2xl font-black text-[#1d3557]">
                                         {modalMode === 'add' ? 'Add New Item' : 'Edit Item'}
                                     </h2>
                                 </div>
 
                                 <form onSubmit={handleSubmit} className="space-y-4">
                                     <div>
-                                        <label className="block text-[#111111] font-bold mb-2">Item Name <span className="text-[#c91e2d]">*</span></label>
+                                        <label className="block text-[#111111] font-bold mb-2">Item Name <span className="text-[#eab308]">*</span></label>
                                         <input
                                             type="text"
                                             required
                                             value={title}
                                             onChange={e => setTitle(e.target.value)}
-                                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb]"
                                             placeholder="e.g., Winter Coat"
                                         />
                                     </div>
@@ -591,7 +591,7 @@ export default function BoxPage() {
                                         <textarea
                                             value={description}
                                             onChange={e => setDescription(e.target.value)}
-                                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb]"
                                             placeholder="e.g., Black NorthFace jacket, size L"
                                             rows={3}
                                         />
@@ -608,7 +608,7 @@ export default function BoxPage() {
                                         )}
 
                                         <div
-                                            className={`relative border-2 border-dashed rounded-lg p-6 text-center transition-colors ${isDragging ? 'border-[#087a4c] bg-[#e6f4ea]' : 'border-[#d9dfda] bg-white hover:border-[#087a4c]'}`}
+                                            className={`relative border-2 border-dashed rounded-lg p-6 text-center transition-colors ${isDragging ? 'border-[#2563eb] bg-[#eff6ff]' : 'border-[#d9dfda] bg-white hover:border-[#2563eb]'}`}
                                             onDragOver={handleDragOver}
                                             onDragLeave={handleDragLeave}
                                             onDrop={handleDrop}
@@ -646,7 +646,7 @@ export default function BoxPage() {
                                     <button
                                         type="submit"
                                         disabled={isSubmitting}
-                                        className="w-full py-4 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition mt-6"
+                                        className="w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-6"
                                     >
                                         {isSubmitting ? 'Saving...' : 'Save Item'}
                                     </button>
@@ -670,7 +670,7 @@ export default function BoxPage() {
                                     </button>
                                     <button
                                         onClick={handleDelete}
-                                        className="flex-1 py-3 bg-[#c91e2d] text-white rounded font-bold hover:bg-[#a01622] transition"
+                                        className="flex-1 py-3 bg-[#1d3557] text-white rounded font-bold hover:bg-[#eab308] hover:text-[#111111] transition"
                                     >
                                         Yes, Delete
                                     </button>
@@ -684,7 +684,7 @@ export default function BoxPage() {
                         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                             <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl">
                                 <div className="flex justify-between items-center mb-6">
-                                    <h3 className="text-2xl font-black text-[#063f2b]">Rename Box</h3>
+                                    <h3 className="text-2xl font-black text-[#1d3557]">Rename Box</h3>
                                     <button onClick={() => setIsRenameModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
                                 </div>
 
@@ -697,7 +697,7 @@ export default function BoxPage() {
                                             maxLength={30}
                                             value={newBoxName}
                                             onChange={e => setNewBoxName(e.target.value)}
-                                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb]"
                                             placeholder={isAdmin ? "e.g., Rack A1" : "e.g., Winter Clothes"}
                                         />
                                     </div>
@@ -705,7 +705,7 @@ export default function BoxPage() {
                                     <button
                                         type="submit"
                                         disabled={isRenaming}
-                                        className="w-full py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition mt-2 shadow-md"
+                                        className="w-full py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-2 shadow-md"
                                     >
                                         {isRenaming ? 'Saving...' : 'Save Name'}
                                     </button>

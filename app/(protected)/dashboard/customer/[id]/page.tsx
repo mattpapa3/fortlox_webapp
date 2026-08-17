@@ -139,7 +139,7 @@ export default function AdminCustomerProfilePage() {
                         </Link>
                         <div className="bg-white p-8 rounded-xl border border-[#d9dfda] shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                             <div>
-                                <div className="text-3xl font-black text-[#063f2b] mb-1">{customer.name || 'Unknown Customer'}</div>
+                                <div className="text-3xl font-black text-[#1d3557] mb-1">{customer.name || 'Unknown Customer'}</div>
                                 <div className="mt-2 flex flex-col sm:flex-row gap-2 sm:gap-6 text-[#5f665f] font-medium">
                                     <span>✉️ {customer.email}</span>
                                     {customer.phone_number && <span>📞 {customer.phone_number}</span>}
@@ -151,7 +151,7 @@ export default function AdminCustomerProfilePage() {
                     {/* Section 1: Customer's Boxes */}
                     <section>
                         <div className="text-xl font-bold text-[#111111] mb-6 flex items-center gap-2">
-                            Inventory <span className="bg-[#e6f4ea] text-[#087a4c] text-sm py-0.5 px-3 rounded-full">{boxes.length}</span>
+                            Inventory <span className="bg-[#eff6ff] text-[#2563eb] text-sm py-0.5 px-3 rounded-full">{boxes.length}</span>
                         </div>
 
                         {boxes.length === 0 ? (
@@ -163,7 +163,7 @@ export default function AdminCustomerProfilePage() {
                                 {boxes.map((box) => (
                                     <div
                                         key={box.box_id}
-                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col"
+                                        className="bg-white border border-[#d9dfda] hover:border-[#2563eb] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col"
                                     >
                                         <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
                                             <img
@@ -172,14 +172,14 @@ export default function AdminCustomerProfilePage() {
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />
                                             <span
-                                                className="font-black text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
+                                                className="font-black text-[#1d3557] leading-tight line-clamp-1 w-full px-1"
                                                 title={box.admin_name || `${box.size} Box`}
                                             >
                                                 {box.admin_name || `${box.size} Box`}
                                             </span>
                                             <span className={`text-xs font-bold mt-1 px-2 py-1 rounded-full uppercase tracking-wider mb-2 ${
                                                 box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
-                                                box.status === 'With Customer' ? 'bg-[#e6f4ea] text-[#063f2b]' :
+                                                box.status === 'With Customer' ? 'bg-[#eff6ff] text-[#1d3557]' :
                                                 'bg-[#f5f7f2] text-[#5f665f]'
                                             }`}>
                                                 {box.status ? box.status.replace('_', ' ') : 'Unknown Status'}
@@ -187,7 +187,7 @@ export default function AdminCustomerProfilePage() {
 
                                             {/* Warehouse Storage Display */}
                                             {box.warehouse_storage ? (
-                                                <span className="text-xs font-bold text-[#c91e2d] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate mt-2" title={box.warehouse_storage}>
+                                                <span className="text-xs font-bold text-[#eab308] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate mt-2" title={box.warehouse_storage}>
                                                     📍 {box.warehouse_storage}
                                                 </span>
                                             ) : (
@@ -199,7 +199,7 @@ export default function AdminCustomerProfilePage() {
                                         <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2 mt-auto">
                                             <button
                                                 onClick={(e) => openEditModal(e, box)}
-                                                className="flex-1 py-1.5 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-xs"
+                                                className="flex-1 py-1.5 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#2563eb] hover:border-[#2563eb] transition text-xs"
                                             >
                                                 Edit
                                             </button>
@@ -230,18 +230,18 @@ export default function AdminCustomerProfilePage() {
                                     <Link
                                         key={order.order_id}
                                         href={`/dashboard/order/${order.order_id}`}
-                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl p-5 shadow-sm hover:shadow-md transition block group"
+                                        className="bg-white border border-[#d9dfda] hover:border-[#2563eb] rounded-xl p-5 shadow-sm hover:shadow-md transition block group"
                                     >
                                         <div className="flex justify-between items-start mb-3">
-                                            <span className="font-black text-[#111111] text-lg group-hover:text-[#087a4c] transition">{getOrderDisplayTitle(order.type, order.transport_method)}</span>
-                                            <span className="bg-[#f5f7f2] text-[#063f2b] text-xs font-bold px-2 py-1 rounded border border-[#d9dfda]">
+                                            <span className="font-black text-[#111111] text-lg group-hover:text-[#2563eb] transition">{getOrderDisplayTitle(order.type, order.transport_method)}</span>
+                                            <span className="bg-[#f5f7f2] text-[#1d3557] text-xs font-bold px-2 py-1 rounded border border-[#d9dfda]">
                                                 {order.status.replace('_', ' ')}
                                             </span>
                                         </div>
                                         <div className="border-t border-[#d9dfda] pt-3 mt-3 flex flex-col gap-1">
                                             <p className="text-[#5f665f] text-sm font-medium">🚚 {order.transport_method}</p>
                                             {(order.scheduled_date || order.scheduled_time) && (
-                                                <p className="text-[#c91e2d] text-sm font-bold">
+                                                <p className="text-[#eab308] text-sm font-bold">
                                                     ⏳ {order.scheduled_date} @ {formatTime(order.scheduled_time)}
                                                 </p>
                                             )}
@@ -268,14 +268,14 @@ export default function AdminCustomerProfilePage() {
                                         <Link
                                             key={order.order_id}
                                             href={`/dashboard/order/${order.order_id}`}
-                                            className="bg-[#f5f7f2] hover:bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-lg p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center transition group shadow-sm opacity-90 hover:opacity-100"
+                                            className="bg-[#f5f7f2] hover:bg-white border border-[#d9dfda] hover:border-[#2563eb] rounded-lg p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center transition group shadow-sm opacity-90 hover:opacity-100"
                                         >
                                             <div>
-                                                <p className="font-bold text-[#063f2b] group-hover:text-[#087a4c] transition">{getOrderDisplayTitle(order.type, order.transport_method)}</p>
+                                                <p className="font-bold text-[#1d3557] group-hover:text-[#2563eb] transition">{getOrderDisplayTitle(order.type, order.transport_method)}</p>
                                                 <p className="text-xs text-[#5f665f] mt-1">{order.transport_method} • {order.scheduled_date || 'No Date'}</p>
                                             </div>
                                             <div className="text-right mt-2 sm:mt-0">
-                                                <span className={`text-sm font-bold px-2 py-1 rounded-full ${order.status === 'Completed' ? 'bg-[#e6f4ea] text-[#087a4c]' : 'bg-red-50 text-[#c91e2d]'}`}>
+                                                <span className={`text-sm font-bold px-2 py-1 rounded-full ${order.status === 'Completed' ? 'bg-[#eff6ff] text-[#2563eb]' : 'bg-red-50 text-[#eab308]'}`}>
                                                     {order.status}
                                                 </span>
                                                 {order.updated_at && (

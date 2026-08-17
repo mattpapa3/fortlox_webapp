@@ -28,7 +28,7 @@ export default function QrCodeModal({ isOpen, onClose, box }: QrCodeModalProps) 
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
             <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl text-center">
                 <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-2xl font-black text-[#063f2b]">Box Label</h2>
+                    <h2 className="text-2xl font-black text-[#1d3557]">Box Label</h2>
                     <button onClick={onClose} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
                 </div>
 
@@ -47,7 +47,7 @@ export default function QrCodeModal({ isOpen, onClose, box }: QrCodeModalProps) 
 
                 <button
                     onClick={downloadQRCode}
-                    className="w-full py-4 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
+                    className="w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md"
                 >
                     Download
                 </button>

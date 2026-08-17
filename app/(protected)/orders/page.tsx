@@ -287,27 +287,27 @@ export default function OrdersPage() {
 
                     {user && currentSubscription && (
                         <div style={{ backgroundColor: 'var(--soft-blue)', border: '1px solid var(--blue-600)', borderRadius: '8px', padding: '24px' }}>
-                            <h2 style={{ fontSize: '1.2rem', color: 'var(--green-900)', marginBottom: '8px', fontWeight: 900, marginTop: 0 }}>Your Current Storage Plan</h2>
+                            <h2 style={{ fontSize: '1.2rem', color: 'var(--blue-900)', marginBottom: '8px', fontWeight: 900, marginTop: 0 }}>Your Current Storage Plan</h2>
                             <p style={{ color: 'var(--muted)', margin: 0 }}>
-                                You currently have <strong style={{ color: 'var(--green-700)' }}>{currentSubscription.number_of_small_boxes} Boxes</strong>
-                                {/* and <strong style={{ color: 'var(--green-700)' }}>{currentSubscription.number_of_large_boxes} Large Boxes</strong> */} in storage. Use the menu below to add more boxes to your monthly plan.
+                                You currently have <strong style={{ color: 'var(--blue-700)' }}>{currentSubscription.number_of_small_boxes} Boxes</strong>
+                                {/* and <strong style={{ color: 'var(--blue-700)' }}>{currentSubscription.number_of_large_boxes} Large Boxes</strong> */} in storage. Use the menu below to add more boxes to your monthly plan.
                             </p>
                         </div>
                     )}
 
                     <div style={{ backgroundColor: '#ffffff', padding: '40px', border: '1px solid var(--line)', borderRadius: '8px', boxShadow: 'var(--shadow)' }}>
-                        <h2 style={{ fontSize: '2.5rem', color: 'var(--green-900)', marginBottom: '30px', fontWeight: 900, textAlign: 'center', marginTop: 0 }}>Build Your Order</h2>
+                        <h2 style={{ fontSize: '2.5rem', color: 'var(--blue-900)', marginBottom: '30px', fontWeight: 900, textAlign: 'center', marginTop: 0 }}>Build Your Order</h2>
 
                         {/* Quick Select Bundle Buttons */}
                         <div style={{ marginBottom: '40px' }}>
-                            <label style={{ display: 'block', fontSize: '1.2rem', fontWeight: 900, color: 'var(--green-900)', marginBottom: '16px' }}>Quick Select Bundles</label>
+                            <label style={{ display: 'block', fontSize: '1.2rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '16px' }}>Quick Select Bundles</label>
 
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
                                 {/* Small Bundles */}
                                 <button
                                     type="button"
                                     onClick={() => applyBundle('small', 3)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
+                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
                                     <img src="/assets/Bin%20Options/Basic%20Bins%20Red.png" alt="3 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>3 Boxes</span>
@@ -316,7 +316,7 @@ export default function OrdersPage() {
                                 <button
                                     type="button"
                                     onClick={() => applyBundle('small', 6)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
+                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
                                     <img src="/assets/Bin%20Options/Most%20Popular%20Red.png" alt="6 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>6 Boxes</span>
@@ -325,7 +325,7 @@ export default function OrdersPage() {
                                 <button
                                     type="button"
                                     onClick={() => applyBundle('small', 12)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
+                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
                                     <img src="/assets/Bin%20Options/Best%20Value%20Red.png" alt="12 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>12 Boxes</span>
@@ -336,7 +336,7 @@ export default function OrdersPage() {
                                 <button
                                     type="button"
                                     onClick={() => applyBundle('large', 3)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Large Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
+                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Large Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
                                     <img src="/assets/Bin%20Options/Basic%20Bins%20Large.png" alt="3 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>3 Large</span>
@@ -345,7 +345,7 @@ export default function OrdersPage() {
                                 <button
                                     type="button"
                                     onClick={() => applyBundle('large', 6)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Large Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
+                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Large Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
                                     <img src="/assets/Bin%20Options/Most%20Popular%20Large.png" alt="6 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>6 Large</span>
@@ -354,7 +354,7 @@ export default function OrdersPage() {
                                 <button
                                     type="button"
                                     onClick={() => applyBundle('large', 12)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Large Box Bundle' ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
+                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Large Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
                                 >
                                     <img src="/assets/Bin%20Options/Best%20Value%20Large.png" alt="12 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
                                     <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>12 Large</span>
@@ -375,13 +375,13 @@ export default function OrdersPage() {
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                         <h3 style={{ fontSize: '1.4rem', color: 'var(--ink)', margin: 0, fontWeight: 900 }}>Box</h3>
                                         {/* <span style={{ color: 'var(--muted)', fontSize: '1rem' }}>24" x 20" x 12"</span> */}
-                                        <span style={{ color: 'var(--green-700)', fontWeight: 800, fontSize: '1.1rem' }}>${PRICE_SMALL_BOX} / month</span>
+                                        <span style={{ color: 'var(--blue-700)', fontWeight: 800, fontSize: '1.1rem' }}>${PRICE_SMALL_BOX} / month</span>
                                     </div>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-                                    <button type="button" onClick={() => setSmallBoxes(Math.max(0, smallBoxes - 1))} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--green-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>-</button>
+                                    <button type="button" onClick={() => setSmallBoxes(Math.max(0, smallBoxes - 1))} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--blue-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>-</button>
                                     <span style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--ink)' }}>{smallBoxes}</span>
-                                    <button type="button" onClick={() => setSmallBoxes(smallBoxes + 1)} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--green-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>+</button>
+                                    <button type="button" onClick={() => setSmallBoxes(smallBoxes + 1)} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--blue-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>+</button>
                                 </div>
                             </div>
 
@@ -397,30 +397,30 @@ export default function OrdersPage() {
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                         <h3 style={{ fontSize: '1.4rem', color: 'var(--ink)', margin: 0, fontWeight: 900 }}>Large Box</h3>
                                         <span style={{ color: 'var(--muted)', fontSize: '1rem' }}>36" x 24" x 16"</span>
-                                        <span style={{ color: 'var(--green-700)', fontWeight: 800, fontSize: '1.1rem' }}>${PRICE_LARGE_BOX} / month</span>
+                                        <span style={{ color: 'var(--blue-700)', fontWeight: 800, fontSize: '1.1rem' }}>${PRICE_LARGE_BOX} / month</span>
                                     </div>
                                 </div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-                                    <button type="button" onClick={() => setLargeBoxes(Math.max(0, largeBoxes - 1))} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--green-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>-</button>
+                                    <button type="button" onClick={() => setLargeBoxes(Math.max(0, largeBoxes - 1))} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--blue-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>-</button>
                                     <span style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--ink)' }}>{largeBoxes}</span>
-                                    <button type="button" onClick={() => setLargeBoxes(largeBoxes + 1)} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--green-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>+</button>
+                                    <button type="button" onClick={() => setLargeBoxes(largeBoxes + 1)} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--blue-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>+</button>
                                 </div>
                             </div>
                             */}
 
                             {/* Delivery Add-On Row */}
                             {!currentSubscription?.delivery_add_on && (
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', border: deliveryAddOn ? '2px solid var(--green-700)' : '1px solid var(--line)', borderRadius: '8px', backgroundColor: deliveryAddOn ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => setDeliveryAddOn(!deliveryAddOn)}>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', border: deliveryAddOn ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '8px', backgroundColor: deliveryAddOn ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => setDeliveryAddOn(!deliveryAddOn)}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
                                         <div style={{ width: '80px', height: '80px', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#e2e8f0', borderRadius: '8px', fontSize: '2rem' }}>🚚</div>
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                                             <h3 style={{ fontSize: '1.4rem', color: 'var(--ink)', margin: 0, fontWeight: 900 }}>Free Delivery & Pick Ups</h3>
                                             <span style={{ color: 'var(--muted)', fontSize: '1rem' }}>Never pay a delivery fee again</span>
-                                            <span style={{ color: 'var(--green-700)', fontWeight: 800, fontSize: '1.1rem' }}>$25 / month</span>
+                                            <span style={{ color: 'var(--blue-700)', fontWeight: 800, fontSize: '1.1rem' }}>$25 / month</span>
                                         </div>
                                     </div>
                                     <div style={{ paddingRight: '20px' }}>
-                                        <input type="checkbox" checked={deliveryAddOn} onChange={() => setDeliveryAddOn(!deliveryAddOn)} style={{ transform: 'scale(1.5)', accentColor: 'var(--green-700)', cursor: 'pointer' }} onClick={(e) => e.stopPropagation()} />
+                                        <input type="checkbox" checked={deliveryAddOn} onChange={() => setDeliveryAddOn(!deliveryAddOn)} style={{ transform: 'scale(1.5)', accentColor: 'var(--blue-700)', cursor: 'pointer' }} onClick={(e) => e.stopPropagation()} />
                                     </div>
                                 </div>
                             )}
@@ -428,7 +428,7 @@ export default function OrdersPage() {
 
                         <form id="checkout-form" onSubmit={handleCheckout} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                             {/* <div>
-                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--green-900)', marginBottom: '12px' }}>How do you want to receive your boxes?</label>
+                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '12px' }}>How do you want to receive your boxes?</label>
                                 <div style={{ display: 'flex', gap: '16px' }}>
                                     <button
                                         type="button"
@@ -451,7 +451,7 @@ export default function OrdersPage() {
 
                             {transportMethod === 'Fort Lox' && (
                                 <div style={{ backgroundColor: 'var(--soft)', padding: '24px', borderRadius: '8px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    <h4 style={{ margin: 0, fontWeight: 900, color: 'var(--green-900)', fontSize: '1.1rem' }}>Delivery Address</h4>
+                                    <h4 style={{ margin: 0, fontWeight: 900, color: 'var(--blue-900)', fontSize: '1.1rem' }}>Delivery Address</h4>
                                     <input type="text" required={hasBoxes} placeholder="Street Address" value={street} onChange={(e) => setStreet(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
                                     <div style={{ display: 'flex', gap: '16px' }}>
                                         <input type="text" required={hasBoxes} placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} style={{ flex: 2, padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
@@ -465,11 +465,11 @@ export default function OrdersPage() {
 
                             <div style={{ display: 'flex', gap: '16px' }}>
                                 <div style={{ flex: 1 }}>
-                                    <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--green-900)', marginBottom: '8px' }}>{transportMethod === 'Fort Lox' ? 'Delivery Date' : 'Pick Up Date'}</label>
+                                    <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>{transportMethod === 'Fort Lox' ? 'Delivery Date' : 'Pick Up Date'}</label>
                                     <input type="date" min={new Date().toISOString().split('T')[0]} required={hasBoxes} value={scheduledDate} onChange={(e) => { setScheduledDate(e.target.value); setScheduledTime(''); }} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box' }} />
                                 </div>
                                 <div style={{ flex: 1 }}>
-                                    <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--green-900)', marginBottom: '8px' }}>Time</label>
+                                    <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>Time</label>
                                     <select required={hasBoxes} disabled={!scheduledDate} value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: scheduledDate ? '#fff' : 'var(--soft)', cursor: scheduledDate ? 'pointer' : 'not-allowed', color: scheduledDate ? 'inherit' : '#9ca3af', appearance: 'auto' }}>
                                         <option value="" disabled>Select Time Window</option>
                                         <option value="08:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) || isTimeSlotPast(scheduledDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
@@ -477,13 +477,13 @@ export default function OrdersPage() {
                                         <option value="14:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) || isTimeSlotPast(scheduledDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
                                     </select>
                                     {scheduledDate && bookedSlots.filter(s => s.date === scheduledDate).length >= 3 && (
-                                        <span style={{ color: '#c91e2d', fontSize: '0.85rem', fontWeight: 700, marginTop: '8px', display: 'block' }}>All time slots are booked for this date.</span>
+                                        <span style={{ color: '#eab308', fontSize: '0.85rem', fontWeight: 700, marginTop: '8px', display: 'block' }}>All time slots are booked for this date.</span>
                                     )}
                                 </div>
                             </div>
                             {transportMethod === 'Fort Lox' && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
-                                    <span style={{ color: 'var(--ink)', fontSize: '0.9rem', fontWeight: 600, backgroundColor: '#f0f4f8', padding: '10px', borderRadius: '6px', borderLeft: '4px solid var(--green-700)' }}>
+                                    <span style={{ color: 'var(--ink)', fontSize: '0.9rem', fontWeight: 600, backgroundColor: '#f0f4f8', padding: '10px', borderRadius: '6px', borderLeft: '4px solid var(--blue-700)' }}>
                                         (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
                                     </span>
                                 </div>
@@ -495,7 +495,7 @@ export default function OrdersPage() {
                 {/* Right Column: Order Summary */}
                 <div style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column' }}>
                     <div style={{ backgroundColor: '#ffffff', padding: '32px', border: '1px solid var(--line)', borderRadius: '8px', boxShadow: 'var(--shadow)', position: 'sticky', top: '120px' }}>
-                        <h3 style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--green-900)', margin: '0 0 24px', paddingBottom: '20px', borderBottom: '1px solid var(--line)', marginTop: 0 }}>Order Summary</h3>
+                        <h3 style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--blue-900)', margin: '0 0 24px', paddingBottom: '20px', borderBottom: '1px solid var(--line)', marginTop: 0 }}>Order Summary</h3>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '32px' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: '1.1rem' }}>
@@ -518,14 +518,14 @@ export default function OrdersPage() {
                         {activeBundleName && (
                             <div style={{
                                 backgroundColor: 'var(--soft-blue)',
-                                color: 'var(--green-700)',
+                                color: 'var(--blue-700)',
                                 fontWeight: 800,
                                 padding: '12px',
                                 borderRadius: '6px',
                                 marginBottom: '24px',
                                 fontSize: '0.95rem',
                                 textAlign: 'center',
-                                border: '1px solid var(--green-500)'
+                                border: '1px solid var(--blue-500)'
                             }}>
                                 🎉 {activeBundleName} Applied!
                             </div>
@@ -545,7 +545,7 @@ export default function OrdersPage() {
                             {/* Final Total */}
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ fontSize: '1.2rem', fontWeight: 900, color: 'var(--ink)' }}>Monthly Total</span>
-                                <span style={{ fontSize: '2.2rem', fontWeight: 900, color: 'var(--green-700)' }}>${currentTotal}.00</span>
+                                <span style={{ fontSize: '2.2rem', fontWeight: 900, color: 'var(--blue-700)' }}>${currentTotal}.00</span>
                             </div>
                         </div>
 
@@ -564,7 +564,7 @@ export default function OrdersPage() {
             {previewData && (
                 <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', zIndex: 1000, backdropFilter: 'blur(4px)' }}>
                     <div style={{ backgroundColor: '#ffffff', borderRadius: '8px', maxWidth: '450px', width: '100%', padding: '32px', boxShadow: 'var(--shadow)', border: '1px solid var(--line)' }}>
-                        <h2 style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--green-900)', margin: '0 0 16px 0' }}>Confirm Plan Update</h2>
+                        <h2 style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--blue-900)', margin: '0 0 16px 0' }}>Confirm Plan Update</h2>
                         <p style={{ color: 'var(--muted)', fontSize: '1rem', lineHeight: '1.5', margin: '0 0 24px 0' }}>
                             Because you are updating your plan halfway through the month, Stripe has calculated the exact prorated difference.
                         </p>
@@ -572,7 +572,7 @@ export default function OrdersPage() {
                         <div style={{ backgroundColor: 'var(--soft)', padding: '20px', borderRadius: '8px', border: '1px solid var(--line)', marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '1.1rem' }}>
                                 <span style={{ fontWeight: 800, color: 'var(--ink)' }}>Due Today:</span>
-                                <span style={{ fontWeight: 900, color: 'var(--green-700)', fontSize: '1.2rem' }}>${previewData.amountDueToday}</span>
+                                <span style={{ fontWeight: 900, color: 'var(--blue-700)', fontSize: '1.2rem' }}>${previewData.amountDueToday}</span>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.95rem', color: 'var(--muted)', borderTop: '1px solid var(--line)', paddingTop: '12px' }}>
                                 <span>New Monthly Rate:</span>

@@ -328,14 +328,14 @@ export default function AdminOrderDetailsPage() {
 
         if (currentStatus === 'Waiting for Approval') {
             return (
-                <button onClick={() => updateOrderStatus('Scheduled')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                <button onClick={() => updateOrderStatus('Scheduled')} disabled={isUpdating} className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
                     Approve
                 </button>
             )
         }
         if (currentStatus === 'Preparing') {
             return (
-                <button onClick={() => updateOrderStatus('Ready')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                <button onClick={() => updateOrderStatus('Ready')} disabled={isUpdating} className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
                     Move to Ready &rarr;
                 </button>
             )
@@ -347,7 +347,7 @@ export default function AdminOrderDetailsPage() {
                         Mark as Completed ✓
                     </button> */}
                     {order.transport_method === "Fort Lox" && (
-                        <button onClick={() => updateOrderStatus('In Transit')} disabled={isUpdating} className="bg-[#087a4c] hover:bg-[#063f2b] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                        <button onClick={() => updateOrderStatus('In Transit')} disabled={isUpdating} className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
                             In Transit 🚚
                         </button>
                     )}
@@ -380,19 +380,19 @@ export default function AdminOrderDetailsPage() {
                             <button onClick={() => router.back()} className="text-[#5f665f] hover:text-[#111111] font-bold text-sm mb-2 inline-block bg-transparent border-none p-0 cursor-pointer text-left">
                                 &larr; Back
                             </button>
-                            <h1 className="!text-3xl !font-black text-[#063f2b] tracking-tight flex items-center gap-3 !mb-1">
+                            <h1 className="!text-3xl !font-black text-[#1d3557] tracking-tight flex items-center gap-3 !mb-1">
                                 Order Details
                             </h1>
                             <div className="flex gap-2 mt-3">
-                                <span className="text-sm font-bold text-[#5f665f] bg-[#e6f4ea] px-3 py-1 rounded-full border border-[#d9dfda]">
+                                <span className="text-sm font-bold text-[#5f665f] bg-[#eff6ff] px-3 py-1 rounded-full border border-[#d9dfda]">
                                     {getOrderDisplayTitle(order.type, order.transport_method)}
                                 </span>
                                 <span className={`text-sm font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm border ${order.status === 'Completed' ? 'bg-[#f0fdf4] text-[#22c55e] border-[#bbf7d0]' :
                                         order.status === 'Cancelled' ? 'bg-[#f3f4f6] text-[#9ca3af] border-[#e5e7eb]' :
                                             order.status === 'In Transit' ? 'bg-[#fff7ed] text-[#f97316] border-[#ffedd5]' :
-                                                order.status === 'Waiting for Approval' ? 'bg-[#e6f4ea] text-[#063f2b] border-[#c6e7d0]' :
+                                                order.status === 'Waiting for Approval' ? 'bg-[#eff6ff] text-[#1d3557] border-[#bfdbfe]' :
                                                     order.status === 'Scheduled' ? 'bg-[#e8f1fd] text-[#1b58a6] border-[#c7dcfa]' :
-                                                        'bg-[#063f2b] text-white border-transparent'
+                                                        'bg-[#1d3557] text-white border-transparent'
                                     }`}>
                                     {order.status.replace('_', ' ')}
                                 </span>
@@ -438,7 +438,7 @@ export default function AdminOrderDetailsPage() {
                             <div className="space-y-3">
                                 <div className="flex justify-between">
                                     <span className="text-[#5f665f] font-medium">Transport Method:</span>
-                                    <span className="font-bold text-[#087a4c]">{order.transport_method}</span>
+                                    <span className="font-bold text-[#2563eb]">{order.transport_method}</span>
                                 </div>
                                 <div className="flex justify-between">
                                     <span className="text-[#5f665f] font-medium">Scheduled Date:</span>
@@ -451,7 +451,7 @@ export default function AdminOrderDetailsPage() {
                                 <div className="flex justify-between">
                                     <span className="text-[#5f665f] font-medium">Signature Required:</span>
                                     {order.signature_required ? (
-                                        <span className="font-bold text-[#c91e2d]">Yes</span>
+                                        <span className="font-bold text-[#eab308]">Yes</span>
                                     ) : (
                                         <span className="font-bold text-[#5f665f]">No</span>
                                     )}
@@ -491,7 +491,7 @@ export default function AdminOrderDetailsPage() {
                     {/* Boxes Section */}
                     <div className="pt-6">
                         <h2 className="!text-2xl !font-bold text-[#111111] !mb-6 flex items-center gap-2">
-                            Included Boxes <span className="bg-[#e6f4ea] text-[#087a4c] text-sm py-0.5 px-3 rounded-full">{boxes.length}</span>
+                            Included Boxes <span className="bg-[#eff6ff] text-[#2563eb] text-sm py-0.5 px-3 rounded-full">{boxes.length}</span>
                         </h2>
 
                         {boxes.length === 0 ? (
@@ -503,7 +503,7 @@ export default function AdminOrderDetailsPage() {
                                 {boxes.map((box) => (
                                     <div
                                         key={box.box_id}
-                                        className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col"
+                                        className="bg-white border border-[#d9dfda] hover:border-[#2563eb] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col"
                                     >
                                         <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
                                             <img
@@ -513,21 +513,21 @@ export default function AdminOrderDetailsPage() {
                                             />
 
                                             <span
-                                                className="font-black text-lg text-[#063f2b] leading-tight line-clamp-1 w-full px-1"
+                                                className="font-black text-lg text-[#1d3557] leading-tight line-clamp-1 w-full px-1"
                                                 title={box.admin_name || box.name || `${box.size} Box`}
                                             >
                                                 {box.admin_name || box.name || `${box.size} Box`}
                                             </span>
 
                                             <span className={`text-xs font-bold mt-1 px-2 py-1 rounded-full uppercase tracking-wider ${box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
-                                                    box.status === 'With Customer' ? 'bg-[#e6f4ea] text-[#063f2b]' :
+                                                    box.status === 'With Customer' ? 'bg-[#eff6ff] text-[#1d3557]' :
                                                         'bg-[#f5f7f2] text-[#5f665f]'
                                                 }`}>
                                                 {box.status ? box.status.replace('_', ' ') : 'Unknown Status'}
                                             </span>
                                             {/* Warehouse Storage Display */}
                                             {box.warehouse_storage && (
-                                                <span className="text-xs font-bold text-[#c91e2d] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate mt-2" title={box.warehouse_storage}>
+                                                <span className="text-xs font-bold text-[#eab308] bg-red-50 px-2 py-1 rounded border border-red-100 w-full truncate mt-2" title={box.warehouse_storage}>
                                                     📍 {box.warehouse_storage}
                                                 </span>
                                             )}
@@ -535,7 +535,7 @@ export default function AdminOrderDetailsPage() {
                                         <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2 mt-auto">
                                             <button
                                                 onClick={(e) => openEditModal(e, box)}
-                                                className="flex-1 py-1.5 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-xs"
+                                                className="flex-1 py-1.5 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#2563eb] hover:border-[#2563eb] transition text-xs"
                                             >
                                                 Edit
                                             </button>
@@ -577,7 +577,7 @@ export default function AdminOrderDetailsPage() {
                             <button
                                 onClick={confirmUpdateOrderStatus}
                                 disabled={isUpdating}
-                                className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
+                                className="flex-1 py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md"
                             >
                                 {isUpdating ? 'Updating...' : 'Yes, Update'}
                             </button>
@@ -591,14 +591,14 @@ export default function AdminOrderDetailsPage() {
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative">
                         <div className="mb-6 text-center">
-                            <h2 className="!text-3xl font-black text-[#063f2b] mb-2">Delivery Photo</h2>
+                            <h2 className="!text-3xl font-black text-[#1d3557] mb-2">Delivery Photo</h2>
                             <p className="text-[#5f665f] text-sm">Please upload a photo of the completed delivery/pickup.</p>
                         </div>
 
                         <div className="mb-6">
                             {imagePreviewUrl ? (
                                 <div className="relative">
-                                    <img src={imagePreviewUrl} alt="Preview" className="w-full max-h-64 object-contain border-2 border-dashed border-[#087a4c] rounded-lg bg-[#f5f7f2]" />
+                                    <img src={imagePreviewUrl} alt="Preview" className="w-full max-h-64 object-contain border-2 border-dashed border-[#2563eb] rounded-lg bg-[#f5f7f2]" />
                                     <button
                                         onClick={() => {
                                             setImageFile(null)
@@ -610,7 +610,7 @@ export default function AdminOrderDetailsPage() {
                                     </button>
                                 </div>
                             ) : (
-                                <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[#d9dfda] rounded-lg cursor-pointer bg-[#f5f7f2] hover:bg-[#e6f4ea] transition">
+                                <label className="flex flex-col items-center justify-center w-full h-48 border-2 border-dashed border-[#d9dfda] rounded-lg cursor-pointer bg-[#f5f7f2] hover:bg-[#eff6ff] transition">
                                     <div className="flex flex-col items-center justify-center pt-5 pb-6">
                                         <span className="text-4xl mb-2">📷</span>
                                         <p className="mb-2 text-sm text-[#5f665f] font-semibold">Click to upload photo</p>
@@ -634,7 +634,7 @@ export default function AdminOrderDetailsPage() {
                             <button
                                 onClick={submitImage}
                                 disabled={isSubmittingImage || !imageFile}
-                                className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md disabled:opacity-50"
+                                className="flex-1 py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md disabled:opacity-50"
                             >
                                 {isSubmittingImage ? 'Uploading...' : 'Submit & Continue'}
                             </button>
@@ -648,7 +648,7 @@ export default function AdminOrderDetailsPage() {
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative">
                         <div className="mb-6 text-center">
-                            <h2 className="!text-4xl font-black text-[#063f2b] mb-2 whitespace-nowrap text-center">Customer Signature</h2>
+                            <h2 className="!text-4xl font-black text-[#1d3557] mb-2 whitespace-nowrap text-center">Customer Signature</h2>
                         </div>
 
                         <div className="border-2 border-dashed border-[#d9dfda] rounded-lg bg-[#f5f7f2] mb-4 overflow-hidden">
@@ -662,7 +662,7 @@ export default function AdminOrderDetailsPage() {
                         <div className="flex justify-end mb-6">
                             <button
                                 onClick={() => signatureCanvasRef.current?.clear()}
-                                className="text-sm font-bold text-[#c91e2d] hover:underline"
+                                className="text-sm font-bold text-[#eab308] hover:underline"
                             >
                                 Clear Signature
                             </button>
@@ -678,7 +678,7 @@ export default function AdminOrderDetailsPage() {
                             <button
                                 onClick={submitSignature}
                                 disabled={isSubmittingSignature}
-                                className="flex-1 py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md"
+                                className="flex-1 py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md"
                             >
                                 {isSubmittingSignature ? 'Saving...' : 'Submit & Continue'}
                             </button>

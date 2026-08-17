@@ -66,7 +66,7 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
             <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl">
                 <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-2xl font-black text-[#063f2b]">Edit Box Details</h3>
+                    <h3 className="text-2xl font-black text-[#1d3557]">Edit Box Details</h3>
                     <button onClick={onClose} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
                 </div>
 
@@ -79,7 +79,7 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
                             maxLength={30}
                             value={editBoxName}
                             onChange={e => setEditBoxName(e.target.value)}
-                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb]"
                             placeholder="e.g., Rack A1"
                         />
                     </div>
@@ -88,7 +88,7 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
                         <select
                             value={editBoxStatus}
                             onChange={(e) => setEditBoxStatus(e.target.value)}
-                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb]"
                         >
                             <option value="Empty_Inventory">Empty Inventory</option>
                             <option value="With Customer">With Customer</option>
@@ -102,7 +102,7 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
                             type="text"
                             value={editBoxWarehouseStorage}
                             onChange={e => setEditBoxWarehouseStorage(e.target.value)}
-                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c]"
+                            className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb]"
                             placeholder="e.g., Shelf A-12"
                         />
                     </div>
@@ -110,7 +110,7 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
                     <button
                         type="submit"
                         disabled={isEditingBox}
-                        className="w-full py-3 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition mt-4 shadow-md"
+                        className="w-full py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-4 shadow-md"
                     >
                         {isEditingBox ? 'Saving...' : 'Save Details'}
                     </button>

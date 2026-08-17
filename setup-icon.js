@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const faviconPath = path.join(__dirname, 'app', 'favicon.ico');
-const sourceIconPath = path.join(__dirname, 'public', 'assets', 'fortlox-mark.png');
+const sourceIconPath = path.join(__dirname, 'public', 'assets', 'fortlox-new-logo.png');
 const targetIconPath = path.join(__dirname, 'app', 'icon.png');
 
 try {
@@ -12,7 +12,7 @@ try {
   }
   if (fs.existsSync(sourceIconPath)) {
     fs.copyFileSync(sourceIconPath, targetIconPath);
-    console.log('Copied fortlox-mark.png to app/icon.png');
+    console.log('Copied fortlox-new-logo.png to app/icon.png');
   } else {
     console.error('Source icon not found at:', sourceIconPath);
   }

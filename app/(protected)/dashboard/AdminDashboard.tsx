@@ -266,11 +266,11 @@ export default function AdminDashboard({ user }: { user: any }) {
     const AdminOrderCard = ({ order }: { order: any }) => (
         <Link
             href={`/dashboard/order/${order.order_id}`}
-            className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-lg p-5 shadow-sm hover:shadow-md transition block group min-w-[300px] shrink-0"
+            className="bg-white border border-[#d9dfda] hover:border-[#2563eb] rounded-lg p-5 shadow-sm hover:shadow-md transition block group min-w-[300px] shrink-0"
         >
             <div className="flex justify-between items-start mb-3">
                 <div>
-                    <h3 className="font-black text-[#111111] text-lg group-hover:text-[#087a4c] transition">{order.profiles?.name || 'Unknown Customer'}</h3>
+                    <h3 className="font-black text-[#111111] text-lg group-hover:text-[#2563eb] transition">{order.profiles?.name || 'Unknown Customer'}</h3>
                     <p className="text-sm text-[#5f665f]">{order.profiles?.email}</p>
                 </div>
             </div>
@@ -292,7 +292,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                         : order.transport_method}</span>
                 </p>
                 {(order.scheduled_date || order.scheduled_time) && (
-                    <p className="text-[#c91e2d] text-sm font-bold">
+                    <p className="text-[#eab308] text-sm font-bold">
                         {order.transport_method === "Customer" ?
                             ("Pick Up Date: " + order.scheduled_date + " @ " + formatTime(order.scheduled_time))
                             : ("Delivery Date: " + order.scheduled_date + " @ " + formatTime(order.scheduled_time))}
@@ -300,10 +300,10 @@ export default function AdminDashboard({ user }: { user: any }) {
                 )}
             </div>
             <div className="flex gap-2 mt-4 pt-4 border-t border-[#d9dfda]">
-                {/* <button onClick={(e) => { e.preventDefault(); handleReject(order.order_id); }} className="flex-1 bg-white border border-[#c91e2d] text-[#c91e2d] py-2 rounded text-sm font-bold hover:bg-red-50 transition">
+                {/* <button onClick={(e) => { e.preventDefault(); handleReject(order.order_id); }} className="flex-1 bg-white border border-[#eab308] text-[#eab308] py-2 rounded text-sm font-bold hover:bg-red-50 transition">
                     Reject
                 </button> */}
-                <button onClick={(e) => { e.preventDefault(); handleApprove(order.order_id); }} className="flex-1 bg-[#087a4c] text-white py-2 rounded text-sm font-bold hover:bg-[#063f2b] transition">
+                <button onClick={(e) => { e.preventDefault(); handleApprove(order.order_id); }} className="flex-1 bg-[#1d3557] text-white py-2 rounded text-sm font-bold hover:bg-[#eab308] hover:text-[#111111] transition">
                     Approve
                 </button>
             </div>
@@ -321,19 +321,19 @@ export default function AdminDashboard({ user }: { user: any }) {
                         <div className="bg-white rounded-full p-1 border border-[#d9dfda] shadow-sm inline-flex">
                             <button
                                 onClick={() => setActiveTab('Calendar')}
-                                className={`px-6 py-2 rounded-full font-bold text-sm transition ${activeTab === 'Calendar' ? 'bg-[#087a4c] text-white shadow' : 'text-[#5f665f] hover:text-[#111111]'}`}
+                                className={`px-6 py-2 rounded-full font-bold text-sm transition ${activeTab === 'Calendar' ? 'bg-[#2563eb] text-white shadow' : 'text-[#5f665f] hover:text-[#111111]'}`}
                             >
                                 Calendar
                             </button>
                             <button
                                 onClick={() => setActiveTab('Customers')}
-                                className={`px-6 py-2 rounded-full font-bold text-sm transition ${activeTab === 'Customers' ? 'bg-[#087a4c] text-white shadow' : 'text-[#5f665f] hover:text-[#111111]'}`}
+                                className={`px-6 py-2 rounded-full font-bold text-sm transition ${activeTab === 'Customers' ? 'bg-[#2563eb] text-white shadow' : 'text-[#5f665f] hover:text-[#111111]'}`}
                             >
                                 Customers
                             </button>
                             <button
                                 onClick={() => setActiveTab('Inventory')}
-                                className={`px-6 py-2 rounded-full font-bold text-sm transition ${activeTab === 'Inventory' ? 'bg-[#087a4c] text-white shadow' : 'text-[#5f665f] hover:text-[#111111]'}`}
+                                className={`px-6 py-2 rounded-full font-bold text-sm transition ${activeTab === 'Inventory' ? 'bg-[#2563eb] text-white shadow' : 'text-[#5f665f] hover:text-[#111111]'}`}
                             >
                                 Inventory
                             </button>
@@ -343,7 +343,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                     {/* --- PENDING APPROVAL QUEUE --- */}
                     {pendingOrders.length > 0 && (
                         <div className="bg-white p-6 rounded-xl border border-red-200 shadow-sm">
-                            <div className="text-xl font-bold text-[#c91e2d] mb-4 flex items-center gap-2">
+                            <div className="text-xl font-bold text-[#eab308] mb-4 flex items-center gap-2">
                                 <span>⚠️</span> Requires Approval ({pendingOrders.length})
                             </div>
 
@@ -452,7 +452,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                     placeholder="Search by name..."
                                     value={customerSearchQuery}
                                     onChange={e => setCustomerSearchQuery(e.target.value)}
-                                    className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c] w-64 text-sm"
+                                    className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb] w-64 text-sm"
                                 />
                             </div>
                             <div className="overflow-x-auto">
@@ -499,7 +499,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                     <select
                                         value={inventoryCustomerFilter}
                                         onChange={(e) => setInventoryCustomerFilter(e.target.value)}
-                                        className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c] text-sm"
+                                        className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb] text-sm"
                                     >
                                         <option value="All">All Customers</option>
                                         {uniqueCustomers.map(customer => (
@@ -509,7 +509,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                     <select
                                         value={inventoryStatusFilter}
                                         onChange={(e) => setInventoryStatusFilter(e.target.value)}
-                                        className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#087a4c] text-sm"
+                                        className="p-2 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb] text-sm"
                                     >
                                         <option value="All">All Statuses</option>
                                         {uniqueStatuses.map(status => (
@@ -520,7 +520,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                             </div>
                             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                                 {filteredBoxes.map(box => (
-                                    <div key={box.box_id} className="bg-white border border-[#d9dfda] hover:border-[#087a4c] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col">
+                                    <div key={box.box_id} className="bg-white border border-[#d9dfda] hover:border-[#2563eb] rounded-xl overflow-hidden shadow-sm hover:shadow-md transition relative group flex flex-col">
                                         <Link href={`/box/${box.box_id}`} className="block flex-1 w-full cursor-pointer group">
                                             <div className="bg-[#f5f7f2] aspect-square flex items-center justify-center p-4">
                                                 <img
@@ -531,11 +531,11 @@ export default function AdminDashboard({ user }: { user: any }) {
                                             </div>
                                             <div className="p-4 border-t border-[#d9dfda]">
                                                 <div className="flex justify-between items-start mb-1">
-                                                    <h3 className="font-bold text-[#111111] text-lg pr-2 leading-tight group-hover:text-[#087a4c] transition">{box.admin_name || 'Unnamed Box'}</h3>
+                                                    <h3 className="font-bold text-[#111111] text-lg pr-2 leading-tight group-hover:text-[#2563eb] transition">{box.admin_name || 'Unnamed Box'}</h3>
                                                 </div>
                                                 <div className="flex flex-col gap-2 mt-3">
                                                     <span className={`px-2 py-1 text-xs font-bold rounded w-fit ${box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
-                                                        box.status === 'With Customer' ? 'bg-[#e6f4ea] text-[#063f2b]' :
+                                                        box.status === 'With Customer' ? 'bg-[#eff6ff] text-[#1d3557]' :
                                                             'bg-[#f5f7f2] text-[#5f665f]'
                                                         }`}>
                                                         {box.status ? box.status.replace('_', ' ') : 'Unknown Status'}
@@ -561,7 +561,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                         <div className="p-4 bg-[#f5f7f2] border-t border-[#d9dfda] flex gap-2 mt-auto">
                                             <button
                                                 onClick={(e) => openEditModal(e, box)}
-                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#087a4c] hover:border-[#087a4c] transition text-sm"
+                                                className="flex-1 py-2 bg-white border border-[#d9dfda] rounded font-bold text-[#5f665f] hover:text-[#2563eb] hover:border-[#2563eb] transition text-sm"
                                             >
                                                 Edit
                                             </button>
@@ -611,7 +611,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                 </div>
                                 <div className="flex justify-between border-b border-[#f5f7f2] pb-3">
                                     <span className="text-[#5f665f] font-medium">Status</span>
-                                    <span className="bg-[#e6f4ea] text-[#087a4c] px-3 py-1 rounded-full text-xs font-bold border border-[#087a4c]">
+                                    <span className="bg-[#eff6ff] text-[#2563eb] px-3 py-1 rounded-full text-xs font-bold border border-[#2563eb]">
                                         {selectedEvent.status}
                                     </span>
                                 </div>
@@ -636,7 +636,7 @@ export default function AdminDashboard({ user }: { user: any }) {
 
                             <div className="p-6 bg-[#f5f7f2] border-t border-[#d9dfda]">
                                 <Link href={`/dashboard/order/${selectedEvent.order_id}`}>
-                                    <button className="w-full bg-[#087a4c] text-white py-3 rounded text-sm font-black hover:bg-[#063f2b] transition shadow-md">
+                                    <button className="w-full bg-[#1d3557] text-white py-3 rounded text-sm font-black hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
                                         View Full Request &rarr;
                                     </button>
                                 </Link>

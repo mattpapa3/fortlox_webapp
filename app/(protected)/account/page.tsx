@@ -305,13 +305,13 @@ export default function AccountPage() {
             <div className="min-h-screen bg-[#f5f7f2] pt-32 pb-12 px-4 sm:px-6 lg:px-8 font-sans">
                 <div className="max-w-3xl mx-auto space-y-8">
 
-                    <h1 className="!text-3xl font-bold text-[#063f2b]">Account Settings</h1>
+                    <h1 className="!text-3xl font-bold text-[#1d3557]">Account Settings</h1>
 
                     {/* --- PROFILE SECTION --- */}
                     <div className="bg-white rounded-xl border border-[#d9dfda] shadow-sm overflow-hidden">
                         <div className="p-6 border-b border-[#d9dfda] flex justify-between items-center bg-[#f5f7f2]">
                             <h2 className="!text-lg font-bold text-[#111111]">Personal Details</h2>
-                            <button onClick={() => setIsEditingProfile(!isEditingProfile)} className="text-[#087a4c] font-bold text-sm hover:underline">
+                            <button onClick={() => setIsEditingProfile(!isEditingProfile)} className="text-[#2563eb] font-bold text-sm hover:underline">
                                 {isEditingProfile ? 'Cancel' : 'Edit Info'}
                             </button>
                         </div>
@@ -321,16 +321,16 @@ export default function AccountPage() {
                                 <form onSubmit={handleUpdateProfile} className="space-y-4">
                                     <div>
                                         <label className="block text-[#111111] font-bold mb-2 text-sm">Full Name</label>
-                                        <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                        <input type="text" required value={editName} onChange={e => setEditName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
                                     </div>
                                     <div>
                                         <label className="block text-[#111111] font-bold mb-2 text-sm">Phone Number</label>
-                                        <input type="tel" required value={editPhone} onChange={e => setEditPhone(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] focus:outline-none" />
+                                        <input type="tel" required value={editPhone} onChange={e => setEditPhone(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
                                     </div>
 
                                     <p className="text-xs text-[#5f665f] italic">Note: Please contact us to change your email address.</p>
 
-                                    <button type="submit" disabled={isSavingProfile} className="py-3 px-6 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition">
+                                    <button type="submit" disabled={isSavingProfile} className="py-3 px-6 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition">
                                         {isSavingProfile ? 'Saving...' : 'Save Changes'}
                                     </button>
                                 </form>
@@ -368,21 +368,21 @@ export default function AccountPage() {
                                             {subscription?.status}
                                         </p>
                                     </div>
-                                    <span className="bg-[#e6f4ea] text-[#087a4c] px-4 py-2 rounded-full font-bold text-sm border border-[#087a4c]">
+                                    <span className="bg-[#eff6ff] text-[#2563eb] px-4 py-2 rounded-full font-bold text-sm border border-[#2563eb]">
                                         {boxes.length} Boxes
                                     </span>
                                 </div>
 
                                 <div className="flex justify-between items-center border-b border-[#f5f7f2] pb-4">
                                     <span className="text-[#5f665f] font-medium text-sm">Delivery & Pick Ups</span>
-                                    <span className={`font-bold ${subscription?.delivery_add_on ? 'text-[#087a4c]' : 'text-[#111111]'}`}>
+                                    <span className={`font-bold ${subscription?.delivery_add_on ? 'text-[#2563eb]' : 'text-[#111111]'}`}>
                                         {subscription?.delivery_add_on ? 'Free (Add-on Included)' : 'Pay-per-use'}
                                     </span>
                                 </div>
 
                                 <div className="flex justify-between items-center">
                                     <span className="text-[#5f665f] font-medium text-sm">Monthly Total</span>
-                                    <span className="text-xl font-black text-[#087a4c]">
+                                    <span className="text-xl font-black text-[#2563eb]">
                                         ${getSubscriptionTotal()} <span className="text-sm font-medium">/ mo</span>
                                     </span>
                                 </div>
@@ -397,7 +397,7 @@ export default function AccountPage() {
                                             setSelectedBoxes([])
                                             setIsWizardOpen(true)
                                         }}
-                                        className="w-full py-4 rounded-md font-bold text-[#c91e2d] bg-white border border-[#d9dfda] hover:bg-red-50 hover:border-red-200 transition"
+                                        className="w-full py-4 rounded-md font-bold text-[#eab308] bg-white border border-[#d9dfda] hover:bg-red-50 hover:border-red-200 transition"
                                     >
                                         Remove Boxes or Cancel Plan
                                     </button>
@@ -416,7 +416,7 @@ export default function AccountPage() {
 
                             <div className="mb-6 border-b border-[#d9dfda] pb-4">
                                 <div>
-                                    <h2 className="text-2xl font-black text-[#063f2b]">Return Logistics</h2>
+                                    <h2 className="text-2xl font-black text-[#1d3557]">Return Logistics</h2>
                                     {wizardStep <= 3 && <p className="text-sm text-[#5f665f] font-medium mt-1">Step {wizardStep} of 3</p>}
                                 </div>
                             </div>
@@ -434,7 +434,7 @@ export default function AccountPage() {
                                                     setSelectedBoxes(boxes.map(b => b.box_id))
                                                 }
                                             }}
-                                            className="text-sm font-bold text-[#087a4c] hover:underline whitespace-nowrap mt-1"
+                                            className="text-sm font-bold text-[#2563eb] hover:underline whitespace-nowrap mt-1"
                                         >
                                             {selectedBoxes.length === boxes.length ? 'Deselect All' : 'Select All'}
                                         </button>
@@ -446,7 +446,7 @@ export default function AccountPage() {
                                                 <div
                                                     key={box.box_id}
                                                     onClick={() => handleBoxSelection(box.box_id)}
-                                                    className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#c91e2d] bg-red-50 shadow-inner' : 'border-[#d9dfda] hover:border-[#c91e2d]'}`}
+                                                    className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#eab308] bg-red-50 shadow-inner' : 'border-[#d9dfda] hover:border-[#eab308]'}`}
                                                 >
                                                     <img
                                                         src={(box.size || '').toLowerCase().includes('large') ? "/assets/Images/36 x 24 x 16 box.png" : "/assets/New_Box.png"}
@@ -460,8 +460,8 @@ export default function AccountPage() {
                                         })}
                                     </div>
                                     <div className="flex justify-between items-center pt-4 mt-4 border-t border-[#d9dfda]">
-                                        <span className="text-sm font-bold text-[#c91e2d]">{selectedBoxes.length === boxes.length ? 'Full Cancellation Selected' : ''}</span>
-                                        <button onClick={goToNextStep} className="py-3 px-8 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md">
+                                        <span className="text-sm font-bold text-[#eab308]">{selectedBoxes.length === boxes.length ? 'Full Cancellation Selected' : ''}</span>
+                                        <button onClick={goToNextStep} className="py-3 px-8 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
                                             Next Step &rarr;
                                         </button>
                                     </div>
@@ -488,7 +488,7 @@ export default function AccountPage() {
                                     {/* Only show Retrieval requirement if they selected a box that is currently in storage */}
                                     {needsRetrieval && (
                                         <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-3">
-                                            <h3 className="font-bold text-[#063f2b] flex items-center gap-2"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
+                                            <h3 className="font-bold text-[#1d3557] flex items-center gap-2"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
                                             <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. When do you want us to bring them to you so you can unpack them?</p>
                                             <div className="flex gap-4">
                                                 <input
@@ -499,9 +499,9 @@ export default function AccountPage() {
                                                     max={intakeDate || maxDate}
                                                     value={retrievalDate}
                                                     onChange={e => { setRetrievalDate(e.target.value); setRetrievalTime(''); }}
-                                                    className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]"
+                                                    className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
                                                 />
-                                                <select required disabled={!retrievalDate} value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] ${retrievalDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                                <select required disabled={!retrievalDate} value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] ${retrievalDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
                                                     <option value="" disabled>Select Time Window</option>
                                                     <option value="08:00" disabled={bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('08:00')) || isTimeSlotPast(retrievalDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
                                                     <option value="11:00" disabled={bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('11:00')) || isTimeSlotPast(retrievalDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
@@ -509,14 +509,14 @@ export default function AccountPage() {
                                                 </select>
                                             </div>
                                             {retrievalDate && bookedSlots.filter(s => s.date === retrievalDate).length >= 3 && (
-                                                <div className="text-[#c91e2d] text-sm font-bold mt-1">All time slots are booked for this date.</div>
+                                                <div className="text-[#eab308] text-sm font-bold mt-1">All time slots are booked for this date.</div>
                                             )}
                                         </div>
                                     )}
 
                                     {/* Intake Requirement (Always required to give empty boxes back) */}
                                     <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-3">
-                                        <h3 className="font-bold text-[#c91e2d] flex items-center gap-2"><span>📦</span> Phase {needsRetrieval ? '2' : '1'}: Return Empty Boxes</h3>
+                                        <h3 className="font-bold text-[#eab308] flex items-center gap-2"><span>📦</span> Phase {needsRetrieval ? '2' : '1'}: Return Empty Boxes</h3>
                                         <p className="text-xs text-[#5f665f] leading-relaxed">When will these boxes be completely empty and ready to be returned to Fort Lox?</p>
                                         <div className="flex gap-4">
                                             <input
@@ -527,9 +527,9 @@ export default function AccountPage() {
                                                 max={maxDate}
                                                 value={intakeDate}
                                                 onChange={e => { setIntakeDate(e.target.value); setIntakeTime(''); }}
-                                                className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]"
+                                                className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
                                             />
-                                            <select required disabled={!intakeDate} value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c] ${intakeDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                            <select required disabled={!intakeDate} value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] ${intakeDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
                                                 <option value="" disabled>Select Time Window</option>
                                                 <option value="08:00" disabled={bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('08:00')) || isTimeSlotPast(intakeDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
                                                 <option value="11:00" disabled={bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('11:00')) || isTimeSlotPast(intakeDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
@@ -537,7 +537,7 @@ export default function AccountPage() {
                                             </select>
                                         </div>
                                         {intakeDate && bookedSlots.filter(s => s.date === intakeDate).length >= 3 && (
-                                            <div className="text-[#c91e2d] text-sm font-bold mt-1">All time slots are booked for this date.</div>
+                                            <div className="text-[#eab308] text-sm font-bold mt-1">All time slots are booked for this date.</div>
                                         )}
                                     </div>
 
@@ -545,14 +545,14 @@ export default function AccountPage() {
                                     {transportMethod === 'Fort Lox' && (
                                         <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
                                             <h3 className="font-bold text-[#111111] text-sm">Address</h3>
-                                            <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                            <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
                                             <div className="flex gap-3">
-                                                <input type="text" placeholder="City" required value={city} onChange={e => setCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
-                                                <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
-                                                <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                                <input type="text" placeholder="City" required value={city} onChange={e => setCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
+                                                <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
+                                                <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
                                             </div>
                                             <div className="flex flex-col gap-3 mt-4">
-                                                <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#087a4c]">
+                                                <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#2563eb]">
                                                     (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
                                                 </div>
                                             </div>
@@ -561,7 +561,7 @@ export default function AccountPage() {
 
                                     <div className="flex justify-between items-center pt-4">
                                         <button onClick={() => setWizardStep(1)} className="text-[#5f665f] font-bold hover:text-[#111111]">&larr; Back</button>
-                                        <button onClick={goToNextStep} className="py-3 px-8 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md">
+                                        <button onClick={goToNextStep} className="py-3 px-8 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
                                             Review & Confirm &rarr;
                                         </button>
                                     </div>
@@ -589,7 +589,7 @@ export default function AccountPage() {
                                         <button onClick={() => setWizardStep(boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 1 : 2)} className="flex-1 py-4 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition">
                                             Go Back
                                         </button>
-                                        <button onClick={submitCancellation} disabled={isSavingProfile} className="flex-1 py-4 rounded font-black text-white bg-[#c91e2d] hover:bg-[#991b1b] transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                                        <button onClick={submitCancellation} disabled={isSavingProfile} className="flex-1 py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
                                             {isSavingProfile ? 'Processing...' : 'Confirm Return'}
                                         </button>
                                     </div>
@@ -600,14 +600,14 @@ export default function AccountPage() {
                             {wizardStep === 4 && (
                                 <div className="space-y-6 text-center">
                                     <div className="text-5xl mb-4">✅</div>
-                                    <h3 className="text-2xl font-black text-[#063f2b]">{boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 'Plan Cancelled.' : 'Return Scheduled!'}</h3>
+                                    <h3 className="text-2xl font-black text-[#1d3557]">{boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 'Plan Cancelled.' : 'Return Scheduled!'}</h3>
                                     <p className="text-[#5f665f] leading-relaxed max-w-md mx-auto">
                                         {boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? "Your entire monthly subscription has been cancelled." :
                                             "Your return logistics have been successfully scheduled and your subscription is set to be updated."}
                                     </p>
 
                                     <div className="pt-6 border-t border-[#d9dfda]">
-                                        <button onClick={() => window.location.href = '/dashboard'} className="w-full py-4 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md">
+                                        <button onClick={() => window.location.href = '/dashboard'} className="w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
                                             Return to Dashboard
                                         </button>
                                     </div>

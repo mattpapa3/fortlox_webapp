@@ -5,7 +5,7 @@ export default function Footer() {
         <footer className="site-footer">
             <div className="footer-brand">
                 <img
-                    src="/assets/fortloxlogo-web.png"
+                    src="/assets/fortlox-new-logo.png"
                     alt="Fort Lox"
                     className="footer-logo"
                 />

@@ -263,11 +263,11 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
 
             {isLocked && !isWizardOpen && (
                 <div className="fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm">
-                    <div className="bg-white rounded-xl max-w-lg w-full p-8 shadow-2xl text-center border-t-8 border-[#c91e2d]">
+                    <div className="bg-white rounded-xl max-w-lg w-full p-8 shadow-2xl text-center border-t-8 border-[#eab308]">
 
                         <div className="text-5xl mb-4">⚠️</div>
                         <h2 className="text-3xl font-black text-[#111111] mb-2">Account Locked</h2>
-                        <h3 className="text-xl font-bold text-[#c91e2d] mb-6">Payment Past Due</h3>
+                        <h3 className="text-xl font-bold text-[#eab308] mb-6">Payment Past Due</h3>
 
                         <div className="bg-[#f5f7f2] p-5 rounded-lg border border-[#d9dfda] text-left mb-8 space-y-3">
                             <p className="text-[#5f665f] font-medium text-sm leading-relaxed">
@@ -282,7 +282,7 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                             <button
                                 onClick={handleSettleBalance}
                                 disabled={isProcessing}
-                                className="w-full py-4 rounded-md font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md text-lg flex justify-center items-center gap-2"
+                                className="w-full py-4 rounded-md font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md text-lg flex justify-center items-center gap-2"
                             >
                                 {isProcessing ? 'Processing...' : 'Settle Balance & Restore Access'}
                             </button>
@@ -290,7 +290,7 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                             <button
                                 onClick={handleForfeit}
                                 disabled={isProcessing}
-                                className="w-full py-4 rounded-md font-bold text-[#5f665f] bg-white border border-[#d9dfda] hover:bg-red-50 hover:text-[#c91e2d] hover:border-red-200 transition"
+                                className="w-full py-4 rounded-md font-bold text-[#5f665f] bg-white border border-[#d9dfda] hover:bg-red-50 hover:text-[#eab308] hover:border-red-200 transition"
                             >
                                 Cancel Account & Return Boxes
                             </button>
@@ -308,7 +308,7 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
 
                         <div className="mb-6 border-b border-[#d9dfda] pb-4">
                             <div>
-                                <h2 className="text-2xl font-black text-[#063f2b]">Return Logistics</h2>
+                                <h2 className="text-2xl font-black text-[#1d3557]">Return Logistics</h2>
                                 {wizardStep <= 2 && <p className="text-sm text-[#5f665f] font-medium mt-1">Step {wizardStep} of 2</p>}
                             </div>
                         </div>
@@ -333,7 +333,7 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                 {/* Only show Retrieval requirement if they selected a box that is currently in storage */}
                                 {needsRetrieval && (
                                     <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-3">
-                                        <h3 className="font-bold text-[#063f2b] flex items-center gap-2"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
+                                        <h3 className="font-bold text-[#1d3557] flex items-center gap-2"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
                                         <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. When do you want us to bring them to you so you can unpack them?</p>
                                         <div className="flex gap-4">
                                             <input
@@ -344,16 +344,16 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                                 max={intakeDate || maxDate}
                                                 value={retrievalDate}
                                                 onChange={e => setRetrievalDate(e.target.value)}
-                                                className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]"
+                                                className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
                                             />
-                                            <input type="time" required value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                            <input type="time" required value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
                                         </div>
                                     </div>
                                 )}
 
                                 {/* Intake Requirement (Always required to give empty boxes back) */}
                                 <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-3">
-                                    <h3 className="font-bold text-[#c91e2d] flex items-center gap-2"><span>📦</span> Phase {needsRetrieval ? '2' : '1'}: Return Empty Boxes</h3>
+                                    <h3 className="font-bold text-[#eab308] flex items-center gap-2"><span>📦</span> Phase {needsRetrieval ? '2' : '1'}: Return Empty Boxes</h3>
                                     <p className="text-xs text-[#5f665f] leading-relaxed">When will these boxes be completely empty and ready to be returned to Fort Lox?</p>
                                     <div className="flex gap-4">
                                         <input
@@ -364,9 +364,9 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                             max={maxDate}
                                             value={intakeDate}
                                             onChange={e => setIntakeDate(e.target.value)}
-                                            className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]"
+                                            className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
                                         />
-                                        <input type="time" required value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                        <input type="time" required value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
                                     </div>
                                 </div>
 
@@ -374,18 +374,18 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                 {transportMethod === 'Fort Lox' && (
                                     <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
                                         <h3 className="font-bold text-[#111111] text-sm">Transport Address</h3>
-                                        <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                        <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
                                         <div className="flex gap-3">
-                                            <input type="text" placeholder="City" required value={city} onChange={e => setCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
-                                            <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
-                                            <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#087a4c]" />
+                                            <input type="text" placeholder="City" required value={city} onChange={e => setCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
+                                            <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
+                                            <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
                                         </div>
                                     </div>
                                 )}
 
                                 <div className="flex justify-between items-center pt-4">
                                     <button onClick={() => setIsWizardOpen(false)} className="text-[#5f665f] font-bold hover:text-[#111111]">&larr; Back</button>
-                                    <button onClick={goToNextStep} className="py-3 px-8 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md">
+                                    <button onClick={goToNextStep} className="py-3 px-8 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
                                         Review & Confirm &rarr;
                                     </button>
                                 </div>
@@ -413,7 +413,7 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                     <button onClick={() => boxes.filter(b => b.status !== 'Empty_Inventory').length === 0 ? setIsWizardOpen(false) : setWizardStep(1)} className="flex-1 py-4 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition">
                                         Go Back
                                     </button>
-                                    <button onClick={submitCancellation} disabled={isProcessing} className="flex-1 py-4 rounded font-black text-white bg-[#c91e2d] hover:bg-[#991b1b] transition shadow-md">
+                                    <button onClick={submitCancellation} disabled={isProcessing} className="flex-1 py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
                                         {isProcessing ? 'Processing...' : 'Confirm Return'}
                                     </button>
                                 </div>
@@ -424,14 +424,14 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                         {wizardStep === 3 && (
                             <div className="space-y-6 text-center">
                                 <div className="text-5xl mb-4">✅</div>
-                                <h3 className="text-2xl font-black text-[#063f2b]">{boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 'Plan Cancelled.' : 'Return Scheduled!'}</h3>
+                                <h3 className="text-2xl font-black text-[#1d3557]">{boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 'Plan Cancelled.' : 'Return Scheduled!'}</h3>
                                 <p className="text-[#5f665f] leading-relaxed max-w-md mx-auto">
                                     {boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? "Your entire monthly subscription has been cancelled." :
                                         "Your return logistics have been successfully scheduled and your subscription is set to be updated."}
                                 </p>
 
                                 <div className="pt-6 border-t border-[#d9dfda]">
-                                    <button onClick={() => window.location.href = '/dashboard'} className="w-full py-4 rounded font-black text-white bg-[#087a4c] hover:bg-[#063f2b] transition shadow-md">
+                                    <button onClick={() => window.location.href = '/dashboard'} className="w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
                                         Return to Dashboard
                                     </button>
                                 </div>

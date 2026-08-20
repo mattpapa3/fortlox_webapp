@@ -360,6 +360,8 @@ export default function PrivacyPolicyPage() {
             <address className="not-italic text-xs sm:text-sm text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200">
               <strong>FortLox LLC</strong><br />
               Attn: Privacy Officer<br />
+              2401 BAY DRIVE<br />
+              POMPANO BEACH, FL 33062<br />
               Email: fortloxstorage@gmail.com
             </address>
           </section>

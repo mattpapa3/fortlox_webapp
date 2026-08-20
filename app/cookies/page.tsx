@@ -166,6 +166,10 @@ export default function CookiePolicyPage() {
           <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-1 text-slate-700">
             <p className="font-semibold text-slate-900">FortLox LLC (d/b/a Fort Lox Storage)</p>
             <p>
+              2401 BAY DRIVE<br />
+              POMPANO BEACH, FL 33062
+            </p>
+            <p>
               Email:{' '}
               <a href="mailto:fortloxstorage@gmail.com" className="text-blue-600 hover:underline font-medium">
                 fortloxstorage@gmail.com

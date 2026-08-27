@@ -317,11 +317,18 @@ export default function CustomerDashboard({ user }: { user: any }) {
                 })
             })
 
+            const data = await response.json()
+
+            if (data.requiresCheckout && data.url) {
+                window.location.href = data.url
+                return
+            }
+
             if (response.ok) {
                 setIsEditOrderModalOpen(false)
                 window.location.reload()
             } else {
-                throw new Error("Failed to update.")
+                throw new Error(data.error || "Failed to update.")
             }
         } catch (error: any) {
             alert(`Update failed: ${error.message}`)
@@ -663,9 +670,9 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             {availableBoxes.length > 0 && (
 
                                 <div className="space-y-4 pt-4 border-t border-[#d9dfda]">
-                                    {/* <label className="block text-[#111111] font-bold mb-2">Delivery Method</label> */}
+                                    <label className="block text-[#111111] font-bold mb-2">Delivery Method</label>
 
-                                    {/* <div className="flex gap-4">
+                                    <div className="flex gap-4">
                                         <label className="flex items-center gap-2">
                                             <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} /> Fort Lox Pick Up
                                         </label>
@@ -679,7 +686,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             }} />
                                             {requestType === 'Fort Lox Retrieval' ? 'Self Drop' : 'Self Pick Up'}
                                         </label>
-                                    </div> */}
+                                    </div>
 
                                     <div className="flex gap-4">
                                         <input type="date" min={new Date().toISOString().split('T')[0]} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
@@ -731,7 +738,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
                         <form onSubmit={handleEditOrderSubmit} className="space-y-6">
 
-                            {/* <div>
+                            <div>
                                 <label className="block text-[#111111] font-bold mb-2">Transport Method</label>
                                 <div className="flex gap-4">
                                     <label className="flex items-center gap-2">
@@ -747,7 +754,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         }} /> {(editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') ? 'Self Pick Up' : 'Self Drop'}
                                     </label>
                                 </div>
-                            </div> */}
+                            </div>
 
                             {/* Date & Time */}
                             <div className="flex gap-4">

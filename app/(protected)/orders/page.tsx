@@ -427,8 +427,8 @@ export default function OrdersPage() {
                         </div>
 
                         <form id="checkout-form" onSubmit={handleCheckout} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-                            {/* <div>
-                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '12px' }}>How do you want to receive your boxes?</label>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '12px' }}>How would you like to receive your boxes?</label>
                                 <div style={{ display: 'flex', gap: '16px' }}>
                                     <button
                                         type="button"
@@ -436,7 +436,7 @@ export default function OrdersPage() {
                                         className={transportMethod === 'Fort Lox' ? 'button button-primary' : 'button button-secondary'}
                                         style={{ flex: 1, padding: '16px', fontSize: '1.1rem' }}
                                     >
-                                        Fort Lox
+                                        Fort Lox Delivery
                                     </button>
                                     <button
                                         type="button"
@@ -444,10 +444,10 @@ export default function OrdersPage() {
                                         className={transportMethod === 'Customer' ? 'button button-primary' : 'button button-secondary'}
                                         style={{ flex: 1, padding: '16px', fontSize: '1.1rem' }}
                                     >
-                                        Pick Up
+                                        Self Pick Up
                                     </button>
                                 </div>
-                            </div> */}
+                            </div>
 
                             {transportMethod === 'Fort Lox' && (
                                 <div style={{ backgroundColor: 'var(--soft)', padding: '24px', borderRadius: '8px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '16px' }}>

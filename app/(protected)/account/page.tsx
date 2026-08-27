@@ -33,6 +33,8 @@ export default function AccountPage() {
     const [retrievalTime, setRetrievalTime] = useState('')
     const [intakeDate, setIntakeDate] = useState('')
     const [intakeTime, setIntakeTime] = useState('')
+    const [retrievalTransportMethod, setRetrievalTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    const [intakeTransportMethod, setIntakeTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
     const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
     const [street, setStreet] = useState('')
     const [city, setCity] = useState('')
@@ -190,39 +192,55 @@ export default function AccountPage() {
         } else if (wizardStep === 2) {
             if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time for us to deliver your boxes.")
             if (!intakeDate || !intakeTime) return alert("Please provide a date and time for you to return the empty boxes.")
-            if (transportMethod === 'Fort Lox' && (!street || !city || !state || !zip)) return alert("Please fill out the complete delivery address.")
+            
+            const requiresAddress = (needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox'
+            if (requiresAddress && (!street || !city || !state || !zip)) return alert("Please fill out the complete delivery address.")
 
             setWizardStep(3)
         }
+    }
+
+    const calculateDeliveryFee = () => {
+        if (subscription?.delivery_add_on) return 0
+        let fee = 0
+        if (needsRetrieval && retrievalTransportMethod === 'Fort Lox') fee += 25
+        if (needsOrder.length > 0 && intakeTransportMethod === 'Fort Lox') fee += 25
+        return fee
     }
 
     const submitCancellation = async () => {
         setIsSavingProfile(true) // Reusing this loading state to disable the button
 
         try {
+            const requiresAddress = (needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox'
             const logisticsData = {
-                transportMethod,
+                transportMethod: intakeTransportMethod,
+                retrievalTransportMethod: needsRetrieval ? retrievalTransportMethod : null,
+                intakeTransportMethod: intakeTransportMethod,
                 retrievalDate: needsRetrieval ? retrievalDate : null,
                 retrievalTime: needsRetrieval ? retrievalTime : null,
                 intakeDate: needsOrder.length > 0 ? intakeDate : null,
                 intakeTime: needsOrder.length > 0 ? intakeTime : null,
-                street,
-                city,
-                state,
-                zip,
+                street: requiresAddress ? street : null,
+                city: requiresAddress ? city : null,
+                state: requiresAddress ? state : null,
+                zip: requiresAddress ? zip : null,
                 signatureRequired: true
             }
             const selectedBoxObjects = boxes.filter(b => selectedBoxes.includes(b.box_id))
 
-            // If they need retrieval but don't have the delivery add-on, charge the $25 one-off fee
-            if (needsRetrieval && !subscription?.delivery_add_on) {
+            const feeAmount = calculateDeliveryFee()
+            const feeQuantity = Math.floor(feeAmount / 25)
+
+            if (feeQuantity > 0) {
                 const checkoutResponse = await fetch('/api/checkout-delivery-fee', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         userId: user.id,
                         selectedBoxes: selectedBoxObjects,
-                        logistics: logisticsData
+                        logistics: logisticsData,
+                        quantity: feeQuantity
                     })
                 })
 
@@ -472,24 +490,24 @@ export default function AccountPage() {
                             {wizardStep === 2 && (
                                 <div className="space-y-6">
 
-                                    {/* Transport Method Toggle */}
-                                    {/* <div>
-                                        <label className="block text-[#111111] font-bold mb-3">How are we exchanging these items?</label>
-                                        <div className="flex gap-4">
-                                            <label className="flex items-center gap-2 cursor-pointer">
-                                                <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} /> Fort Lox Pick Up
-                                            </label>
-                                            <label className="flex items-center gap-2 cursor-pointer">
-                                                <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => setTransportMethod('Customer')} /> Self Drop
-                                            </label>
-                                        </div>
-                                    </div> */}
-
                                     {/* Only show Retrieval requirement if they selected a box that is currently in storage */}
                                     {needsRetrieval && (
-                                        <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-3">
-                                            <h3 className="font-bold text-[#1d3557] flex items-center gap-2"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
-                                            <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. When do you want us to bring them to you so you can unpack them?</p>
+                                        <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-4">
+                                            <h3 className="font-bold text-[#1d3557] flex items-center gap-2 text-base"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
+                                            <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. How and when would you like to receive them to unpack?</p>
+                                            
+                                            <div>
+                                                <label className="block text-[#111111] font-bold text-xs mb-2">Exchange Method:</label>
+                                                <div className="flex gap-4">
+                                                    <label className="flex items-center gap-2 cursor-pointer text-sm">
+                                                        <input type="radio" name="retrievalTransport" checked={retrievalTransportMethod === 'Fort Lox'} onChange={() => setRetrievalTransportMethod('Fort Lox')} /> Fort Lox Delivery
+                                                    </label>
+                                                    <label className="flex items-center gap-2 cursor-pointer text-sm">
+                                                        <input type="radio" name="retrievalTransport" checked={retrievalTransportMethod === 'Customer'} onChange={() => setRetrievalTransportMethod('Customer')} /> Self Pick Up
+                                                    </label>
+                                                </div>
+                                            </div>
+
                                             <div className="flex gap-4">
                                                 <input
                                                     type="date"
@@ -515,9 +533,22 @@ export default function AccountPage() {
                                     )}
 
                                     {/* Intake Requirement (Always required to give empty boxes back) */}
-                                    <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-3">
-                                        <h3 className="font-bold text-[#eab308] flex items-center gap-2"><span>📦</span> Phase {needsRetrieval ? '2' : '1'}: Return Empty Boxes</h3>
-                                        <p className="text-xs text-[#5f665f] leading-relaxed">When will these boxes be completely empty and ready to be returned to Fort Lox?</p>
+                                    <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-4">
+                                        <h3 className="font-bold text-[#eab308] flex items-center gap-2 text-base"><span>📦</span> Phase {needsRetrieval ? '2' : '1'}: Return Empty Boxes</h3>
+                                        <p className="text-xs text-[#5f665f] leading-relaxed">How and when will these boxes be empty and ready to be returned to Fort Lox?</p>
+                                        
+                                        <div>
+                                            <label className="block text-[#111111] font-bold text-xs mb-2">Exchange Method:</label>
+                                            <div className="flex gap-4">
+                                                <label className="flex items-center gap-2 cursor-pointer text-sm">
+                                                    <input type="radio" name="intakeTransport" checked={intakeTransportMethod === 'Fort Lox'} onChange={() => setIntakeTransportMethod('Fort Lox')} /> Fort Lox Pick Up
+                                                </label>
+                                                <label className="flex items-center gap-2 cursor-pointer text-sm">
+                                                    <input type="radio" name="intakeTransport" checked={intakeTransportMethod === 'Customer'} onChange={() => setIntakeTransportMethod('Customer')} /> Self Drop
+                                                </label>
+                                            </div>
+                                        </div>
+
                                         <div className="flex gap-4">
                                             <input
                                                 type="date"
@@ -541,8 +572,8 @@ export default function AccountPage() {
                                         )}
                                     </div>
 
-                                    {/* Address (If Delivery) */}
-                                    {transportMethod === 'Fort Lox' && (
+                                    {/* Address (If Delivery / Pickup selected for either phase) */}
+                                    {((needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox') && (
                                         <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
                                             <h3 className="font-bold text-[#111111] text-sm">Address</h3>
                                             <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
@@ -585,12 +616,29 @@ export default function AccountPage() {
                                         )}
                                     </p>
 
+                                    {/* Fee Breakdown Banner */}
+                                    {calculateDeliveryFee() > 0 ? (
+                                        <div className="p-4 bg-[#eff6ff] border border-[#2563eb] rounded-lg text-sm text-[#1d3557] text-left max-w-md mx-auto">
+                                            <div className="flex justify-between font-bold">
+                                                <span>One-Time Delivery/Pick Up Fee:</span>
+                                                <span className="text-[#2563eb]">${calculateDeliveryFee()}</span>
+                                            </div>
+                                            <p className="text-xs text-[#5f665f] mt-1">
+                                                {calculateDeliveryFee() === 50 ? 'Two Fort Lox trips ($25 each for Phase 1 delivery and Phase 2 pick up).' : 'One Fort Lox trip ($25).'} You will be redirected to checkout to complete this payment.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <div className="p-3 bg-[#f0fdf4] border border-[#22c55e] rounded-lg text-sm text-[#16a34a] font-bold max-w-md mx-auto">
+                                            {subscription?.delivery_add_on ? '✓ Free Delivery & Pick Up Included with Your Plan' : '✓ No Delivery Fees (Self Pick Up / Drop Off)'}
+                                        </div>
+                                    )}
+
                                     <div className="flex gap-4 pt-6 border-t border-[#d9dfda]">
                                         <button onClick={() => setWizardStep(boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 1 : 2)} className="flex-1 py-4 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition">
                                             Go Back
                                         </button>
                                         <button onClick={submitCancellation} disabled={isSavingProfile} className="flex-1 py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
-                                            {isSavingProfile ? 'Processing...' : 'Confirm Return'}
+                                            {isSavingProfile ? 'Processing...' : calculateDeliveryFee() > 0 ? `Pay $${calculateDeliveryFee()} & Confirm` : 'Confirm Return'}
                                         </button>
                                     </div>
                                 </div>

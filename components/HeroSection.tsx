@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export default function HeroSection() {
     return (
-        <main id="top">
+        <div id="top">
             <section className="hero" aria-labelledby="hero-title">
                 <div className="hero-copy">
                     <h1 id="hero-title">Fort Lox</h1>
@@ -777,6 +777,6 @@ export default function HeroSection() {
                 </div>
 
             </section>
-        </main>
+        </div>
     );
 }

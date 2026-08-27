@@ -29,6 +29,20 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
         }
     }, [box, isOpen])
 
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && isOpen) {
+                onClose()
+            }
+        }
+        if (isOpen) {
+            document.addEventListener('keydown', handleKeyDown)
+        }
+        return () => {
+            document.removeEventListener('keydown', handleKeyDown)
+        }
+    }, [isOpen, onClose])
+
     if (!isOpen || !box) return null;
 
     const handleEditSubmit = async (e: React.FormEvent) => {
@@ -63,17 +77,30 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
     }
 
     return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
+        <div
+            className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-box-modal-title"
+        >
             <div className="bg-white rounded-[8px] max-w-sm w-full p-8 shadow-2xl">
                 <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-2xl font-black text-[#1d3557]">Edit Box Details</h3>
-                    <button onClick={onClose} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
+                    <h3 id="edit-box-modal-title" className="text-2xl font-black text-[#1d3557]">Edit Box Details</h3>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close dialog"
+                        className="text-[#5f665f] hover:text-black font-bold text-xl"
+                    >
+                        &times;
+                    </button>
                 </div>
 
                 <form onSubmit={handleEditSubmit} className="space-y-4">
                     <div>
-                        <label className="block text-[#111111] font-bold mb-2">Admin Box Name</label>
+                        <label htmlFor="admin-box-name" className="block text-[#111111] font-bold mb-2">Admin Box Name</label>
                         <input
+                            id="admin-box-name"
                             type="text"
                             required
                             maxLength={30}
@@ -84,8 +111,9 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
                         />
                     </div>
                     <div>
-                        <label className="block text-[#111111] font-bold mb-2">Box Status</label>
+                        <label htmlFor="box-status-select" className="block text-[#111111] font-bold mb-2">Box Status</label>
                         <select
+                            id="box-status-select"
                             value={editBoxStatus}
                             onChange={(e) => setEditBoxStatus(e.target.value)}
                             className="w-full p-3 border border-[#d9dfda] rounded focus:outline-none focus:border-[#2563eb]"
@@ -97,8 +125,9 @@ export default function EditBoxModal({ isOpen, onClose, box, onSuccess }: EditBo
                         </select>
                     </div>
                     <div>
-                        <label className="block text-[#111111] font-bold mb-2">Warehouse Storage</label>
+                        <label htmlFor="warehouse-storage-input" className="block text-[#111111] font-bold mb-2">Warehouse Storage</label>
                         <input
+                            id="warehouse-storage-input"
                             type="text"
                             value={editBoxWarehouseStorage}
                             onChange={e => setEditBoxWarehouseStorage(e.target.value)}

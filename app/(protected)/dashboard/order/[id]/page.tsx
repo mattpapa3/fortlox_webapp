@@ -119,7 +119,7 @@ export default function AdminOrderDetailsPage() {
 
     // --- Status Pipeline Logic ---
     const updateOrderStatus = (newStatus: string) => {
-        if (newStatus === 'Completed' && !order.image_url) {
+        if (newStatus === 'Completed' && order.transport_method !== 'Customer' && !order.image_url) {
             setStatusToUpdateTo(newStatus)
             setIsImageModalOpen(true)
         } else if (newStatus === 'Completed' && order.signature_required && !order.signature_url) {
@@ -182,6 +182,82 @@ export default function AdminOrderDetailsPage() {
         }
     }
 
+    const completeOrderLogic = async (signatureUrl?: string) => {
+        const updatePayload: any = {
+            status: 'Completed',
+            updated_at: new Date().toISOString()
+        }
+        if (signatureUrl) {
+            updatePayload.signature_url = signatureUrl
+        }
+
+        const { error } = await supabase
+            .from('orders')
+            .update(updatePayload)
+            .eq('order_id', orderId)
+
+        if (error) throw error
+
+        if (order.type === 'Fort Lox Retrieval') {
+            await supabase
+                .from('boxes')
+                .update({ status: 'In Storage' })
+                .in('box_id', boxes.map((b: any) => b.box_id))
+        }
+        else if (order.type === 'Box Return') {
+            await supabase
+                .from('items')
+                .delete()
+                .in('box_id', boxes.map((b: any) => b.box_id))
+
+            const { error: recycleError } = await supabase
+                .from('boxes')
+                .update({
+                    user_id: null,               // Unassign from the customer
+                    customer_name: null,                  // Erase the customer's custom name
+                    status: 'Empty_Inventory',
+                    // Note: size, qr_code, and warehouse_storage is left untouched
+                    updated_at: new Date().toISOString()
+                })
+                .in('box_id', boxes.map((b: any) => b.box_id))
+
+            if (recycleError) throw recycleError
+
+            const { data: subscription, error: fetchError } = await supabase.from('subscriptions')
+                .select('number_of_large_boxes, number_of_small_boxes')
+                .eq('user_id', customer.user_id)
+                .single()
+
+            if (fetchError || !subscription) throw new Error("Could not find subscription to update.")
+
+            const small_boxes = boxes.filter((b: any) => b.size === 'Small').length
+            const large_boxes = boxes.filter((b: any) => b.size === 'Large').length
+
+            const { error: updateError } = await supabase.from('subscriptions')
+                .update({
+                    number_of_large_boxes: (subscription.number_of_large_boxes || 0) - large_boxes,
+                    number_of_small_boxes: (subscription.number_of_small_boxes || 0) - small_boxes,
+                    delivery_add_on: false
+                })
+                .eq('user_id', customer.user_id)
+
+            if (updateError) throw updateError
+
+        }
+        else {
+            await supabase
+                .from('boxes')
+                .update({ status: 'With Customer', warehouse_storage: '' })
+                .in('box_id', boxes.map((b: any) => b.box_id))
+        }
+
+        setOrder((prev: any) => ({
+            ...prev,
+            status: 'Completed',
+            ...(signatureUrl ? { signature_url: signatureUrl } : {})
+        }))
+    }
+
     const submitSignature = async () => {
         if (signatureCanvasRef.current?.isEmpty()) {
             alert("Please provide a signature.")
@@ -208,19 +284,10 @@ export default function AdminOrderDetailsPage() {
             // Get public URL
             const { data: { publicUrl } } = supabase.storage.from('signatures').getPublicUrl(fileName)
 
-            // Update the order in the database
-            const { error: updateError } = await supabase
-                .from('orders')
-                .update({ signature_url: publicUrl })
-                .eq('order_id', orderId)
+            // Automatically complete the order
+            await completeOrderLogic(publicUrl)
 
-            if (updateError) throw updateError
-
-            setOrder({ ...order, signature_url: publicUrl })
             setIsSignatureModalOpen(false)
-
-            // Now proceed to the status update confirmation modal
-            setIsConfirmModalOpen(true)
         } catch (error: any) {
             alert("Failed to submit signature: " + error.message)
         } finally {
@@ -231,73 +298,22 @@ export default function AdminOrderDetailsPage() {
     const confirmUpdateOrderStatus = async () => {
         setIsUpdating(true)
         try {
-            const { error } = await supabase
-                .from('orders')
-                .update({
-                    status: statusToUpdateTo,
-                    updated_at: new Date().toISOString()
-                })
-                .eq('order_id', orderId)
-
-            if (error) throw error
-
             if (statusToUpdateTo === 'Completed') {
-                if (order.type === 'Fort Lox Retrieval') {
-                    await supabase
-                        .from('boxes')
-                        .update({ status: 'In Storage' })
-                        .in('box_id', boxes.map((b: any) => b.box_id))
-                }
-                else if (order.type === 'Box Return') {
-                    await supabase
-                        .from('items')
-                        .delete()
-                        .in('box_id', boxes.map((b: any) => b.box_id))
+                await completeOrderLogic()
+            } else {
+                const { error } = await supabase
+                    .from('orders')
+                    .update({
+                        status: statusToUpdateTo,
+                        updated_at: new Date().toISOString()
+                    })
+                    .eq('order_id', orderId)
 
-                    const { error: recycleError } = await supabase
-                        .from('boxes')
-                        .update({
-                            user_id: null,               // Unassign from the customer
-                            customer_name: null,                  // Erase the customer's custom name
-                            status: 'Empty_Inventory',
-                            // Note: size, qr_code, and warehouse_storage is left untouched
-                            updated_at: new Date().toISOString()
-                        })
-                        .in('box_id', boxes.map((b: any) => b.box_id))
+                if (error) throw error
 
-                    if (recycleError) throw recycleError
-
-                    const { data: subscription, error: fetchError } = await supabase.from('subscriptions')
-                        .select('number_of_large_boxes, number_of_small_boxes')
-                        .eq('user_id', customer.user_id)
-                        .single()
-
-                    if (fetchError || !subscription) throw new Error("Could not find subscription to update.")
-
-                    const small_boxes = boxes.filter((b: any) => b.size === 'Small').length
-                    const large_boxes = boxes.filter((b: any) => b.size === 'Large').length
-
-                    const { error: updateError } = await supabase.from('subscriptions')
-                        .update({
-                            number_of_large_boxes: (subscription.number_of_large_boxes || 0) - large_boxes,
-                            number_of_small_boxes: (subscription.number_of_small_boxes || 0) - small_boxes,
-                            delivery_add_on: false
-                        })
-                        .eq('user_id', customer.user_id)
-
-                    if (updateError) throw updateError
-
-                }
-                else {
-                    await supabase
-                        .from('boxes')
-                        .update({ status: 'With Customer', warehouse_storage: '' })
-                        .in('box_id', boxes.map((b: any) => b.box_id))
-                }
+                // Instantly update UI state
+                setOrder({ ...order, status: statusToUpdateTo })
             }
-
-            // Instantly update UI state
-            setOrder({ ...order, status: statusToUpdateTo })
             setIsConfirmModalOpen(false)
         } catch (error: any) {
             alert(`Failed to update status: ${error.message}`)
@@ -343,9 +359,11 @@ export default function AdminOrderDetailsPage() {
         if (currentStatus === 'Ready' || currentStatus === 'Scheduled') {
             return (
                 <div className="flex gap-3">
-                    {/* <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#f0fdf4] border border-[#22c55e] text-[#22c55e] hover:bg-[#22c55e] hover:text-white font-bold py-3 px-6 rounded-md shadow-sm transition">
-                        Mark as Completed ✓
-                    </button> */}
+                    {order.transport_method === "Customer" && (
+                        <button onClick={() => updateOrderStatus('Completed')} disabled={isUpdating} className="bg-[#22c55e] hover:bg-[#16a34a] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                            Mark as Completed ✓
+                        </button>
+                    )}
                     {order.transport_method === "Fort Lox" && (
                         <button onClick={() => updateOrderStatus('In Transit')} disabled={isUpdating} className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
                             In Transit 🚚
@@ -388,11 +406,11 @@ export default function AdminOrderDetailsPage() {
                                     {getOrderDisplayTitle(order.type, order.transport_method)}
                                 </span>
                                 <span className={`text-sm font-bold px-3 py-1 rounded-full uppercase tracking-wider shadow-sm border ${order.status === 'Completed' ? 'bg-[#f0fdf4] text-[#22c55e] border-[#bbf7d0]' :
-                                        order.status === 'Cancelled' ? 'bg-[#f3f4f6] text-[#9ca3af] border-[#e5e7eb]' :
-                                            order.status === 'In Transit' ? 'bg-[#fff7ed] text-[#f97316] border-[#ffedd5]' :
-                                                order.status === 'Waiting for Approval' ? 'bg-[#eff6ff] text-[#1d3557] border-[#bfdbfe]' :
-                                                    order.status === 'Scheduled' ? 'bg-[#e8f1fd] text-[#1b58a6] border-[#c7dcfa]' :
-                                                        'bg-[#1d3557] text-white border-transparent'
+                                    order.status === 'Cancelled' ? 'bg-[#f3f4f6] text-[#9ca3af] border-[#e5e7eb]' :
+                                        order.status === 'In Transit' ? 'bg-[#fff7ed] text-[#f97316] border-[#ffedd5]' :
+                                            order.status === 'Waiting for Approval' ? 'bg-[#eff6ff] text-[#1d3557] border-[#bfdbfe]' :
+                                                order.status === 'Scheduled' ? 'bg-[#e8f1fd] text-[#1b58a6] border-[#c7dcfa]' :
+                                                    'bg-[#1d3557] text-white border-transparent'
                                     }`}>
                                     {order.status.replace('_', ' ')}
                                 </span>
@@ -448,14 +466,14 @@ export default function AdminOrderDetailsPage() {
                                     <span className="text-[#5f665f] font-medium">Scheduled Time:</span>
                                     <span className="font-bold text-[#111111]">{formatTime(order.scheduled_time || '')}</span>
                                 </div>
-                                <div className="flex justify-between">
+                                {/* <div className="flex justify-between">
                                     <span className="text-[#5f665f] font-medium">Signature Required:</span>
                                     {order.signature_required ? (
                                         <span className="font-bold text-[#eab308]">Yes</span>
                                     ) : (
                                         <span className="font-bold text-[#5f665f]">No</span>
                                     )}
-                                </div>
+                                </div> */}
 
                                 {/* Address Block (Only shows if delivery or pickup) */}
                                 {order.street && (
@@ -520,8 +538,8 @@ export default function AdminOrderDetailsPage() {
                                             </span>
 
                                             <span className={`text-xs font-bold mt-1 px-2 py-1 rounded-full uppercase tracking-wider ${box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
-                                                    box.status === 'With Customer' ? 'bg-[#eff6ff] text-[#1d3557]' :
-                                                        'bg-[#f5f7f2] text-[#5f665f]'
+                                                box.status === 'With Customer' ? 'bg-[#eff6ff] text-[#1d3557]' :
+                                                    'bg-[#f5f7f2] text-[#5f665f]'
                                                 }`}>
                                                 {box.status ? box.status.replace('_', ' ') : 'Unknown Status'}
                                             </span>
@@ -680,7 +698,7 @@ export default function AdminOrderDetailsPage() {
                                 disabled={isSubmittingSignature}
                                 className="flex-1 py-3 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md"
                             >
-                                {isSubmittingSignature ? 'Saving...' : 'Submit & Continue'}
+                                {isSubmittingSignature ? 'Saving...' : 'Submit & Complete'}
                             </button>
                         </div>
                     </div>

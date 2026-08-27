@@ -34,6 +34,7 @@ export default function Footer() {
                 <Link href="/privacy">Privacy Policy</Link>
                 <Link href="/terms">Terms of Service</Link>
                 <Link href="/cookies">Cookie Policy</Link>
+                <Link href="/accessibility">Accessibility</Link>
             </div>
         </footer>
     );

@@ -36,7 +36,7 @@ export async function POST(request: Request) {
         }
 
         // 2. Handle Delivery Fee for Retrievals without Add-On
-        if (requestType === 'Customer Retrieval' && !subData.delivery_add_on) {
+        if ((requestType === 'Customer Retrieval' || requestType === 'Fort Lox Retrieval') && logistics.transportMethod === 'Fort Lox' && !subData.delivery_add_on) {
             const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })
             
             const session = await stripe.checkout.sessions.create({

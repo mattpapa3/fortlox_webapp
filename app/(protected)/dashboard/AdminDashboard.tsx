@@ -113,10 +113,8 @@ export default function AdminDashboard({ user }: { user: any }) {
             if (isPast && order.status !== 'Completed') return calendarFilters.pastDue;
             if (order.status === 'In Transit') return calendarFilters.inTransit;
 
-            if (order.status === 'Scheduled' || order.status === 'Ready') {
-                if (order.transport_method === 'Fort Lox') return calendarFilters.fortLox;
-                if (order.transport_method === 'Customer') return calendarFilters.customer;
-            }
+            if (order.transport_method === 'Fort Lox') return calendarFilters.fortLox;
+            if (order.transport_method === 'Customer') return calendarFilters.customer;
 
             return true;
         });
@@ -363,10 +361,10 @@ export default function AdminDashboard({ user }: { user: any }) {
                                     <input type="checkbox" checked={calendarFilters.fortLox} onChange={(e) => setCalendarFilters(prev => ({ ...prev, fortLox: e.target.checked }))} className="accent-[#3b82f6] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#3b82f6] rounded-sm"></div> Fort Lox Delivery/Pick Up</div>
                                 </label>
-                                {/* <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
+                                <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.customer} onChange={(e) => setCalendarFilters(prev => ({ ...prev, customer: e.target.checked }))} className="accent-[#eab308] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#eab308] rounded-sm"></div> Customer Pick Up/Drop Off</div>
-                                </label> */}
+                                </label>
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.inTransit} onChange={(e) => setCalendarFilters(prev => ({ ...prev, inTransit: e.target.checked }))} className="accent-[#f97316] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#f97316] rounded-sm"></div> In Transit</div>
@@ -418,13 +416,11 @@ export default function AdminDashboard({ user }: { user: any }) {
                                             backgroundColor = '#ef4444'; // Red
                                         } else if (order.status === 'In Transit') {
                                             backgroundColor = '#f97316'; // Orange
-                                        } else if (order.status === 'Scheduled' || order.status === 'Ready') {
-                                            if (order.transport_method === 'Fort Lox') {
-                                                backgroundColor = '#3b82f6'; // Blue
-                                            } else if (order.transport_method === 'Customer') {
-                                                backgroundColor = '#eab308'; // Yellow
-                                                color = '#111111'; // Dark text for yellow
-                                            }
+                                        } else if (order.transport_method === 'Customer') {
+                                            backgroundColor = '#eab308'; // Yellow
+                                            color = '#111111'; // Dark text for yellow
+                                        } else if (order.transport_method === 'Fort Lox') {
+                                            backgroundColor = '#3b82f6'; // Blue
                                         }
 
                                         return {
@@ -615,12 +611,12 @@ export default function AdminDashboard({ user }: { user: any }) {
                                         {selectedEvent.status}
                                     </span>
                                 </div>
-                                <div className="flex justify-between">
+                                {/* <div className="flex justify-between">
                                     <span className="text-[#5f665f] font-medium">Signature Required</span>
                                     <span className="font-bold text-[#111111]">
                                         {selectedEvent.signature_required ? 'Yes' : 'No'}
                                     </span>
-                                </div>
+                                </div> */}
                                 {selectedEvent.street && (
                                     <div className="mt-4 pt-4 border-t border-[#d9dfda] bg-[#f5f7f2] p-3 rounded-md">
                                         {(selectedEvent.type === 'Customer Retrieval' || selectedEvent.type == 'New Box') ?

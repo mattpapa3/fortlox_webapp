@@ -9,7 +9,42 @@ const supabaseAdmin = createClient(
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { orderId, logistics, selectedBoxes } = body
+        const { orderId, logistics, selectedBoxes, returnUrl, isWebhook, userId } = body
+
+        // If not from webhook, we need to check if a fee is required
+        if (!isWebhook && logistics.transportMethod === 'Fort Lox') {
+            const { data: order } = await supabaseAdmin.from('orders').select('transport_method, user_id').eq('order_id', orderId).single()
+            if (order && order.transport_method === 'Customer') {
+                const customerId = userId || order.user_id
+                const { data: sub } = await supabaseAdmin.from('subscriptions').select('delivery_add_on, stripe_customer_id').eq('user_id', customerId).single()
+                
+                if (sub && !sub.delivery_add_on) {
+                    const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY)
+                    
+                    const sessionConfig: any = {
+                        payment_method_types: ['card'],
+                        mode: 'payment',
+                        customer: sub.stripe_customer_id,
+                        line_items: [{
+                            price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF,
+                            quantity: 1,
+                        }],
+                        success_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?edit_success=true&session_id={CHECKOUT_SESSION_ID}`,
+                        cancel_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard`,
+                        metadata: {
+                            type: 'edit_fee',
+                            orderId,
+                            logistics: JSON.stringify(logistics),
+                            selectedBoxes: JSON.stringify(selectedBoxes || []),
+                            userId: customerId
+                        }
+                    }
+                    
+                    const session = await stripe.checkout.sessions.create(sessionConfig)
+                    return NextResponse.json({ requiresCheckout: true, url: session.url })
+                }
+            }
+        }
 
         // 1. Update the Order Details
         const { error: orderError } = await supabaseAdmin

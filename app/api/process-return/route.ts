@@ -205,19 +205,21 @@ export async function POST(request: Request) {
 
         // A. Create Retrieval Order (if boxes are currently in the warehouse)
         if (logistics.retrievalDate) {
+            const retMethod = logistics.retrievalTransportMethod || logistics.transportMethod || 'Fort Lox';
+            const isRetFortLox = retMethod === 'Fort Lox';
             const { data: retrievalOrder, error: retrievalError } = await supabaseAdmin
                 .from('orders')
                 .insert([{
                     user_id: userId,
                     type: 'Customer Retrieval', // Specific identifier for the admin
                     status: 'Waiting for Approval',
-                    transport_method: logistics.transportMethod === 'Fort Lox' ? 'Fort Lox' : 'Customer',
+                    transport_method: isRetFortLox ? 'Fort Lox' : 'Customer',
                     scheduled_date: logistics.retrievalDate,
                     scheduled_time: logistics.retrievalTime,
-                    street: logistics.transportMethod === 'Fort Lox' ? logistics.street : null,
-                    city: logistics.transportMethod === 'Fort Lox' ? logistics.city : null,
-                    state: logistics.transportMethod === 'Fort Lox' ? logistics.state : null,
-                    zip_code: logistics.transportMethod === 'Fort Lox' ? logistics.zip : null,
+                    street: isRetFortLox ? logistics.street : null,
+                    city: isRetFortLox ? logistics.city : null,
+                    state: isRetFortLox ? logistics.state : null,
+                    zip_code: isRetFortLox ? logistics.zip : null,
                     signature_required: logistics.signatureRequired ? true : false,
                 }])
                 .select('order_id')
@@ -230,19 +232,21 @@ export async function POST(request: Request) {
 
         if (logistics.intakeDate) {
             // B. Create Intake Order
+            const inMethod = logistics.intakeTransportMethod || logistics.transportMethod || 'Fort Lox';
+            const isInFortLox = inMethod === 'Fort Lox';
             const { data: intakeOrder, error: intakeError } = await supabaseAdmin
                 .from('orders')
                 .insert([{
                     user_id: userId,
                     type: 'Box Return',
                     status: 'Waiting for Approval',
-                    transport_method: logistics.transportMethod === 'Fort Lox' ? 'Fort Lox' : 'Customer',
+                    transport_method: isInFortLox ? 'Fort Lox' : 'Customer',
                     scheduled_date: logistics.intakeDate,
                     scheduled_time: logistics.intakeTime,
-                    street: logistics.transportMethod === 'Fort Lox' ? logistics.street : null,
-                    city: logistics.transportMethod === 'Fort Lox' ? logistics.city : null,
-                    state: logistics.transportMethod === 'Fort Lox' ? logistics.state : null,
-                    zip_code: logistics.transportMethod === 'Fort Lox' ? logistics.zip : null,
+                    street: isInFortLox ? logistics.street : null,
+                    city: isInFortLox ? logistics.city : null,
+                    state: isInFortLox ? logistics.state : null,
+                    zip_code: isInFortLox ? logistics.zip : null,
                     signature_required: logistics.signatureRequired ? true : false,
                 }])
                 .select('order_id')

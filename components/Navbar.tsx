@@ -35,16 +35,25 @@ export default function Navbar() {
         }
     }, [supabase])
 
-    // Close dropdown when clicking outside
+    // Close dropdown when clicking outside or pressing Escape
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
                 setDropdownOpen(false)
             }
         }
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape' && dropdownOpen) {
+                setDropdownOpen(false)
+            }
+        }
         document.addEventListener('mousedown', handleClickOutside)
-        return () => document.removeEventListener('mousedown', handleClickOutside)
-    }, [])
+        document.addEventListener('keydown', handleKeyDown)
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside)
+            document.removeEventListener('keydown', handleKeyDown)
+        }
+    }, [dropdownOpen])
 
     const handleLogout = async () => {
         await supabase.auth.signOut()
@@ -73,30 +82,60 @@ export default function Navbar() {
                 {user ? (
                     <div style={{ position: 'relative' }} ref={dropdownRef}>
                         <button
+                            type="button"
                             className="button button-secondary"
                             onClick={() => setDropdownOpen(!dropdownOpen)}
+                            aria-haspopup="menu"
+                            aria-expanded={dropdownOpen}
+                            aria-controls="account-menu"
                         >
-                            My Account ▼
+                            My Account <span aria-hidden="true">▼</span>
                         </button>
                         {dropdownOpen && (
-                            <div style={{
-                                position: 'absolute',
-                                top: '100%',
-                                right: 0,
-                                marginTop: '12px',
-                                backgroundColor: '#ffffff',
-                                border: '1px solid #d9dfda',
-                                borderRadius: '8px',
-                                boxShadow: '0 18px 55px rgba(7, 27, 18, 0.14)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                overflow: 'hidden',
-                                minWidth: '160px',
-                                zIndex: 100
-                            }}>
-                                <button onClick={() => router.push('/dashboard')} style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}>Dashboard</button>
-                                <button onClick={() => router.push('/account')} style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}>Account</button>
-                                <button onClick={handleLogout} style={{ padding: '14px 20px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#eab308', fontWeight: 700 }}>Logout</button>
+                            <div
+                                id="account-menu"
+                                role="menu"
+                                aria-label="Account options"
+                                style={{
+                                    position: 'absolute',
+                                    top: '100%',
+                                    right: 0,
+                                    marginTop: '12px',
+                                    backgroundColor: '#ffffff',
+                                    border: '1px solid #d9dfda',
+                                    borderRadius: '8px',
+                                    boxShadow: '0 18px 55px rgba(7, 27, 18, 0.14)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    overflow: 'hidden',
+                                    minWidth: '160px',
+                                    zIndex: 100
+                                }}
+                            >
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setDropdownOpen(false); router.push('/dashboard'); }}
+                                    style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}
+                                >
+                                    Dashboard
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => { setDropdownOpen(false); router.push('/account'); }}
+                                    style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}
+                                >
+                                    Account
+                                </button>
+                                <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={handleLogout}
+                                    style={{ padding: '14px 20px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#dc2626', fontWeight: 700 }}
+                                >
+                                    Logout
+                                </button>
                             </div>
                         )}
                     </div>

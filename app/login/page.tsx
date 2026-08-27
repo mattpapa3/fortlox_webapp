@@ -259,14 +259,46 @@ export default function LoginPage() {
 
                 {/* Error Message Display */}
                 {error && (
-                    <div style={{ width: '50%', margin: '0 auto 16px', padding: '12px', backgroundColor: '#fefce8', color: '#eab308', borderRadius: '8px', fontSize: '14px', textAlign: 'center', fontWeight: 600 }}>
+                    <div
+                        role="alert"
+                        aria-live="assertive"
+                        style={{
+                            width: '80%',
+                            maxWidth: '400px',
+                            margin: '0 auto 16px',
+                            padding: '12px 16px',
+                            backgroundColor: '#fef2f2',
+                            color: '#991b1b',
+                            borderRadius: '8px',
+                            fontSize: '14px',
+                            textAlign: 'center',
+                            fontWeight: 600,
+                            border: '1px solid #fecaca'
+                        }}
+                    >
                         {error}
                     </div>
                 )}
 
                 {/* Success Message Display */}
                 {message && (
-                    <div style={{ width: '50%', margin: '0 auto 16px', padding: '12px', backgroundColor: '#f0fdf4', color: '#16a34a', borderRadius: '8px', fontSize: '14px', textAlign: 'center', fontWeight: 600, border: '1px solid #bbf7d0' }}>
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        style={{
+                            width: '80%',
+                            maxWidth: '400px',
+                            margin: '0 auto 16px',
+                            padding: '12px 16px',
+                            backgroundColor: '#f0fdf4',
+                            color: '#166534',
+                            borderRadius: '8px',
+                            fontSize: '14px',
+                            textAlign: 'center',
+                            fontWeight: 600,
+                            border: '1px solid #bbf7d0'
+                        }}
+                    >
                         {message}
                     </div>
                 )}
@@ -275,30 +307,32 @@ export default function LoginPage() {
                 {(view === 'sign_in' || view === 'sign_up') && (
                     <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
 
-                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Email Address</label>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label htmlFor="auth-email" style={{ fontSize: '14px', fontWeight: 700, color: '#2d3748' }}>Email Address</label>
                             <input
+                                id="auth-email"
                                 type="email"
                                 required
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', width: '100%' }}
                             />
                         </div>
 
-                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Password</label>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label htmlFor="auth-password" style={{ fontSize: '14px', fontWeight: 700, color: '#2d3748' }}>Password</label>
                             <input
+                                id="auth-password"
                                 type="password"
                                 required
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', width: '100%' }}
                             />
                         </div>
 
                         {view === 'sign_up' && (
-                            <div style={{ width: '50%', margin: '4px auto 0', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#5f665f' }}>
+                            <div style={{ width: '80%', maxWidth: '400px', margin: '4px auto 0', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#2d3748' }}>
                                 <input
                                     type="checkbox"
                                     id="terms-checkbox"
@@ -330,23 +364,45 @@ export default function LoginPage() {
                             type="submit"
                             disabled={loading}
                             className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-extrabold rounded-full transition shadow-md"
-                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                            style={{ width: '80%', maxWidth: '400px', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
                             {loading ? 'Processing...' : view === 'sign_in' ? 'Log In' : 'Continue'}
                         </button>
 
-                        <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>
+                        <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '14px', fontWeight: 600, color: '#2d3748' }}>
                             {view === 'sign_in' ? (
                                 <>
-                                    <p style={{ margin: 0 }}>Don't have an account? <span onClick={() => { setError(null); setMessage(null); setView('sign_up') }} style={{ color: '#2563eb', cursor: 'pointer' }}>Sign Up</span></p>
+                                    <p style={{ margin: 0 }}>
+                                        Don't have an account?{' '}
+                                        <button
+                                            type="button"
+                                            onClick={() => { setError(null); setMessage(null); setView('sign_up'); }}
+                                            style={{ background: 'none', border: 'none', padding: 0, color: '#2563eb', cursor: 'pointer', textDecoration: 'underline', font: 'inherit', fontWeight: 700 }}
+                                        >
+                                            Sign Up
+                                        </button>
+                                    </p>
                                     <p style={{ margin: '8px 0 0 0' }}>
-                                        <span onClick={() => { setError(null); setMessage(null); setView('forgot_password') }} style={{ color: '#2563eb', cursor: 'pointer', fontSize: '13px', fontWeight: 600 }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setError(null); setMessage(null); setView('forgot_password'); }}
+                                            style={{ background: 'none', border: 'none', padding: 0, color: '#2563eb', cursor: 'pointer', textDecoration: 'underline', font: 'inherit', fontSize: '13px', fontWeight: 600 }}
+                                        >
                                             Forgot Password?
-                                        </span>
+                                        </button>
                                     </p>
                                 </>
                             ) : (
-                                <p style={{ margin: 0 }}>Already have an account? <span onClick={() => { setError(null); setMessage(null); setView('sign_in') }} style={{ color: '#2563eb', cursor: 'pointer' }}>Log In</span></p>
+                                <p style={{ margin: 0 }}>
+                                    Already have an account?{' '}
+                                    <button
+                                        type="button"
+                                        onClick={() => { setError(null); setMessage(null); setView('sign_in'); }}
+                                        style={{ background: 'none', border: 'none', padding: 0, color: '#2563eb', cursor: 'pointer', textDecoration: 'underline', font: 'inherit', fontWeight: 700 }}
+                                    >
+                                        Log In
+                                    </button>
+                                </p>
                             )}
                         </div>
                     </form>
@@ -355,18 +411,19 @@ export default function LoginPage() {
                 {/* Step 2: Verify Email View */}
                 {view === 'verify_email' && (
                     <form onSubmit={handleVerifyEmail} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
-                        <div style={{ width: '50%', margin: '0 auto', textAlign: 'center', color: '#5f665f', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', textAlign: 'center', color: '#2d3748', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
                             Type in the 8-digit verification code sent to {email}.
                         </div>
 
-                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Verification Code</label>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label htmlFor="verify-code" style={{ fontSize: '14px', fontWeight: 700, color: '#2d3748' }}>Verification Code</label>
                             <input
+                                id="verify-code"
                                 type="text"
                                 required
                                 value={verificationCode}
                                 onChange={(e) => setVerificationCode(e.target.value)}
-                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%', textAlign: 'center', letterSpacing: '2px', fontSize: '18px' }}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', width: '100%', textAlign: 'center', letterSpacing: '2px', fontSize: '18px' }}
                                 maxLength={8}
                                 placeholder="12345678"
                             />
@@ -376,7 +433,7 @@ export default function LoginPage() {
                             type="submit"
                             disabled={loading}
                             className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-extrabold rounded-full transition shadow-md"
-                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                            style={{ width: '80%', maxWidth: '400px', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
                             {loading ? 'Verifying...' : 'Verify Email'}
                         </button>
@@ -386,19 +443,20 @@ export default function LoginPage() {
                 {/* Step 3: Forgot Password View */}
                 {view === 'forgot_password' && (
                     <form onSubmit={handleForgotPassword} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
-                        <div style={{ width: '50%', margin: '0 auto', textAlign: 'center', color: '#5f665f', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', textAlign: 'center', color: '#2d3748', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
                             Enter your email address and we'll send you a link to reset your password.
                         </div>
 
-                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Email Address</label>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label htmlFor="forgot-email" style={{ fontSize: '14px', fontWeight: 700, color: '#2d3748' }}>Email Address</label>
                             <input
+                                id="forgot-email"
                                 type="email"
                                 required
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                                 placeholder="you@example.com"
-                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', width: '100%' }}
                             />
                         </div>
 
@@ -406,13 +464,22 @@ export default function LoginPage() {
                             type="submit"
                             disabled={loading}
                             className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-extrabold rounded-full transition shadow-md"
-                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                            style={{ width: '80%', maxWidth: '400px', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
                             {loading ? 'Sending...' : 'Send Reset Link'}
                         </button>
 
-                        <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>
-                            <p style={{ margin: 0 }}>Remember your password? <span onClick={() => { setError(null); setMessage(null); setView('sign_in') }} style={{ color: '#2563eb', cursor: 'pointer' }}>Back to Log In</span></p>
+                        <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '14px', fontWeight: 600, color: '#2d3748' }}>
+                            <p style={{ margin: 0 }}>
+                                Remember your password?{' '}
+                                <button
+                                    type="button"
+                                    onClick={() => { setError(null); setMessage(null); setView('sign_in'); }}
+                                    style={{ background: 'none', border: 'none', padding: 0, color: '#2563eb', cursor: 'pointer', textDecoration: 'underline', font: 'inherit', fontWeight: 700 }}
+                                >
+                                    Back to Log In
+                                </button>
+                            </p>
                         </div>
                     </form>
                 )}
@@ -420,20 +487,21 @@ export default function LoginPage() {
                 {/* Step 4: Update Password View (after clicking email link) */}
                 {view === 'update_password' && (
                     <form onSubmit={handleUpdatePassword} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
-                        <div style={{ width: '50%', margin: '0 auto', textAlign: 'center', color: '#5f665f', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', textAlign: 'center', color: '#2d3748', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
                             Enter your new password below.
                         </div>
 
-                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>New Password</label>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label htmlFor="reset-new-password" style={{ fontSize: '14px', fontWeight: 700, color: '#2d3748' }}>New Password</label>
                             <input
+                                id="reset-new-password"
                                 type="password"
                                 required
                                 minLength={6}
                                 value={newPassword}
                                 onChange={(e) => setNewPassword(e.target.value)}
                                 placeholder="Minimum 6 characters"
-                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', width: '100%' }}
                             />
                         </div>
 
@@ -441,7 +509,7 @@ export default function LoginPage() {
                             type="submit"
                             disabled={loading}
                             className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-extrabold rounded-full transition shadow-md"
-                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                            style={{ width: '80%', maxWidth: '400px', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
                             {loading ? 'Updating...' : 'Set New Password'}
                         </button>
@@ -451,30 +519,31 @@ export default function LoginPage() {
                 {/* Step 5: In-place Onboarding View */}
                 {view === 'onboarding' && (
                     <form onSubmit={handleOnboarding} style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
-                        <div style={{ width: '50%', margin: '0 auto', textAlign: 'center', color: '#5f665f', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', textAlign: 'center', color: '#2d3748', fontSize: '14px', fontWeight: 600, marginBottom: '8px' }}>
                             Just a few details to finish setting up your profile.
                         </div>
 
-                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Full Name</label>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label htmlFor="onboarding-fullname" style={{ fontSize: '14px', fontWeight: 700, color: '#2d3748' }}>Full Name</label>
                             <input
+                                id="onboarding-fullname"
                                 type="text"
                                 required
                                 value={fullName}
                                 onChange={(e) => setFullName(e.target.value)}
-                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', width: '100%' }}
                             />
                         </div>
 
-                        <div style={{ width: '50%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <label style={{ fontSize: '14px', fontWeight: 700, color: '#5f665f' }}>Phone Number</label>
+                        <div style={{ width: '80%', maxWidth: '400px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <label htmlFor="onboarding-phone" style={{ fontSize: '14px', fontWeight: 700, color: '#2d3748' }}>Phone Number</label>
                             <input
+                                id="onboarding-phone"
                                 type="tel"
-                                id="phoneNumber"
                                 required
                                 value={phoneNumber}
                                 onChange={(e) => setPhoneNumber(e.target.value.replace(/[^0-9]/g, ''))}
-                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', outline: 'none', width: '100%' }}
+                                style={{ padding: '12px', border: '1px solid #d9dfda', borderRadius: '8px', width: '100%' }}
                                 maxLength={10}
                             />
                         </div>
@@ -483,7 +552,7 @@ export default function LoginPage() {
                             type="submit"
                             disabled={loading}
                             className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-extrabold rounded-full transition shadow-md"
-                            style={{ width: '50%', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
+                            style={{ width: '80%', maxWidth: '400px', margin: '8px auto 0', padding: '12px', border: 'none', cursor: loading ? 'default' : 'pointer' }}
                         >
                             {'Complete Sign Up'}
                         </button>

@@ -178,6 +178,34 @@ export async function POST(request: Request) {
                 console.error("Error processing return after cancellation fee payment:", err);
                 return NextResponse.json({ error: 'Failed to process cancellation fee' }, { status: 500 });
             }
+        } else if (session.metadata?.type === 'edit_fee') {
+            const metadata = session.metadata;
+            try {
+                const logistics = JSON.parse(metadata.logistics || '{}');
+                const selectedBoxes = JSON.parse(metadata.selectedBoxes || '[]');
+
+                const response = await fetch(`${process.env.NEXT_PUBLIC_SITE_URL}/api/edit-order`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        userId: metadata.userId,
+                        orderId: metadata.orderId,
+                        selectedBoxes: selectedBoxes,
+                        logistics: logistics,
+                        isWebhook: true
+                    })
+                });
+
+                if (!response.ok) {
+                    const data = await response.json();
+                    throw new Error(data.error || 'Failed to process edit via webhook');
+                }
+                
+                console.log(`Edit fee paid and order updated for session ${session.id}`);
+            } catch (err: any) {
+                console.error("Error processing edit after edit fee payment:", err);
+                return NextResponse.json({ error: 'Failed to process edit fee' }, { status: 500 });
+            }
         } else {
 
             // Pull out all the data we hid inside the metadata

@@ -33,6 +33,21 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: `Webhook Error: ${err.message}` }, { status: 400 })
     }
 
+    // --- IDEMPOTENCY CHECK ---
+    const { error: idempotencyError } = await supabaseAdmin
+        .from('processed_webhooks')
+        .insert([{ id: event.id }])
+
+    // Postgres error code '23505' is unique_violation
+    if (idempotencyError && idempotencyError.code === '23505') {
+        console.log(`Duplicate webhook detected and ignored: ${event.id}`)
+        return NextResponse.json({ received: true }, { status: 200 })
+    } else if (idempotencyError) {
+        console.error("Database error during idempotency check:", idempotencyError)
+        return NextResponse.json({ error: 'Database error' }, { status: 500 })
+    }
+    // -------------------------
+
     // Only run this logic if a checkout was successfully paid for
     if (event.type === 'checkout.session.completed') {
         const session = event.data.object as Stripe.Checkout.Session
@@ -233,12 +248,25 @@ export async function POST(request: Request) {
                 let sub_id: string;
 
                 if (existingSub) {
-                    // Scenario A: Active plan exists -> Increment the target box counts relatively
+                    // Scenario A: Active plan exists -> Increment the target box counts relatively (Atomic RPC)
+                    const { error: incrementError } = await supabaseAdmin.rpc(
+                        'increment_subscription_boxes', 
+                        {
+                            sub_id: existingSub.subscription_id,
+                            small_inc: incSmall,
+                            large_inc: incLarge
+                        }
+                    );
+
+                    if (incrementError) {
+                        console.error("Subscription Increment Error:", incrementError)
+                        return NextResponse.json({ error: 'Failed to increment subscription' }, { status: 500 })
+                    }
+
+                    // Update the remaining non-increment fields
                     const { error: updateSubError } = await supabaseAdmin
                         .from('subscriptions')
                         .update({
-                            number_of_small_boxes: existingSub.number_of_small_boxes + incSmall,
-                            number_of_large_boxes: existingSub.number_of_large_boxes + incLarge,
                             stripe_subscription_id: stripeSubId, // Keeps the latest reference active
                             stripe_customer_id: stripeCustomerId,
                             status: "Active",
@@ -248,8 +276,8 @@ export async function POST(request: Request) {
                         .eq('subscription_id', existingSub.subscription_id)
 
                     if (updateSubError) {
-                        console.error("Subscription Increment Error:", updateSubError)
-                        return NextResponse.json({ error: 'Failed to increment subscription' }, { status: 500 })
+                        console.error("Subscription Details Update Error:", updateSubError)
+                        return NextResponse.json({ error: 'Failed to update subscription details' }, { status: 500 })
                     }
                     sub_id = existingSub.subscription_id
                 }

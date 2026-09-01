@@ -122,7 +122,7 @@ export default function AdminOrderDetailsPage() {
         if (newStatus === 'Completed' && order.transport_method !== 'Customer' && !order.image_url) {
             setStatusToUpdateTo(newStatus)
             setIsImageModalOpen(true)
-        } else if (newStatus === 'Completed' && order.signature_required && !order.signature_url) {
+        } else if (newStatus === 'Completed' && order.signature_required && !order.signature_url && order.transport_method !== 'Customer') {
             setStatusToUpdateTo(newStatus)
             setIsSignatureModalOpen(true)
         } else {
@@ -170,7 +170,7 @@ export default function AdminOrderDetailsPage() {
             setImageFile(null)
             setImagePreviewUrl(null)
 
-            if (order.signature_required && !order.signature_url) {
+            if (order.signature_required && !order.signature_url && order.transport_method !== 'Customer') {
                 setIsSignatureModalOpen(true)
             } else {
                 setIsConfirmModalOpen(true)

@@ -19,6 +19,7 @@ export default function AccountPage() {
     const [isEditingProfile, setIsEditingProfile] = useState(false)
     const [editName, setEditName] = useState('')
     const [editPhone, setEditPhone] = useState('')
+    const [editPickupNames, setEditPickupNames] = useState<string[]>([])
     const [isSavingProfile, setIsSavingProfile] = useState(false)
 
     // Return Wizard States
@@ -40,6 +41,8 @@ export default function AccountPage() {
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
     const [zip, setZip] = useState('')
+    const [pickupNames, setPickupNames] = useState<string[]>([])
+    const [retrievalPickupName, setRetrievalPickupName] = useState('')
 
     // Date Boundary States
     const [minDate, setMinDate] = useState('')
@@ -78,6 +81,14 @@ export default function AccountPage() {
                 setProfile(profileData)
                 setEditName(profileData.name || '')
                 setEditPhone(profileData.phone_number || '')
+                if (profileData.address) setStreet(profileData.address)
+                if (profileData.city) setCity(profileData.city)
+                if (profileData.state) setState(profileData.state)
+                if (profileData.zip) setZip(profileData.zip)
+                if (profileData.pickup_names) {
+                    setPickupNames(profileData.pickup_names)
+                    setEditPickupNames(profileData.pickup_names)
+                }
             }
 
             // Fetch Subscription
@@ -162,6 +173,29 @@ export default function AccountPage() {
         }
     }
 
+    const handleAddPickupName = async () => {
+        const input = document.getElementById('newPickupName') as HTMLInputElement;
+        const val = input?.value.trim();
+        if (val && !pickupNames.includes(val)) {
+            const newNames = [...pickupNames, val];
+            setPickupNames(newNames);
+            setEditPickupNames(newNames);
+            if (input) input.value = '';
+            if (user) {
+                await supabase.from('profiles').update({ pickup_names: newNames }).eq('user_id', user.id);
+            }
+        }
+    };
+
+    const handleRemovePickupName = async (indexToRemove: number) => {
+        const newNames = pickupNames.filter((_, i) => i !== indexToRemove);
+        setPickupNames(newNames);
+        setEditPickupNames(newNames);
+        if (user) {
+            await supabase.from('profiles').update({ pickup_names: newNames }).eq('user_id', user.id);
+        }
+    };
+
     // --- WIZARD LOGIC ---
     const handleBoxSelection = (boxId: string) => {
         setSelectedBoxes(prev =>
@@ -192,7 +226,7 @@ export default function AccountPage() {
         } else if (wizardStep === 2) {
             if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time for us to deliver your boxes.")
             if (!intakeDate || !intakeTime) return alert("Please provide a date and time for you to return the empty boxes.")
-            
+
             const requiresAddress = (needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox'
             if (requiresAddress && (!street || !city || !state || !zip)) return alert("Please fill out the complete delivery address.")
 
@@ -225,7 +259,8 @@ export default function AccountPage() {
                 city: requiresAddress ? city : null,
                 state: requiresAddress ? state : null,
                 zip: requiresAddress ? zip : null,
-                signatureRequired: true
+                signatureRequired: true,
+                retrievalPickupName: needsRetrieval && retrievalTransportMethod === 'Customer' ? retrievalPickupName : null
             }
             const selectedBoxObjects = boxes.filter(b => selectedBoxes.includes(b.box_id))
 
@@ -371,6 +406,53 @@ export default function AccountPage() {
                         </div>
                     </div>
 
+                    {/* --- AUTHORIZED PICKUPS SECTION --- */}
+                    <div className="bg-white rounded-xl border border-[#d9dfda] shadow-sm overflow-hidden">
+                        <div className="p-6 border-b border-[#d9dfda] bg-[#f5f7f2]">
+                            <h2 className="!text-lg font-bold text-[#111111]">Authorized Pickup People</h2>
+                            <p className="text-sm text-[#5f665f] mt-1">These individuals are allowed to pick up boxes on your behalf.</p>
+                        </div>
+                        <div className="p-6">
+                            <div className="flex gap-2 flex-wrap mb-4">
+                                {pickupNames.map((name, index) => (
+                                    <div key={index} className="flex items-center gap-1 bg-[#f5f7f2] border border-[#d9dfda] px-3 py-1.5 rounded-full text-sm font-medium">
+                                        <span>{name}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRemovePickupName(index)}
+                                            className="text-red-500 hover:text-red-700 font-bold ml-1 text-lg leading-none"
+                                            title="Remove"
+                                        >&times;</button>
+                                    </div>
+                                ))}
+                                {pickupNames.length === 0 && (
+                                    <p className="text-[#5f665f] text-sm italic py-2">No authorized pickups added yet.</p>
+                                )}
+                            </div>
+                            <div className="flex gap-2 max-w-sm">
+                                <input
+                                    type="text"
+                                    id="newPickupName"
+                                    placeholder="Add a name"
+                                    className="flex-1 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none text-sm"
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            handleAddPickupName();
+                                        }
+                                    }}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleAddPickupName}
+                                    className="px-6 py-2 bg-[#1d3557] rounded font-bold text-white hover:bg-[#eab308] hover:text-[#111111] transition text-sm"
+                                >
+                                    Add
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
                     {/* --- BILLING SECTION --- */}
                     <div className="bg-white rounded-xl border border-[#d9dfda] shadow-sm overflow-hidden">
                         <div className="p-6 border-b border-[#d9dfda] bg-[#f5f7f2]">
@@ -413,6 +495,10 @@ export default function AccountPage() {
                                         onClick={() => {
                                             setWizardStep(1)
                                             setSelectedBoxes([])
+                                            if (profile?.address) setStreet(profile.address)
+                                            if (profile?.city) setCity(profile.city)
+                                            if (profile?.state) setState(profile.state)
+                                            if (profile?.zip) setZip(profile.zip)
                                             setIsWizardOpen(true)
                                         }}
                                         className="w-full py-4 rounded-md font-bold text-[#eab308] bg-white border border-[#d9dfda] hover:bg-red-50 hover:border-red-200 transition"
@@ -495,7 +581,7 @@ export default function AccountPage() {
                                         <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-4">
                                             <h3 className="font-bold text-[#1d3557] flex items-center gap-2 text-base"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
                                             <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. How and when would you like to receive them to unpack?</p>
-                                            
+
                                             <div>
                                                 <label className="block text-[#111111] font-bold text-xs mb-2">Exchange Method:</label>
                                                 <div className="flex gap-4">
@@ -529,6 +615,28 @@ export default function AccountPage() {
                                             {retrievalDate && bookedSlots.filter(s => s.date === retrievalDate).length >= 3 && (
                                                 <div className="text-[#eab308] text-sm font-bold mt-1">All time slots are booked for this date.</div>
                                             )}
+
+                                            {retrievalTransportMethod === 'Customer' && (
+                                                <div className="space-y-3 mt-4">
+                                                    <h3 className="font-bold text-[#111111] text-sm mb-2">Who will be picking the boxes up?</h3>
+                                                    {pickupNames.length > 0 && (
+                                                        <div className="flex gap-2 flex-wrap">
+                                                            {pickupNames.map(name => (
+                                                                <button
+                                                                    key={name}
+                                                                    type="button"
+                                                                    onClick={() => setRetrievalPickupName(name)}
+                                                                    className={`px-4 py-2 rounded-full border text-sm transition ${retrievalPickupName === name ? 'border-[#1d3557] bg-[#eff6ff] text-[#1d3557] font-bold' : 'border-[#d9dfda] bg-white text-[#111111] hover:border-[#2563eb]'}`}
+                                                                >
+                                                                    {name}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                    <input type="text" placeholder="Enter name" required value={retrievalPickupName} onChange={e => setRetrievalPickupName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
+                                                    <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up.</p>
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
@@ -536,7 +644,7 @@ export default function AccountPage() {
                                     <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-4">
                                         <h3 className="font-bold text-[#eab308] flex items-center gap-2 text-base"><span>📦</span> Phase {needsRetrieval ? '2' : '1'}: Return Empty Boxes</h3>
                                         <p className="text-xs text-[#5f665f] leading-relaxed">How and when will these boxes be empty and ready to be returned to Fort Lox?</p>
-                                        
+
                                         <div>
                                             <label className="block text-[#111111] font-bold text-xs mb-2">Exchange Method:</label>
                                             <div className="flex gap-4">

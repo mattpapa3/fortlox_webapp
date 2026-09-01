@@ -35,6 +35,8 @@ export default function OrdersPage() {
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
     const [zip, setZip] = useState('')
+    const [pickupNames, setPickupNames] = useState<string[]>([])
+    const [pickupName, setPickupName] = useState('')
 
     const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string }[]>([])
 
@@ -104,7 +106,7 @@ export default function OrdersPage() {
                 // Fetch their profile for address autofill
                 const { data: profile } = await supabase
                     .from('profiles')
-                    .select('address, city, state, zip')
+                    .select('address, city, state, zip, pickup_names')
                     .eq('user_id', session.user.id)
                     .single()
 
@@ -113,6 +115,7 @@ export default function OrdersPage() {
                     if (profile.city) setCity(profile.city)
                     if (profile.state) setState(profile.state)
                     if (profile.zip) setZip(profile.zip)
+                    if (profile.pickup_names) setPickupNames(profile.pickup_names)
                 }
             }
             setLoadingAuth(false)
@@ -197,7 +200,7 @@ export default function OrdersPage() {
             newItems: checkoutItems,
             smallBoxesAdded: smallBoxes,
             largeBoxesAdded: largeBoxes,
-            logistics: { transportMethod, scheduledDate, scheduledTime, street, city, state, zip, signatureRequired: true },
+            logistics: { transportMethod, scheduledDate, scheduledTime, street, city, state, zip, signatureRequired: true, pickupName },
             deliveryAddOn
         }
 
@@ -237,7 +240,8 @@ export default function OrdersPage() {
                             city: transportMethod === 'Fort Lox' ? city : null,
                             state: transportMethod === 'Fort Lox' ? state : null,
                             zip: transportMethod === 'Fort Lox' ? zip : null,
-                            signatureRequired: true
+                            signatureRequired: true,
+                            pickupName: transportMethod === 'Customer' ? pickupName : null
                         },
                         smallBoxes,
                         largeBoxes,
@@ -460,6 +464,36 @@ export default function OrdersPage() {
                                             <input type="text" required={hasBoxes} placeholder="Zip" value={zip} onChange={(e) => setZip(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
                                         </div>
                                     </div>
+                                </div>
+                            )}
+
+                            {transportMethod === 'Customer' && (
+                                <div style={{ backgroundColor: 'var(--soft)', padding: '24px', borderRadius: '8px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                                    <h4 style={{ margin: 0, fontWeight: 900, color: 'var(--blue-900)', fontSize: '1.1rem' }}>Who will be picking the boxes up?</h4>
+                                    {pickupNames.length > 0 && (
+                                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                            {pickupNames.map(name => (
+                                                <button 
+                                                    key={name}
+                                                    type="button"
+                                                    onClick={() => setPickupName(name)}
+                                                    style={{
+                                                        padding: '8px 16px',
+                                                        borderRadius: '24px',
+                                                        border: pickupName === name ? '2px solid var(--blue-900)' : '1px solid var(--line)',
+                                                        backgroundColor: pickupName === name ? 'var(--blue-50)' : '#fff',
+                                                        color: pickupName === name ? 'var(--blue-900)' : 'inherit',
+                                                        cursor: 'pointer',
+                                                        fontWeight: pickupName === name ? 600 : 400
+                                                    }}
+                                                >
+                                                    {name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <input type="text" required={hasBoxes} placeholder="Enter name" value={pickupName} onChange={(e) => setPickupName(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                    <p style={{ margin: 0, fontSize: '0.85rem', color: '#666', fontStyle: 'italic' }}>*This person will be required to show their ID upon pick up.</p>
                                 </div>
                             )}
 

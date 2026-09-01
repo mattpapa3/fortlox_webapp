@@ -487,6 +487,12 @@ export default function AdminOrderDetailsPage() {
                                         </p>
                                     </div>
                                 )}
+                                {order.pickup_name && (
+                                    <div className="flex justify-between border-t border-[#d9dfda] pt-3 mt-3">
+                                        <span className="text-[#5f665f] font-medium">Person Picking Up:</span>
+                                        <span className="font-bold text-[#111111]">{order.pickup_name}</span>
+                                    </div>
+                                )}
                             </div>
                         </div>
 

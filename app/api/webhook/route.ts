@@ -134,6 +134,7 @@ export async function POST(request: Request) {
                             state: metadata.state || null,
                             zip_code: metadata.zip_code || null,
                             signature_required: metadata.signature_required === 'true',
+                            pickup_name: metadata.pickup_name || null,
                         }
                     ])
                     .select('order_id')
@@ -321,6 +322,7 @@ export async function POST(request: Request) {
                             state: metadata.state || null,
                             zip_code: metadata.zip_code || null,
                             signature_required: metadata.signature_required === 'true',
+                            pickup_name: metadata.pickup_name || null,
                         }
                     ])
                     .select('order_id')

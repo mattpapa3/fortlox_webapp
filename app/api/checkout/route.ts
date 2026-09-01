@@ -65,7 +65,8 @@ export async function POST(request: Request) {
                 // Include what kind of order it is for your 'Intake / Retrieval' column
                 order_type: 'New Box',
                 signature_required: logistics.signatureRequired ? 'true' : 'false',
-                delivery_add_on: deliveryAddOn ? 'true' : 'false'
+                delivery_add_on: deliveryAddOn ? 'true' : 'false',
+                pickup_name: logistics.pickupName || ''
             }
         }
         if (existingCustomer?.stripe_customer_id) {

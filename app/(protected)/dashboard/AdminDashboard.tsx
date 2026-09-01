@@ -628,6 +628,12 @@ export default function AdminDashboard({ user }: { user: any }) {
                                         </p>
                                     </div>
                                 )}
+                                {selectedEvent.pickup_name && (
+                                    <div className="flex justify-between border-b border-[#f5f7f2] pb-3 mt-3">
+                                        <span className="text-[#5f665f] font-medium">Person Picking Up</span>
+                                        <span className="font-bold text-[#111111]">{selectedEvent.pickup_name}</span>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="p-6 bg-[#f5f7f2] border-t border-[#d9dfda]">

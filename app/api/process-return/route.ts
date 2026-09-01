@@ -221,6 +221,7 @@ export async function POST(request: Request) {
                     state: isRetFortLox ? logistics.state : null,
                     zip_code: isRetFortLox ? logistics.zip : null,
                     signature_required: logistics.signatureRequired ? true : false,
+                    pickup_name: logistics.retrievalPickupName || null,
                 }])
                 .select('order_id')
                 .single()

@@ -1321,7 +1321,8 @@ h3 {
   color: #ffffff;
   display: flex;
   justify-content: space-between;
-  padding: 32px max(24px, calc((100% - 1120px) / 2));
+  gap: 32px;
+  padding: 32px max(24px, calc((100% - 1380px) / 2));
 }
 
 .footer-brand {
@@ -1350,7 +1351,8 @@ h3 {
 .footer-links {
   display: flex;
   align-items: center;
-  gap: 24px;
+  justify-content: flex-end;
+  gap: 12px 20px;
   flex-wrap: wrap;
 }
 

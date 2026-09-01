@@ -65,6 +65,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
     const [zip, setZip] = useState('')
+    const [pickupNames, setPickupNames] = useState<string[]>([])
+    const [pickupName, setPickupName] = useState('')
     const [isSubmitting, setIsSubmitting] = useState(false)
 
     const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string, order_id: string }[]>([])
@@ -79,6 +81,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [editCity, setEditCity] = useState('')
     const [editState, setEditState] = useState('')
     const [editZip, setEditZip] = useState('')
+    const [editPickupName, setEditPickupName] = useState('')
     const [isUpdatingOrder, setIsUpdatingOrder] = useState(false)
     const [editSelectedBoxes, setEditSelectedBoxes] = useState<string[]>([])
 
@@ -144,7 +147,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
         // Fetch user profile for address autofill
         const { data: profile } = await supabase
             .from('profiles')
-            .select('address, city, state, zip')
+            .select('address, city, state, zip, pickup_names')
             .eq('user_id', user.id)
             .single()
 
@@ -153,6 +156,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
             if (profile.city) setCity(profile.city)
             if (profile.state) setState(profile.state)
             if (profile.zip) setZip(profile.zip)
+            if (profile.pickup_names) setPickupNames(profile.pickup_names)
         }
 
         setLoading(false)
@@ -165,6 +169,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
     }, [user])
 
     const getAvailableBoxes = () => {
+        if (!requestType) return []
         return boxes.filter(box => {
             if (lockedBoxIds.includes(box.box_id)) return false
             if (requestType === 'Customer Retrieval' && (box.status !== 'In Storage' && box.status !== 'Empty_Inventory')) return false
@@ -206,7 +211,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         city: transportMethod === 'Fort Lox' ? city : null,
                         state: transportMethod === 'Fort Lox' ? state : null,
                         zip: transportMethod === 'Fort Lox' ? zip : null,
-                        signatureRequired: true
+                        signatureRequired: true,
+                        pickupName: transportMethod === 'Customer' ? pickupName : null
                     }
                 })
             })
@@ -276,6 +282,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
         setEditCity(order.city || '')
         setEditState(order.state || '')
         setEditZip(order.zip || '')
+        setEditPickupName(order.pickup_name || '')
         setIsEditOrderModalOpen(true)
     }
 
@@ -312,7 +319,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         city: editTransport === 'Fort Lox' ? editCity : null,
                         state: editTransport === 'Fort Lox' ? editState : null,
                         zip: editTransport === 'Fort Lox' ? editZip : null,
-                        signatureRequired: true
+                        signatureRequired: true,
+                        pickupName: editTransport === 'Customer' ? editPickupName : null
                     }
                 })
             })
@@ -425,7 +433,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             <p className="text-[#5f665f] font-medium mt-2">Manage your boxes or request a delivery/pickup.</p>
                         </div>
                         <button
-                            onClick={() => setIsRequestModalOpen(true)}
+                            onClick={() => {
+                                setRequestType('')
+                                setSelectedBoxes([])
+                                setIsRequestModalOpen(true)
+                            }}
                             className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-full shadow-md transition shrink-0"
                         >
                             + New Request
@@ -667,7 +679,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             )}
 
                             {/* Step 3: Logistics */}
-                            {availableBoxes.length > 0 && (
+                            {requestType && availableBoxes.length > 0 && (
 
                                 <div className="space-y-4 pt-4 border-t border-[#d9dfda]">
                                     <label className="block text-[#111111] font-bold mb-2">Delivery Method</label>
@@ -714,6 +726,28 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                     (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
                                                 </div>
                                             </div>
+                                        </div>
+                                    )}
+
+                                    {transportMethod === 'Customer' && (requestType === 'Customer Retrieval' || requestType === 'New Box') && (
+                                        <div className="space-y-3">
+                                            <h3 className="font-bold text-[#111111] text-sm mb-2">Who will be picking the boxes up?</h3>
+                                            {pickupNames.length > 0 && (
+                                                <div className="flex gap-2 flex-wrap">
+                                                    {pickupNames.map(name => (
+                                                        <button 
+                                                            key={name}
+                                                            type="button"
+                                                            onClick={() => setPickupName(name)}
+                                                            className={`px-4 py-2 rounded-full border text-sm transition ${pickupName === name ? 'border-[#1d3557] bg-[#eff6ff] text-[#1d3557] font-bold' : 'border-[#d9dfda] bg-white text-[#111111] hover:border-[#2563eb]'}`}
+                                                        >
+                                                            {name}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            <input type="text" placeholder="Enter name" required value={pickupName} onChange={e => setPickupName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
+                                            <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up.</p>
                                         </div>
                                     )}
 
@@ -791,6 +825,28 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
                                         </div>
                                     </div>
+                                </div>
+                            )}
+
+                            {editTransport === 'Customer' && (editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') && (
+                                <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
+                                    <h3 className="font-bold text-[#111111] text-sm mb-2">Who will be picking the boxes up?</h3>
+                                    {pickupNames.length > 0 && (
+                                        <div className="flex gap-2 flex-wrap">
+                                            {pickupNames.map(name => (
+                                                <button 
+                                                    key={name}
+                                                    type="button"
+                                                    onClick={() => setEditPickupName(name)}
+                                                    className={`px-4 py-2 rounded-full border text-sm transition ${editPickupName === name ? 'border-[#1d3557] bg-[#eff6ff] text-[#1d3557] font-bold' : 'border-[#d9dfda] bg-white text-[#111111] hover:border-[#2563eb]'}`}
+                                                >
+                                                    {name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                    <input type="text" placeholder="Enter name" required value={editPickupName} onChange={e => setEditPickupName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
+                                    <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up.</p>
                                 </div>
                             )}
 

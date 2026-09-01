@@ -61,7 +61,8 @@ export async function POST(request: Request) {
                     state: logistics.state || '',
                     zip_code: logistics.zip || '',
                     signature_required: logistics.signatureRequired ? 'true' : 'false',
-                    selected_boxes: selectedBoxes.join(',')
+                    selected_boxes: selectedBoxes.join(','),
+                    pickup_name: logistics.pickupName || ''
                 }
             })
 
@@ -83,6 +84,7 @@ export async function POST(request: Request) {
                 state: logistics.state || null,
                 zip_code: logistics.zip || null,
                 signature_required: logistics.signatureRequired ? true : false,
+                pickup_name: logistics.pickupName || null,
             }])
             .select('order_id')
             .single()

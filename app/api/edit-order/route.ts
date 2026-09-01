@@ -58,6 +58,7 @@ export async function POST(request: Request) {
                 state: logistics.transportMethod === 'Fort Lox' ? logistics.state : null,
                 zip_code: logistics.transportMethod === 'Fort Lox' ? logistics.zip : null,
                 signature_required: logistics.transportMethod === 'Fort Lox' ? logistics.signatureRequired : null,
+                pickup_name: logistics.pickupName || null,
                 updated_at: new Date().toISOString()
             })
             .eq('order_id', orderId)

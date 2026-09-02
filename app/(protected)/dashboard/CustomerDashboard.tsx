@@ -29,8 +29,8 @@ const formatTime = (timeString: string) => {
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     const titles: Record<string, Record<string, string>> = {
         'New Box': { 'Fort Lox': 'New Box Delivery', 'Customer': 'New Box Pick Up' },
-        'Customer Retrieval': { 'Fort Lox': 'Fort Lox Delivery', 'Customer': 'Customer Pick Up' },
-        'Fort Lox Retrieval': { 'Fort Lox': 'Fort Lox Pick Up', 'Customer': 'Customer Drop Off' },
+        'Customer Retrieval': { 'Fort Lox': 'Fort Lox Delivery', 'Customer': 'Self Pick Up' },
+        'Fort Lox Retrieval': { 'Fort Lox': 'Fort Lox Pick Up', 'Customer': 'Self Drop' },
         'Box Return': { 'Fort Lox': 'Box Return', 'Customer': 'Box Return' }
     };
     return titles[type]?.[transportMethod] || type;
@@ -529,13 +529,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             <div className="flex justify-between items-center">
                                                 <span className="text-[#5f665f] font-bold">Method of Transport:</span>
                                                 <span className="font-semibold text-[#111111] text-right">
-                                                    {order.type === "Customer Retrieval"
-                                                        ? order.transport_method === "Customer"
-                                                            ? "Customer Drop Off"
-                                                            : order.transport_method === "Fort Lox"
-                                                                ? "Fort Lox Pick Up"
-                                                                : order.transport_method
-                                                        : order.transport_method}
+                                                    {order.transport_method === "Customer" ? "Self" : order.transport_method}
                                                 </span>
                                             </div>
 
@@ -686,7 +680,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
                                     <div className="flex gap-4">
                                         <label className="flex items-center gap-2">
-                                            <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} /> Fort Lox Pick Up
+                                            <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} />
+                                            {requestType === 'Fort Lox Retrieval' ? 'Fort Lox Pick Up' : 'Fort Lox Delivery'}
                                         </label>
                                         <label className="flex items-center gap-2">
                                             <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => {
@@ -699,6 +694,13 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             {requestType === 'Fort Lox Retrieval' ? 'Self Drop' : 'Self Pick Up'}
                                         </label>
                                     </div>
+                                    {transportMethod === 'Customer' && (
+                                        <div className="bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
+                                            <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
+                                            <div className="text-sm text-[#5f665f]">1331 South Dixie Highway, Unit 5A</div>
+                                            <div className="text-sm text-[#5f665f]">Pompano Beach, FL 33060</div>
+                                        </div>
+                                    )}
 
                                     <div className="flex gap-4">
                                         <input type="date" min={new Date().toISOString().split('T')[0]} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
@@ -723,7 +725,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             </div>
                                             <div className="flex flex-col gap-3 mt-4">
                                                 <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#2563eb]">
-                                                    (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
+                                                    Signature will be required upon delivery, or else Fort Lox will not be able to complete the delivery.
                                                 </div>
                                             </div>
                                         </div>
@@ -735,7 +737,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             {pickupNames.length > 0 && (
                                                 <div className="flex gap-2 flex-wrap">
                                                     {pickupNames.map(name => (
-                                                        <button 
+                                                        <button
                                                             key={name}
                                                             type="button"
                                                             onClick={() => setPickupName(name)}
@@ -747,7 +749,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                 </div>
                                             )}
                                             <input type="text" placeholder="Enter name" required value={pickupName} onChange={e => setPickupName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
-                                            <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up.</p>
+                                            <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up. Please put their full name.</p>
                                         </div>
                                     )}
 
@@ -788,6 +790,13 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         }} /> {(editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') ? 'Self Pick Up' : 'Self Drop'}
                                     </label>
                                 </div>
+                                {editTransport === 'Customer' && (
+                                    <div className="mt-4 bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
+                                        <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
+                                        <div className="text-sm text-[#5f665f]">1331 South Dixie Highway, Unit 5A</div>
+                                        <div className="text-sm text-[#5f665f]">Pompano Beach, FL 33060</div>
+                                    </div>
+                                )}
                             </div>
 
                             {/* Date & Time */}
@@ -822,7 +831,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                     </div>
                                     <div className="flex flex-col gap-3 mt-4">
                                         <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#2563eb]">
-                                            (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
+                                            Signature will be required upon delivery, or else Fort Lox will not be able to complete the delivery.
                                         </div>
                                     </div>
                                 </div>
@@ -834,7 +843,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                     {pickupNames.length > 0 && (
                                         <div className="flex gap-2 flex-wrap">
                                             {pickupNames.map(name => (
-                                                <button 
+                                                <button
                                                     key={name}
                                                     type="button"
                                                     onClick={() => setEditPickupName(name)}
@@ -846,7 +855,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
                                     <input type="text" placeholder="Enter name" required value={editPickupName} onChange={e => setEditPickupName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
-                                    <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up.</p>
+                                    <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up. Please put their full name.</p>
                                 </div>
                             )}
 

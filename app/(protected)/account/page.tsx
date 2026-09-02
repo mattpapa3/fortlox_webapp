@@ -592,6 +592,13 @@ export default function AccountPage() {
                                                         <input type="radio" name="retrievalTransport" checked={retrievalTransportMethod === 'Customer'} onChange={() => setRetrievalTransportMethod('Customer')} /> Self Pick Up
                                                     </label>
                                                 </div>
+                                                {retrievalTransportMethod === 'Customer' && (
+                                                    <div className="mt-4 bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
+                                                        <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
+                                                        <div className="text-sm text-[#5f665f]">1331 South Dixie Highway, Unit 5A</div>
+                                                        <div className="text-sm text-[#5f665f]">Pompano Beach, FL 33060</div>
+                                                    </div>
+                                                )}
                                             </div>
 
                                             <div className="flex gap-4">
@@ -634,7 +641,7 @@ export default function AccountPage() {
                                                         </div>
                                                     )}
                                                     <input type="text" placeholder="Enter name" required value={retrievalPickupName} onChange={e => setRetrievalPickupName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
-                                                    <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up.</p>
+                                                    <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up. Please put their full name.</p>
                                                 </div>
                                             )}
                                         </div>
@@ -655,6 +662,13 @@ export default function AccountPage() {
                                                     <input type="radio" name="intakeTransport" checked={intakeTransportMethod === 'Customer'} onChange={() => setIntakeTransportMethod('Customer')} /> Self Drop
                                                 </label>
                                             </div>
+                                            {intakeTransportMethod === 'Customer' && (
+                                                <div className="mt-4 bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
+                                                    <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
+                                                    <div className="text-sm text-[#5f665f]">1331 South Dixie Highway, Unit 5A</div>
+                                                    <div className="text-sm text-[#5f665f]">Pompano Beach, FL 33060</div>
+                                                </div>
+                                            )}
                                         </div>
 
                                         <div className="flex gap-4">
@@ -690,11 +704,13 @@ export default function AccountPage() {
                                                 <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
                                                 <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
                                             </div>
-                                            <div className="flex flex-col gap-3 mt-4">
-                                                <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#2563eb]">
-                                                    (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
+                                            {needsRetrieval && retrievalTransportMethod === 'Fort Lox' && (
+                                                <div className="flex flex-col gap-3 mt-4">
+                                                    <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#2563eb]">
+                                                        Signature will be required upon delivery, or else Fort Lox will not be able to complete the delivery.
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            )}
                                         </div>
                                     )}
 

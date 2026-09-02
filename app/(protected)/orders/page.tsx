@@ -451,6 +451,13 @@ export default function OrdersPage() {
                                         Self Pick Up
                                     </button>
                                 </div>
+                                {transportMethod === 'Customer' && (
+                                    <div style={{ marginTop: '16px', backgroundColor: 'var(--soft)', padding: '16px', borderRadius: '8px', border: '1px solid var(--line)' }}>
+                                        <div style={{ fontWeight: 900, color: 'var(--blue-900)', fontSize: '1rem', marginBottom: '4px' }}>Fort Lox Facility</div>
+                                        <div style={{ color: 'var(--blue-900)', fontSize: '0.9rem' }}>1331 South Dixie Highway, Unit 5A</div>
+                                        <div style={{ color: 'var(--blue-900)', fontSize: '0.9rem' }}>Pompano Beach, FL 33060</div>
+                                    </div>
+                                )}
                             </div>
 
                             {transportMethod === 'Fort Lox' && (
@@ -473,7 +480,7 @@ export default function OrdersPage() {
                                     {pickupNames.length > 0 && (
                                         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                                             {pickupNames.map(name => (
-                                                <button 
+                                                <button
                                                     key={name}
                                                     type="button"
                                                     onClick={() => setPickupName(name)}
@@ -493,7 +500,7 @@ export default function OrdersPage() {
                                         </div>
                                     )}
                                     <input type="text" required={hasBoxes} placeholder="Enter name" value={pickupName} onChange={(e) => setPickupName(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1rem', outline: 'none', boxSizing: 'border-box' }} />
-                                    <p style={{ margin: 0, fontSize: '0.85rem', color: '#666', fontStyle: 'italic' }}>*This person will be required to show their ID upon pick up.</p>
+                                    <p style={{ margin: 0, fontSize: '0.85rem', color: '#666', fontStyle: 'italic' }}>*This person will be required to show their ID upon pick up. Please put their full name.</p>
                                 </div>
                             )}
 
@@ -518,7 +525,7 @@ export default function OrdersPage() {
                             {transportMethod === 'Fort Lox' && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
                                     <span style={{ color: 'var(--ink)', fontSize: '0.9rem', fontWeight: 600, backgroundColor: '#f0f4f8', padding: '10px', borderRadius: '6px', borderLeft: '4px solid var(--blue-700)' }}>
-                                        (Signature will be required by customer, or else Fort Lox will not be able to complete request.)
+                                        Signature will be required upon delivery, or else Fort Lox will not complete the delivery.
                                     </span>
                                 </div>
                             )}

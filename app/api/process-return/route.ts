@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
+import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })
 
@@ -188,6 +189,15 @@ export async function POST(request: Request) {
                     }
                 }
             }
+        }
+
+        const boxesForNewOrders = selectedBoxes
+            .filter((box: any) => box.status !== 'Empty_Inventory')
+            .map((box: any) => box?.box_id)
+            .filter((boxId: unknown): boxId is string => typeof boxId === 'string' && boxId.length > 0)
+        const boxesInActiveOrders = await findBoxesInActiveOrders(supabaseAdmin, userId, boxesForNewOrders)
+        if (boxesInActiveOrders.length > 0) {
+            return NextResponse.json({ error: BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE }, { status: 409 })
         }
 
         // 1. Fetch current subscription data

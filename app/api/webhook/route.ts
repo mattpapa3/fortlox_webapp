@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto';
+import { findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 
 export const dynamic = 'force-dynamic';
 
@@ -116,8 +117,24 @@ export async function POST(request: Request) {
             }
         } else if (session.metadata?.type === 'delivery_fee') {
             const metadata = session.metadata;
+            const selectedBoxesArray = metadata.selected_boxes
+                ? metadata.selected_boxes.split(',').map((boxId: string) => boxId.trim()).filter(Boolean)
+                : [];
 
             try {
+                const boxesInActiveOrders = await findBoxesInActiveOrders(
+                    supabaseAdmin,
+                    metadata.user_id,
+                    selectedBoxesArray
+                )
+                if (boxesInActiveOrders.length > 0) {
+                    console.error('Delivery fee paid but one or more boxes already exist in an active order. Skipping duplicate order.', {
+                        userId: metadata.user_id,
+                        boxes: boxesInActiveOrders,
+                    })
+                    return NextResponse.json({ received: true, skipped: true }, { status: 200 })
+                }
+
                 // 1. Insert the order
                 const { data: newOrder, error: orderError } = await supabaseAdmin
                     .from('orders')
@@ -143,11 +160,10 @@ export async function POST(request: Request) {
                 if (orderError) throw orderError;
                 
                 // 2. Insert order_boxes for the selected boxes
-                if (metadata.selected_boxes) {
-                    const selectedBoxesArray = metadata.selected_boxes.split(',');
+                if (selectedBoxesArray.length > 0) {
                     const orderBoxesToInsert = selectedBoxesArray.map((boxId: string) => ({
                         order_id: newOrder.order_id,
-                        box_id: boxId.trim()
+                        box_id: boxId
                     }));
 
                     const { error: joinError } = await supabaseAdmin

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -10,6 +11,21 @@ export async function POST(request: Request) {
     try {
         const body = await request.json()
         const { orderId, logistics, selectedBoxes, returnUrl, isWebhook, userId } = body
+
+        if (selectedBoxes && Array.isArray(selectedBoxes) && selectedBoxes.length > 0) {
+            const ownerId = userId || (await supabaseAdmin.from('orders').select('user_id').eq('order_id', orderId).single()).data?.user_id
+            if (ownerId) {
+                const boxesInActiveOrders = await findBoxesInActiveOrders(
+                    supabaseAdmin,
+                    ownerId,
+                    selectedBoxes,
+                    orderId
+                )
+                if (boxesInActiveOrders.length > 0) {
+                    return NextResponse.json({ error: BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE }, { status: 409 })
+                }
+            }
+        }
 
         // If not from webhook, we need to check if a fee is required
         if (!isWebhook && logistics.transportMethod === 'Fort Lox') {

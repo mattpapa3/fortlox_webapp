@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
 import Stripe from 'stripe'
+import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -12,6 +13,18 @@ export async function POST(request: Request) {
     try {
         const body = await request.json()
         const { userId, requestType, selectedBoxes, logistics, returnUrl } = body
+        const boxIds = Array.isArray(selectedBoxes)
+            ? selectedBoxes.filter((boxId: unknown): boxId is string => typeof boxId === 'string' && boxId.length > 0)
+            : []
+
+        if (!userId || boxIds.length === 0) {
+            return NextResponse.json({ error: 'Please select at least one box.' }, { status: 400 })
+        }
+
+        const boxesInActiveOrders = await findBoxesInActiveOrders(supabaseAdmin, userId, boxIds)
+        if (boxesInActiveOrders.length > 0) {
+            return NextResponse.json({ error: BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE }, { status: 409 })
+        }
 
         // 1. Fetch Subscription Data
         const { data: subData, error: subError } = await supabaseAdmin

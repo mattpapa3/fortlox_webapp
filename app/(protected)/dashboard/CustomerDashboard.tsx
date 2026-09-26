@@ -68,6 +68,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [pickupNames, setPickupNames] = useState<string[]>([])
     const [pickupName, setPickupName] = useState('')
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const [requestError, setRequestError] = useState<string | null>(null)
 
     const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string, order_id: string }[]>([])
 
@@ -182,18 +183,19 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
     const handleRequestSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
-        if (selectedBoxes.length === 0) return alert("Please select at least one box.")
+        if (selectedBoxes.length === 0) return setRequestError("Please select at least one box.")
 
         const todayStr = new Date().toISOString().split('T')[0];
         const nowStr = new Date().toTimeString().slice(0, 5);
         if (scheduledDate === todayStr && scheduledTime < nowStr) {
-            return alert("You cannot select a time in the past.");
+            return setRequestError("You cannot select a time in the past.");
         }
 
         if (transportMethod === 'Fort Lox' && (!street || !city || !state || !zip)) {
-            return alert('Please fill out your delivery address.');
+            return setRequestError('Please fill out your delivery address.');
         }
 
+        setRequestError(null)
         setIsSubmitting(true)
         try {
             const response = await fetch('/api/request', {
@@ -220,7 +222,9 @@ export default function CustomerDashboard({ user }: { user: any }) {
             const data = await response.json()
 
             if (!response.ok) {
-                throw new Error(data.error || 'Failed to submit request')
+                setRequestError(data.error || 'Failed to submit request')
+                fetchCustomerData()
+                return
             }
 
             if (data.requiresCheckout && data.url) {
@@ -230,9 +234,9 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
             setIsRequestModalOpen(false)
             window.location.reload()
-        } catch (error: any) {
-            console.error("Submission failed", error)
-            alert(error.message)
+        } catch {
+            setRequestError('Failed to submit request')
+            fetchCustomerData()
         } finally {
             setIsSubmitting(false)
         }
@@ -436,6 +440,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             onClick={() => {
                                 setRequestType('')
                                 setSelectedBoxes([])
+                                setRequestError(null)
                                 setIsRequestModalOpen(true)
                             }}
                             className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-full shadow-md transition shrink-0"
@@ -610,19 +615,27 @@ export default function CustomerDashboard({ user }: { user: any }) {
                     <div className="bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8">
                         <div className="flex justify-between items-center mb-6">
                             <h2 className="text-2xl font-black text-[#1d3557]">New Request</h2>
-                            <button onClick={() => setIsRequestModalOpen(false)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
+                            <button onClick={() => { setIsRequestModalOpen(false); setRequestError(null) }} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
                         </div>
 
                         <form onSubmit={handleRequestSubmit} className="space-y-6">
+                            {requestError && (
+                                <div
+                                    role="alert"
+                                    className="p-3 rounded border border-[#fecaca] bg-[#fef2f2] text-[#991b1b] text-sm font-bold text-center"
+                                >
+                                    {requestError}
+                                </div>
+                            )}
 
                             {/* Step 1: Request Type */}
                             <div>
                                 <label className="block text-[#111111] font-bold mb-2">Type of Request</label>
                                 <div className="flex gap-4">
-                                    <button type="button" onClick={() => { setRequestType('Customer Retrieval'); setSelectedBoxes([]) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Customer Retrieval' ? 'bg-[#eff6ff] border-[#2563eb] text-[#2563eb]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
+                                    <button type="button" onClick={() => { setRequestType('Customer Retrieval'); setSelectedBoxes([]); setRequestError(null) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Customer Retrieval' ? 'bg-[#eff6ff] border-[#2563eb] text-[#2563eb]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
                                         Request Boxes
                                     </button>
-                                    <button type="button" onClick={() => { setRequestType('Fort Lox Retrieval'); setSelectedBoxes([]) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Fort Lox Retrieval' ? 'bg-[#eff6ff] border-[#2563eb] text-[#2563eb]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
+                                    <button type="button" onClick={() => { setRequestType('Fort Lox Retrieval'); setSelectedBoxes([]); setRequestError(null) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Fort Lox Retrieval' ? 'bg-[#eff6ff] border-[#2563eb] text-[#2563eb]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
                                         Send to Storage
                                     </button>
                                 </div>

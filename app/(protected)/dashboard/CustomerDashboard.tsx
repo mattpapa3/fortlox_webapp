@@ -744,7 +744,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
 
-                                    {transportMethod === 'Customer' && (requestType === 'Customer Retrieval' || requestType === 'New Box') && (
+                                    {transportMethod === 'Customer' && (requestType === 'Customer Retrieval' || requestType === 'Fort Lox Retrieval') && (
                                         <div className="space-y-3">
                                             <h3 className="font-bold text-[#111111] text-sm mb-2">Who will be picking the boxes up?</h3>
                                             {pickupNames.length > 0 && (

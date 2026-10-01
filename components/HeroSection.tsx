@@ -112,7 +112,7 @@ export default function HeroSection() {
                     <article className="step-card">
                         <img
                             className="step-image"
-                            src="/assets/Images/Fort Lox Box image.jpg"
+                            src="/assets/Images/Fort Lox Box Image.jpg"
                             alt="Fort Lox box for organized storage"
                             loading="lazy"
                         />

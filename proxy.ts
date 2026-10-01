@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
     // 1. Create an unmodified response
     let supabaseResponse = NextResponse.next({
         request: {
@@ -66,7 +66,7 @@ export async function middleware(request: NextRequest) {
     return supabaseResponse
 }
 
-// 5. Tell Next.js which routes to run this middleware on
+// 5. Tell Next.js which routes to run this proxy on
 export const config = {
     matcher: [
         '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',

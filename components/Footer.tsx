@@ -18,7 +18,7 @@ export default function Footer() {
                     <p style={{ margin: 0 }}>1331 South Dixie Highway, Unit 5A</p>
                     <p style={{ margin: 0 }}>Pompano Beach, FL 33060</p>
                     <a
-                        href="tel:+19547386535"
+                        href="tel:+17543020185"
                         style={{
                             color: 'rgba(255, 255, 255, 0.9)',
                             fontSize: '0.88rem',
@@ -30,7 +30,7 @@ export default function Footer() {
                             textDecoration: 'none'
                         }}
                     >
-                        +1 954-738-6535
+                        +1 (754) 302-0185
                     </a>
                 </div>
             </div>

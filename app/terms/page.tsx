@@ -123,7 +123,7 @@ export default function TermsOfServicePage() {
           <section id="accessibility" className="scroll-mt-6">
             <h2>8. Accessibility</h2>
             <p>
-              Fort Lox is committed to making the Platform usable by people with disabilities, including through screen readers and other assistive technology, and works to conform to recognized web accessibility guidelines. If you have difficulty using any part of the Platform, or would prefer to complete an order or a request by phone or in person at the storefront, contact us at fortloxstorage@gmail.com or +1 954-738-6535, and we will assist you.
+              Fort Lox is committed to making the Platform usable by people with disabilities, including through screen readers and other assistive technology, and works to conform to recognized web accessibility guidelines. If you have difficulty using any part of the Platform, or would prefer to complete an order or a request by phone or in person at the storefront, contact us at fortloxstorage@gmail.com or +1 (754) 302-0185, and we will assist you.
             </p>
           </section>
 

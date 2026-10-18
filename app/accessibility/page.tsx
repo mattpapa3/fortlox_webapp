@@ -78,7 +78,7 @@ export default function AccessibilityPage() {
             We welcome your feedback on the accessibility of Fort Lox Storage. If you encounter accessibility barriers, require documents in alternative formats, or need assistance placing an order, please let us know:
           </p>
           <div className="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-1">
-            <p><strong>Phone:</strong> <a href="tel:+19547386535" className="text-blue-600 hover:underline font-medium">+1 954-738-6535</a></p>
+            <p><strong>Phone:</strong> <a href="tel:+17543020185" className="text-blue-600 hover:underline font-medium">+1 (754) 302-0185</a></p>
             <p><strong>Email:</strong> <a href="mailto:support@fortloxstorage.com" className="text-blue-600 hover:underline font-medium">support@fortloxstorage.com</a></p>
             <p><strong>Operating Hours:</strong> Monday – Friday, 8:00 AM – 6:00 PM EST</p>
           </div>

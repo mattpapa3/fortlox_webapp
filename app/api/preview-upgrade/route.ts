@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
+import { buildBoxItemUpdates, getSecurityDepositCharge, getUpgradeBoxAdditions } from '@/utils/boxPricing'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
     apiVersion: '2026-06-24.dahlia',
@@ -12,37 +13,12 @@ export async function POST(request: Request) {
 
         // 1. Get the current subscription
         const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId)
+        const additions = getUpgradeBoxAdditions(subscription.items.data, newItems)
+        const deposit = await getSecurityDepositCharge(stripe, additions)
 
-        // 2. Build the array of old items to delete and new items to add
-        const itemsToUpdate: any[] = []
-        const oldItems = subscription.items.data;
-        const newItemsList = [...newItems]; // clone so we can consume it
-
-        oldItems.forEach(oldItem => {
-            if (newItemsList.length > 0) {
-                // Match this old item with a new item to preserve its credit proration
-                const newItem = newItemsList.shift();
-                itemsToUpdate.push({
-                    id: oldItem.id,
-                    price: newItem.priceId,
-                    quantity: newItem.quantity
-                });
-            } else {
-                // No new items left to swap with, so we must delete this old item
-                itemsToUpdate.push({
-                    id: oldItem.id,
-                    deleted: true
-                });
-            }
-        });
-
-        // If there are still new items left, they are pure additions
-        newItemsList.forEach((newItem: any) => {
-            itemsToUpdate.push({
-                price: newItem.priceId,
-                quantity: newItem.quantity
-            });
-        });
+        const itemsToUpdate = buildBoxItemUpdates(subscription.items.data, newItems)
+        const prorationDate = Math.floor(Date.now() / 1000)
+        const existingDeliveryAddOn = subscription.items.data.find(item => item.price.id === process.env.NEXT_PUBLIC_STRIPE_PRICE_DELIVERY_ADD_ON_RECURRING)
 
         // 3. Ask Stripe to generate a ghost invoice for this change
         const upcomingInvoice = await stripe.invoices.createPreview({
@@ -52,7 +28,7 @@ export async function POST(request: Request) {
             subscription_details: {
                 items: itemsToUpdate,
                 proration_behavior: 'create_prorations',
-                proration_date: Math.floor(Date.now() / 1000),
+                proration_date: prorationDate,
             }
         })
 
@@ -76,14 +52,19 @@ export async function POST(request: Request) {
         let nextMonthTotal = recurringItems.reduce((sum, line) => sum + line.amount, 0)
 
         // 5. Add Delivery Add-On Manually (Not Prorated)
-        if (deliveryAddOn) {
+        if (deliveryAddOn && !existingDeliveryAddOn) {
             amountDueToday += 2500; // $25 one-off fee today
             nextMonthTotal += 2500; // $25 recurring going forward
         }
 
+        // Deposits are charged in full today and never become recurring charges.
+        amountDueToday += deposit.totalCents
+
         // Return the exact separated amounts (divided by 100 to convert cents to dollars)
         return NextResponse.json({
             success: true,
+            prorationDate,
+            securityDeposit: (deposit.totalCents / 100).toFixed(2),
             amountDueToday: Math.max(0, amountDueToday / 100).toFixed(2), // Math.max prevents negative numbers if they downgrade
             nextMonthTotal: (nextMonthTotal / 100).toFixed(2),
         })

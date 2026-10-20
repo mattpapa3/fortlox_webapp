@@ -520,7 +520,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                         <Link href={`/box/${box.box_id}`} className="block flex-1 w-full cursor-pointer group">
                                             <div className="bg-[#f5f7f2] aspect-square flex items-center justify-center p-4">
                                                 <img
-                                                    src={box.size === 'Small' ? '/assets/New_Box.png' : '/assets/Images/36 x 24 x 16 box.png'}
+                                                    src="/assets/New_Box.png"
                                                     alt={`${box.size} box`}
                                                     className="max-h-full object-contain group-hover:scale-105 transition-transform"
                                                 />
@@ -529,6 +529,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                                 <div className="flex justify-between items-start mb-1">
                                                     <h3 className="font-bold text-[#111111] text-lg pr-2 leading-tight group-hover:text-[#2563eb] transition">{box.admin_name || 'Unnamed Box'}</h3>
                                                 </div>
+                                                <p className="text-sm text-[#5f665f]">{box.size || 'Unknown Size'}</p>
                                                 <div className="flex flex-col gap-2 mt-3">
                                                     <span className={`px-2 py-1 text-xs font-bold rounded w-fit ${box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
                                                         box.status === 'With Customer' ? 'bg-[#eff6ff] text-[#1d3557]' :

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto'
+import { buildBoxItemUpdates, getBoxPriceItems, getSecurityDepositCharge, getUpgradeBoxAdditions, validateBoxCounts } from '@/utils/boxPricing'
+import { BOX_SIZES, getSubscriptionBoxCounts, totalBoxes } from '@/utils/boxSizes'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
     apiVersion: '2026-06-24.dahlia',
@@ -15,14 +17,36 @@ const supabaseAdmin = createClient(
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { userId, stripeSubscriptionId, newItems, smallBoxesAdded, largeBoxesAdded, logistics, deliveryAddOn } = body
+        const { userId, stripeSubscriptionId, smallBoxesAdded = 0, mediumBoxesAdded = 0, largeBoxesAdded = 0, xlargeBoxesAdded = 0, logistics, deliveryAddOn, prorationDate } = body
+        const additions = { small: smallBoxesAdded, medium: mediumBoxesAdded, large: largeBoxesAdded, xlarge: xlargeBoxesAdded }
+        validateBoxCounts(additions)
+        const hasBoxesAdded = totalBoxes(additions) > 0
 
         // Fetch the existing Supabase Subscription so we can get the customer ID and update it later
-        const { data: existingSub } = await supabaseAdmin
+        const { data: existingSub, error: subscriptionError } = await supabaseAdmin
             .from('subscriptions')
             .select('*')
             .eq('user_id', userId)
             .single()
+
+        if (subscriptionError || !existingSub) throw new Error('Subscription not found.')
+        if (existingSub.stripe_subscription_id !== stripeSubscriptionId) throw new Error('Subscription does not match this customer.')
+        const existing = getSubscriptionBoxCounts(existingSub)
+        const newCounts = { small: existing.small + smallBoxesAdded, medium: existing.medium + mediumBoxesAdded, large: existing.large + largeBoxesAdded, xlarge: existing.xlarge + xlargeBoxesAdded }
+        const newItems = getBoxPriceItems(newCounts)
+        const addDeliveryAddOn = Boolean(deliveryAddOn) && !existingSub.delivery_add_on
+        if (!hasBoxesAdded && !addDeliveryAddOn) return NextResponse.json({ error: 'Select boxes or a new delivery add-on.' }, { status: 400 })
+        const deposit = await getSecurityDepositCharge(stripe, additions)
+        const previousDepositCents = Number(existingSub.total_security_deposit_cents ?? 0)
+        const totalDepositCents = previousDepositCents + deposit.totalCents
+        if (!Number.isSafeInteger(previousDepositCents) || previousDepositCents < 0 || !Number.isSafeInteger(totalDepositCents)) throw new Error('Invalid subscription security deposit balance.')
+        const subscription = hasBoxesAdded ? await stripe.subscriptions.retrieve(stripeSubscriptionId) : null
+        if (subscription) {
+            const billingAdditions = getUpgradeBoxAdditions(subscription.items.data, newItems)
+            if (BOX_SIZES.some(size => billingAdditions[size.key] !== additions[size.key])) {
+                throw new Error('Your billing box quantities do not match your account. Please contact support before adding boxes.')
+            }
+        }
 
         // 0.5 Update Profile Address
         if (logistics && logistics.street) {
@@ -38,73 +62,76 @@ export async function POST(request: Request) {
         }
 
         // 1. Process Delivery Add-On if requested
-        if (deliveryAddOn) {
+        if (addDeliveryAddOn) {
             // Add the recurring add-on to the subscription without prorating it for the current month
             await stripe.subscriptions.update(stripeSubscriptionId, {
                 items: [{ price: process.env.NEXT_PUBLIC_STRIPE_PRICE_DELIVERY_ADD_ON_RECURRING, quantity: 1 }],
                 proration_behavior: 'none',
             });
 
-            // Create a pending one-off invoice item for $25 to cover the current month immediately.
-            // Note: This does NOT charge the customer yet. It just stages the charge on their account.
-            // It will be captured and billed by the next invoice that gets created.
-            await stripe.invoiceItems.create({
-                customer: existingSub.stripe_customer_id,
-                pricing: {
-                    price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF,
-                }
-            });
+            // An add-on-only purchase needs its own invoice. Box upgrades attach
+            // this fee directly to their proration invoice below.
+            if (!hasBoxesAdded) {
+                await stripe.invoiceItems.create({
+                    customer: existingSub.stripe_customer_id,
+                    pricing: { price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF },
+                });
+            }
         }
 
         // 2. Process Box Upgrades if any
-        if (smallBoxesAdded > 0 || largeBoxesAdded > 0) {
-            const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId)
-            const itemsToUpdate: any[] = []
-
-            // Mark all existing BOX items for deletion (we assume the add-on is completely new and not in this old list since we just added it, wait - if we just added it, it IS in the subscription now. So we must ONLY delete the box items, not the add-on. Actually, the easiest way is to filter out the add-on price)
-            subscription.items.data.forEach(item => {
-                if (item.price.id !== process.env.NEXT_PUBLIC_STRIPE_PRICE_DELIVERY_ADD_ON_RECURRING) {
-                    itemsToUpdate.push({ id: item.id, deleted: true })
-                }
-            })
-
-            // Add the brand new Grand Total items
-            newItems.forEach((newItem: any) => {
-                itemsToUpdate.push({ price: newItem.priceId, quantity: newItem.quantity })
-            })
+        if (hasBoxesAdded && subscription) {
+            const itemsToUpdate = buildBoxItemUpdates(subscription.items.data, newItems)
+            const invoiceItems: Stripe.SubscriptionUpdateParams.AddInvoiceItem[] = [...deposit.items]
+            if (addDeliveryAddOn) invoiceItems.push({ price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF, quantity: 1 })
 
             // Tell Stripe to perform the swap and charge the prorated amount immediately.
             // Because we use 'always_invoice', Stripe generates an invoice right now.
-            // This invoice will automatically sweep up the pending $25 invoiceItem we staged above and charge it all together!
-            await stripe.subscriptions.update(stripeSubscriptionId, {
+            const updatedSubscription = await stripe.subscriptions.update(stripeSubscriptionId, {
                 items: itemsToUpdate,
-                proration_behavior: 'always_invoice', 
+                add_invoice_items: invoiceItems,
+                proration_behavior: 'always_invoice',
+                payment_behavior: 'error_if_incomplete',
+                expand: ['latest_invoice'],
+                ...(Number.isSafeInteger(prorationDate) ? { proration_date: prorationDate } : {}),
             })
-        } else if (deliveryAddOn) {
+            const invoice = updatedSubscription.latest_invoice
+            const previousInvoiceId = typeof subscription.latest_invoice === 'string' ? subscription.latest_invoice : subscription.latest_invoice?.id
+            if (!invoice || typeof invoice === 'string' || invoice.id === previousInvoiceId || invoice.status !== 'paid') {
+                throw new Error('The upgrade invoice has not been paid. No boxes or security deposit were added to your account.')
+            }
+        } else if (addDeliveryAddOn) {
             // If they didn't add boxes (so the 'always_invoice' above didn't run), we need to manually generate an invoice
             // to sweep up and charge that pending $25 invoiceItem we staged in step 1.
             const invoice = await stripe.invoices.create({
                 customer: existingSub.stripe_customer_id,
                 auto_advance: true,
                 collection_method: 'charge_automatically',
+                pending_invoice_items_behavior: 'include',
                 description: 'Delivery Add-On Initial Fee'
             });
+            await stripe.invoices.finalizeInvoice(invoice.id);
             await stripe.invoices.pay(invoice.id);
         }
 
         // 3. Update the Supabase Subscriptions Table
-        await supabaseAdmin
+        const { error: updateError } = await supabaseAdmin
             .from('subscriptions')
             .update({
-                number_of_small_boxes: existingSub.number_of_small_boxes + smallBoxesAdded,
-                number_of_large_boxes: existingSub.number_of_large_boxes + largeBoxesAdded,
+                number_of_small_boxes: newCounts.small,
+                number_of_medium_boxes: newCounts.medium,
+                number_of_large_boxes: newCounts.large,
+                number_of_extra_large_boxes: newCounts.xlarge,
+                total_security_deposit_cents: totalDepositCents,
                 delivery_add_on: deliveryAddOn ? true : existingSub.delivery_add_on,
                 updated_at: new Date().toISOString()
             })
             .eq('user_id', userId)
 
+        if (updateError) throw updateError
+
         // 4. Log the physical delivery task in the Orders table ONLY if boxes were ordered
-        if (smallBoxesAdded > 0 || largeBoxesAdded > 0) {
+        if (hasBoxesAdded) {
         const { data: newOrder, error: orderError } = await supabaseAdmin
             .from('orders')
             .insert([{
@@ -119,6 +146,7 @@ export async function POST(request: Request) {
                 state: logistics.state || null,
                 zip_code: logistics.zip || null,
                 signature_required: logistics.signatureRequired ? true : false,
+                pickup_name: logistics.pickupName || null,
             }])
             .select('order_id')
             .single()
@@ -134,27 +162,52 @@ export async function POST(request: Request) {
                 subscription_id: existingSub.subscription_id,
                 size: 'Small',
                 status: 'Empty_Inventory',
-                customer_name: 'Box ' + (i + 1),
-                admin_name: 'Box ' + (i + 1),
+                customer_name: 'Small Box ' + (i + 1),
+                admin_name: 'Small Box ' + (i + 1),
                 qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}` // The exact URL the scanner will hit
             })
         }
 
-        /*
+        for (let i = 0; i < mediumBoxesAdded; i++) {
+             const newBoxId = randomUUID()
+             boxesToInsert.push({
+                 box_id: newBoxId,
+                 user_id: userId,
+                 subscription_id: existingSub.subscription_id,
+                 size: 'Medium',
+                 status: 'Empty_Inventory',
+                 customer_name: 'Medium Box ' + (i + 1),
+                 admin_name: 'Medium Box ' + (i + 1),
+                 qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
+             })
+         }
+
         for (let i = 0; i < largeBoxesAdded; i++) {
-            const newBoxId = randomUUID()
-            boxesToInsert.push({
-                box_id: newBoxId,
-                user_id: userId,
-                subscription_id: existingSub.subscription_id,
-                size: 'Large',
-                status: 'Empty_Inventory',
-                customer_name: 'Large Box ' + (i + 1),
-                admin_name: 'Large Box ' + (i + 1),
-                qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
-            })
-        }
-        */
+             const newBoxId = randomUUID()
+             boxesToInsert.push({
+                 box_id: newBoxId,
+                 user_id: userId,
+                 subscription_id: existingSub.subscription_id,
+                 size: 'Large',
+                 status: 'Empty_Inventory',
+                 customer_name: 'Large Box ' + (i + 1),
+                 admin_name: 'Large Box ' + (i + 1),
+                 qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
+             })
+         }
+        for (let i = 0; i < xlargeBoxesAdded; i++) {
+             const newBoxId = randomUUID()
+             boxesToInsert.push({
+                 box_id: newBoxId,
+                 user_id: userId,
+                 subscription_id: existingSub.subscription_id,
+                 size: 'Extra Large',
+                 status: 'Empty_Inventory',
+                 customer_name: 'XL Box ' + (i + 1),
+                 admin_name: 'XL Box ' + (i + 1),
+                 qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
+             })
+         }
 
         // Bulk insert all boxes at once
         if (boxesToInsert.length > 0) {

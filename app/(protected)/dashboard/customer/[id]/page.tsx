@@ -167,7 +167,7 @@ export default function AdminCustomerProfilePage() {
                                     >
                                         <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
                                             <img
-                                                src={(box.size || '').toLowerCase().includes('large') ? "/assets/Images/36 x 24 x 16 box.png" : "/assets/New_Box.png"}
+                                                src="/assets/New_Box.png"
                                                 alt={`${box.size || 'Small'} Box`}
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />

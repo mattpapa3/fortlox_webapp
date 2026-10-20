@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
+import { buildBoxItemUpdates, getBoxPriceItems } from '@/utils/boxPricing'
+import { countBoxesBySize, remainingSubscriptionCounts } from '@/utils/boxSizes'
 import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })
@@ -10,59 +12,28 @@ const supabaseAdmin = createClient(
     process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-const calculatePricingLogic = (boxes: any[]) => {
-
-    let small = 0;
-    let large = 0;
-
-    // 1. Count the boxes
-    boxes.forEach((box: any) => {
-        if (box.size === 'Small') small++
-        if (box.size === 'Large') large++
-    })
-
-    let items: any[] = []
-
-    if (small == 3 && large == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_SMALL, quantity: 1 })
-    }
-    else if (small == 6 && large == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_SMALL, quantity: 1 })
-    }
-    else if (small == 12 && large == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_SMALL, quantity: 1 })
-    }
-    else if (small > 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_SMALL_BOX, quantity: small })
-    }
-
-    if (large == 3 && small == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_LARGE, quantity: 1 })
-    }
-    else if (large == 6 && small == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_LARGE, quantity: 1 })
-    }
-    else if (large == 12 && small == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_LARGE, quantity: 1 })
-    }
-    else if (large > 0) {
-        items.push({
-            priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_LARGE_BOX,
-            quantity: large
-        })
-    }
-
-    return items
-}
-
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { userId, selectedBoxes, logistics, sessionId } = body
+        const { userId, selectedBoxes: requestedBoxes, logistics, sessionId } = body
 
-        if (!userId || !selectedBoxes || selectedBoxes.length === 0) {
+        if (!userId || !Array.isArray(requestedBoxes) || requestedBoxes.length === 0) {
             throw new Error("Missing required data.")
         }
+
+        // Read ownership, size, and status from the database before changing assignments.
+        const selectedBoxIds = [...new Set(requestedBoxes.map((box: any) => box.box_id))]
+        const { data: allUserBoxes, error: countError } = await supabaseAdmin
+            .from('boxes')
+            .select('*')
+            .eq('user_id', userId)
+        if (countError || !allUserBoxes) throw new Error('Could not verify total box count.')
+        const selectedBoxes = allUserBoxes.filter(box => selectedBoxIds.includes(box.box_id))
+        if (selectedBoxes.length !== selectedBoxIds.length) {
+            return NextResponse.json({ error: 'One or more selected boxes do not belong to this customer.' }, { status: 400 })
+        }
+        const keepingBoxes = allUserBoxes.filter(box => !selectedBoxIds.includes(box.box_id))
+        const isFullCancellation = keepingBoxes.length === 0
 
         // --- SECURITY CHECK ---
         if (sessionId) {
@@ -92,6 +63,15 @@ export async function POST(request: Request) {
         }
         // ----------------------
 
+        const boxesForNewOrders = selectedBoxes
+            .filter((box: any) => box.status !== 'Empty_Inventory')
+            .map((box: any) => box?.box_id)
+            .filter((boxId: unknown): boxId is string => typeof boxId === 'string' && boxId.length > 0)
+        const boxesInActiveOrders = await findBoxesInActiveOrders(supabaseAdmin, userId, boxesForNewOrders)
+        if (boxesInActiveOrders.length > 0) {
+            return NextResponse.json({ error: BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE }, { status: 409 })
+        }
+
         // 0. Process Empty Inventory Boxes immediately
         const emptyBoxes = selectedBoxes.filter((b: any) => b.status === 'Empty_Inventory')
         if (emptyBoxes.length > 0) {
@@ -102,45 +82,30 @@ export async function POST(request: Request) {
                 .from('boxes')
                 .update({
                     user_id: null,
+                    subscription_id: null,
                     customer_name: null,
                     updated_at: new Date().toISOString()
                 })
                 .in('box_id', emptyBoxIds)
 
-            // Update local subscription numbers
-            const small_boxes = emptyBoxes.filter((b: any) => b.size === 'Small').length
-            const large_boxes = emptyBoxes.filter((b: any) => b.size === 'Large').length
-
-            const { data: subscription } = await supabaseAdmin
+            const { data: subscription, error: subscriptionError } = await supabaseAdmin
                 .from('subscriptions')
-                .select('number_of_large_boxes, number_of_small_boxes')
+                .select('number_of_small_boxes, number_of_medium_boxes, number_of_large_boxes, number_of_extra_large_boxes')
                 .eq('user_id', userId)
                 .single()
-
-            if (subscription) {
-                const newLarge = Math.max(0, (subscription.number_of_large_boxes || 0) - large_boxes)
-                const newSmall = Math.max(0, (subscription.number_of_small_boxes || 0) - small_boxes)
-
-
-                // If subscription is totally empty, cancel all pending orders for this user
-                if (newLarge === 0 && newSmall === 0) {
-                    await supabaseAdmin
-                        .from('orders')
-                        .update({
-                            status: 'Cancelled',
-                            updated_at: new Date().toISOString()
-                        })
-                        .eq('user_id', userId)
-                        .not('status', 'in', '("Completed","Cancelled","In Transit")')
-
-                    await supabaseAdmin
-                        .from('subscriptions')
-                        .update({
-                            number_of_large_boxes: newLarge,
-                            number_of_small_boxes: newSmall
-                        })
-                        .eq('user_id', userId)
-                }
+            if (subscriptionError || !subscription) throw new Error('Could not update subscription quantities.')
+            const remaining = remainingSubscriptionCounts(subscription, emptyBoxes)
+            const { error: quantitiesError } = await supabaseAdmin
+                .from('subscriptions')
+                .update({ ...remaining, updated_at: new Date().toISOString() })
+                .eq('user_id', userId)
+            if (quantitiesError) throw quantitiesError
+            if (Object.values(remaining).every(quantity => quantity === 0)) {
+                await supabaseAdmin
+                    .from('orders')
+                    .update({ status: 'Cancelled', updated_at: new Date().toISOString() })
+                    .eq('user_id', userId)
+                    .not('status', 'in', '("Completed","Cancelled","In Transit")')
             }
 
             // 3. Remove these boxes from any pending orders
@@ -189,15 +154,6 @@ export async function POST(request: Request) {
                     }
                 }
             }
-        }
-
-        const boxesForNewOrders = selectedBoxes
-            .filter((box: any) => box.status !== 'Empty_Inventory')
-            .map((box: any) => box?.box_id)
-            .filter((boxId: unknown): boxId is string => typeof boxId === 'string' && boxId.length > 0)
-        const boxesInActiveOrders = await findBoxesInActiveOrders(supabaseAdmin, userId, boxesForNewOrders)
-        if (boxesInActiveOrders.length > 0) {
-            return NextResponse.json({ error: BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE }, { status: 409 })
         }
 
         // 1. Fetch current subscription data
@@ -269,29 +225,18 @@ export async function POST(request: Request) {
 
         // 4. Link the Boxes to the Orders
         const orderBoxesToInsert = []
-        for (const box of selectedBoxes) {
+        for (const box of selectedBoxes.filter(box => box.status !== 'Empty_Inventory')) {
             if (retrievalOrderId && box.status === 'In Storage') orderBoxesToInsert.push({ order_id: retrievalOrderId, box_id: box.box_id })
             if (intakeOrderId) orderBoxesToInsert.push({ order_id: intakeOrderId, box_id: box.box_id })
         }
 
-        if (intakeOrderId) {
+        if (orderBoxesToInsert.length > 0) {
             const { error: joinError } = await supabaseAdmin
                 .from('order_boxes')
                 .insert(orderBoxesToInsert)
 
             if (joinError) throw new Error("Failed to link boxes to return orders.")
         }
-
-        // 5. Check how many total boxes the user currently owns
-        const { data: allUserBoxes, error: countError } = await supabaseAdmin
-            .from('boxes')
-            .select('box_id, size')
-            .eq('user_id', userId)
-
-        if (countError) throw new Error("Could not verify total box count.")
-
-        const totalBoxesCount = allUserBoxes.length
-        const isFullCancellation = selectedBoxes.length >= totalBoxesCount
 
         if (isFullCancellation) {
             // FULL CANCELLATION: Terminate at the end of the month
@@ -310,41 +255,10 @@ export async function POST(request: Request) {
         } else {
             // --- PARTIAL DOWNGRADE
 
-            // 1. Identify exactly which boxes the user is KEEPING
-            const selectedBoxIds = selectedBoxes.map((b: any) => b.box_id)
-            const keepingBoxes = allUserBoxes.filter(box => !selectedBoxIds.includes(box.box_id))
-
-            const newItems = calculatePricingLogic(keepingBoxes)
-
-            const itemsToUpdate: any[] = []
+            const newItems = getBoxPriceItems(countBoxesBySize(keepingBoxes))
 
             const stripeSub = await stripe.subscriptions.retrieve(subData.stripe_subscription_id)
-
-            const oldItems = stripeSub.items.data;
-            const newItemsList = [...newItems];
-
-            oldItems.forEach(oldItem => {
-                if (newItemsList.length > 0) {
-                    const newItem = newItemsList.shift();
-                    itemsToUpdate.push({
-                        id: oldItem.id,
-                        price: newItem.priceId,
-                        quantity: newItem.quantity
-                    });
-                } else {
-                    itemsToUpdate.push({
-                        id: oldItem.id,
-                        deleted: true
-                    });
-                }
-            });
-
-            newItemsList.forEach((newItem: any) => {
-                itemsToUpdate.push({
-                    price: newItem.priceId,
-                    quantity: newItem.quantity
-                });
-            });
+            const itemsToUpdate = buildBoxItemUpdates(stripeSub.items.data, newItems)
 
             // 5. Push to Stripe with NO PRORATION
             await stripe.subscriptions.update(subData.stripe_subscription_id, {

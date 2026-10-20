@@ -484,7 +484,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             className="p-4 flex flex-col items-center justify-center aspect-square text-center w-full h-full"
                                         >
                                             <img
-                                                src={box.size === 'Large' ? '/assets/Images/36 x 24 x 16 box.png' : '/assets/New_Box.png'}
+                                                src="/assets/New_Box.png"
                                                 alt={box.customer_name || `${box.size} Box`}
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />
@@ -673,7 +673,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                     className={`group cursor-pointer p-3 border rounded text-center transition flex flex-col items-center justify-center ${selectedBoxes.includes(box.box_id) ? 'border-[#2563eb] bg-[#eff6ff] shadow-inner' : 'border-[#d9dfda] hover:border-[#2563eb]'}`}
                                                 >
                                                     <img
-                                                        src={box.size === 'Large' ? '/assets/Images/36 x 24 x 16 box.png' : '/assets/New_Box.png'}
+                                                        src="/assets/New_Box.png"
                                                         alt={`${box.size} Box`}
                                                         className="h-16 w-auto mb-2 object-contain group-hover:scale-110 transition-transform mx-auto"
                                                     />

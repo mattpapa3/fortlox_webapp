@@ -5,6 +5,7 @@ import { isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
+import { BOX_SIZES, getSubscriptionBoxCounts, monthlyBoxTotal, securityDepositTotalCents, totalBoxes } from '@/utils/boxSizes'
 
 export default function OrdersPage() {
     const router = useRouter()
@@ -13,7 +14,7 @@ export default function OrdersPage() {
         process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
     )
 
-    const [previewData, setPreviewData] = useState<{ amountDueToday: string, nextMonthTotal: string } | null>(null)
+    const [previewData, setPreviewData] = useState<{ amountDueToday: string, nextMonthTotal: string, securityDeposit: string } | null>(null)
     const [isProcessing, setIsProcessing] = useState(false)
     const [upgradePayload, setUpgradePayload] = useState<any>(null) // Stores the cart data while they look at the modal
 
@@ -24,7 +25,9 @@ export default function OrdersPage() {
 
     // Order State
     const [smallBoxes, setSmallBoxes] = useState(0)
+    const [mediumBoxes, setMediumBoxes] = useState(0)
     const [largeBoxes, setLargeBoxes] = useState(0)
+    const [xlargeBoxes, setXlargeBoxes] = useState(0)
     const [deliveryAddOn, setDeliveryAddOn] = useState(false)
     const [transportMethod, setTransportMethod] = useState<'Fort Lox' | 'Customer'>('Fort Lox')
 
@@ -40,33 +43,15 @@ export default function OrdersPage() {
 
     const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string }[]>([])
 
-    const PRICE_SMALL_BOX = 20
-    const PRICE_LARGE_BOX = 30
     const PRICE_DELIVERY_ADDON = 25
-
-    // Bundle Pricing Mapping
-    const BUNDLES = {
-        small: { 3: 54, 6: 96, 12: 180 },
-        large: { 3: 75, 6: 150, 12: 275 }
-    }
-
-    const isMixed = smallBoxes > 0 && largeBoxes > 0
-    const hasBoxes = smallBoxes > 0 || largeBoxes > 0
-    let activeBundleName = null
-    let currentTotal = 0
-    const subtotal = (smallBoxes * PRICE_SMALL_BOX) + (largeBoxes * PRICE_LARGE_BOX) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
-
-    if (!isMixed && smallBoxes > 0 && BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small]) {
-        activeBundleName = `${smallBoxes} Box Bundle`
-        currentTotal = BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small] + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
-    }
-    // else if (!isMixed && largeBoxes > 0 && BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large]) {
-    //     activeBundleName = `${largeBoxes} Large Box Bundle`
-    //     currentTotal = BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large] + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
-    // } 
-    else {
-        currentTotal = subtotal
-    }
+    const boxCounts = { small: smallBoxes, medium: mediumBoxes, large: largeBoxes, xlarge: xlargeBoxes }
+    const boxSetters = { small: setSmallBoxes, medium: setMediumBoxes, large: setLargeBoxes, xlarge: setXlargeBoxes }
+    const boxOptions = BOX_SIZES.map(size => ({ ...size, quantity: boxCounts[size.key], setQuantity: boxSetters[size.key] }))
+    const hasBoxes = totalBoxes(boxCounts) > 0
+    const canCheckout = hasBoxes || (Boolean(currentSubscription) && deliveryAddOn)
+    const currentTotal = monthlyBoxTotal(boxCounts) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
+    const securityDeposit = securityDepositTotalCents(boxCounts) / 100
+    const totalDue = currentTotal + securityDeposit
 
     const confirmAndPayUpgrade = async () => {
         setIsProcessing(true)
@@ -77,11 +62,14 @@ export default function OrdersPage() {
                 body: JSON.stringify(upgradePayload),
             })
             const data = await response.json()
+            if (!response.ok || !data.success) throw new Error(data.error || "Unable to update your plan.")
             if (data.success) {
                 router.push('/dashboard?upgrade=success')
             }
         } catch (error) {
             console.error("Upgrade failed", error)
+            alert(error instanceof Error ? error.message : "Unable to update your plan.")
+        } finally {
             setIsProcessing(false)
         }
     }
@@ -138,10 +126,6 @@ export default function OrdersPage() {
         fetchBookedSlots()
     }, [supabase])
 
-    const calculateTotal = () => {
-        return (smallBoxes * PRICE_SMALL_BOX) + (largeBoxes * PRICE_LARGE_BOX) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
-    }
-
     const handleCheckout = async (e: React.FormEvent) => {
         e.preventDefault()
 
@@ -156,54 +140,33 @@ export default function OrdersPage() {
             return
         }
 
-        // 1. Calculate the GRAND TOTAL (Existing Boxes + New Cart Boxes)
-        const existingSmall = currentSubscription?.number_of_small_boxes || 0
-        const existingLarge = currentSubscription?.number_of_large_boxes || 0
-
-        const grandTotalSmall = existingSmall + smallBoxes
-        const grandTotalLarge = existingLarge + largeBoxes
-
-        if (grandTotalSmall === 0 && grandTotalLarge === 0) {
-            return alert('You must select at least one box to checkout. You cannot purchase the delivery add-on by itself for a new subscription.');
+        const existing = getSubscriptionBoxCounts(currentSubscription)
+        const totals = { small: existing.small + smallBoxes, medium: existing.medium + mediumBoxes, large: existing.large + largeBoxes, xlarge: existing.xlarge + xlargeBoxes }
+        if (!canCheckout || totalBoxes(totals) === 0) {
+            return alert('Select at least one box, or add delivery to your existing plan.')
         }
-
-        // 2. Check if the Grand Total breaks the bundle rule
-        const isGrandTotalMixed = grandTotalSmall > 0 && grandTotalLarge > 0
-
-        // Determine which Stripe Price IDs to send based on your bundle logic
-        let checkoutItems = []
-
-        // Determine what the new bundle state is for the Grand Total
-        let grandTotalBundleName = null;
-        if (!isGrandTotalMixed && grandTotalSmall > 0 && BUNDLES.small[grandTotalSmall as keyof typeof BUNDLES.small]) {
-            grandTotalBundleName = `${grandTotalSmall} Box Bundle`;
+        const prices = {
+            small: process.env.NEXT_PUBLIC_STRIPE_PRICE_SMALL_BOX,
+            medium: process.env.NEXT_PUBLIC_STRIPE_PRICE_MEDIUM_BOX,
+            large: process.env.NEXT_PUBLIC_STRIPE_PRICE_LARGE_BOX,
+            xlarge: process.env.NEXT_PUBLIC_STRIPE_PRICE_XLARGE_BOX,
         }
-        // else if (!isGrandTotalMixed && grandTotalLarge > 0 && BUNDLES.large[grandTotalLarge as keyof typeof BUNDLES.large]) {
-        //     grandTotalBundleName = `${grandTotalLarge} Large Box Bundle`;
-        // }
+        const checkoutItems = BOX_SIZES.filter(size => totals[size.key] > 0).map(size => ({ priceId: prices[size.key], quantity: totals[size.key] }))
+        if (checkoutItems.some(item => !item.priceId)) return alert('A selected box size is not configured for checkout yet.')
 
-        if (grandTotalBundleName) {
-            if (grandTotalBundleName === '3 Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_SMALL, quantity: 1 })
-            else if (grandTotalBundleName === '6 Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_SMALL, quantity: 1 })
-            else if (grandTotalBundleName === '12 Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_SMALL, quantity: 1 })
-            // else if (grandTotalBundleName === '3 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_LARGE, quantity: 1 })
-            // else if (grandTotalBundleName === '6 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_LARGE, quantity: 1 })
-            // else if (grandTotalBundleName === '12 Large Box Bundle') checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_LARGE, quantity: 1 })
-        } else {
-            // If it's custom, send the custom Price IDs multiplied by quantities
-            if (grandTotalSmall > 0) checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_SMALL_BOX, quantity: grandTotalSmall })
-            if (grandTotalLarge > 0) checkoutItems.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_LARGE_BOX, quantity: grandTotalLarge })
-        }
         const payload = {
             userId: user.id,
             stripeSubscriptionId: currentSubscription?.stripe_subscription_id,
             newItems: checkoutItems,
             smallBoxesAdded: smallBoxes,
+            mediumBoxesAdded: mediumBoxes,
             largeBoxesAdded: largeBoxes,
+            xlargeBoxesAdded: xlargeBoxes,
             logistics: { transportMethod, scheduledDate, scheduledTime, street, city, state, zip, signatureRequired: true, pickupName },
             deliveryAddOn
         }
 
+        setIsProcessing(true)
         try {
             if (currentSubscription?.stripe_subscription_id) {
                 // EXISTING CUSTOMER: Send to our new Upgrade Route
@@ -219,8 +182,10 @@ export default function OrdersPage() {
                 })
 
                 const data = await response.json()
+                if (!response.ok || !data.success) throw new Error(data.error || "Unable to preview this update.")
                 if (data.success) {
-                    setPreviewData({ amountDueToday: data.amountDueToday, nextMonthTotal: data.nextMonthTotal })
+                    setUpgradePayload({ ...payload, prorationDate: data.prorationDate })
+                    setPreviewData({ amountDueToday: data.amountDueToday, nextMonthTotal: data.nextMonthTotal, securityDeposit: data.securityDeposit })
                 }
                 setIsProcessing(false)
 
@@ -244,12 +209,16 @@ export default function OrdersPage() {
                             pickupName: transportMethod === 'Customer' ? pickupName : null
                         },
                         smallBoxes,
+                        mediumBoxes,
                         largeBoxes,
+                        xlargeBoxes,
                         deliveryAddOn
                     }),
                 })
 
                 const data = await response.json()
+
+                if (!response.ok || !data.url) throw new Error(data.error || "Unable to start checkout.")
 
                 // Redirect the user to the Stripe Checkout page!
                 if (data.url) {
@@ -259,17 +228,9 @@ export default function OrdersPage() {
         }
         catch (error) {
             console.error("Checkout failed", error)
-        }
-    }
-
-    // Quick Select Handler
-    const applyBundle = (size: 'small' | 'large', qty: number) => {
-        if (size === 'small') {
-            setSmallBoxes(qty)
-            setLargeBoxes(0) // Forces the "exclusive to one size" rule
-        } else {
-            setLargeBoxes(qty)
-            setSmallBoxes(0)
+            alert(error instanceof Error ? error.message : "Checkout failed. Please try again.")
+        } finally {
+            setIsProcessing(false)
         }
     }
 
@@ -287,130 +248,45 @@ export default function OrdersPage() {
             <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'flex', gap: '40px', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'flex-start' }}>
 
                 {/* Left Column */}
-                <div style={{ flex: '1 1 600px', display: 'flex', flexDirection: 'column', gap: '30px' }}>
+                <div style={{ flex: '1 1 600px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '30px' }}>
 
                     {user && currentSubscription && (
                         <div style={{ backgroundColor: 'var(--soft-blue)', border: '1px solid var(--blue-600)', borderRadius: '8px', padding: '24px' }}>
                             <h2 style={{ fontSize: '1.2rem', color: 'var(--blue-900)', marginBottom: '8px', fontWeight: 900, marginTop: 0 }}>Your Current Storage Plan</h2>
                             <p style={{ color: 'var(--muted)', margin: 0 }}>
-                                You currently have <strong style={{ color: 'var(--blue-700)' }}>{currentSubscription.number_of_small_boxes} Boxes</strong>
-                                {/* and <strong style={{ color: 'var(--blue-700)' }}>{currentSubscription.number_of_large_boxes} Large Boxes</strong> */} in storage. Use the menu below to add more boxes to your monthly plan.
+                                Your plan includes {BOX_SIZES.map(size => getSubscriptionBoxCounts(currentSubscription)[size.key] + ' ' + size.label.toLowerCase()).join(', ')} boxes. Add more boxes below.
+
                             </p>
                         </div>
                     )}
 
-                    <div style={{ backgroundColor: '#ffffff', padding: '40px', border: '1px solid var(--line)', borderRadius: '8px', boxShadow: 'var(--shadow)' }}>
+                    <div className="order-builder" style={{ backgroundColor: '#ffffff', border: '1px solid var(--line)', borderRadius: '8px', boxShadow: 'var(--shadow)' }}>
                         <h2 style={{ fontSize: '2.5rem', color: 'var(--blue-900)', marginBottom: '30px', fontWeight: 900, textAlign: 'center', marginTop: 0 }}>Build Your Order</h2>
 
-                        {/* Quick Select Bundle Buttons */}
-                        <div style={{ marginBottom: '40px' }}>
-                            <label style={{ display: 'block', fontSize: '1.2rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '16px' }}>Quick Select Bundles</label>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-                                {/* Small Bundles */}
-                                <button
-                                    type="button"
-                                    onClick={() => applyBundle('small', 3)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
-                                >
-                                    <img src="/assets/Bin%20Options/Basic%20Bins%20Red.png" alt="3 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
-                                    <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>3 Boxes</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => applyBundle('small', 6)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
-                                >
-                                    <img src="/assets/Bin%20Options/Most%20Popular%20Red.png" alt="6 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
-                                    <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>6 Boxes</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => applyBundle('small', 12)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
-                                >
-                                    <img src="/assets/Bin%20Options/Best%20Value%20Red.png" alt="12 Boxes" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
-                                    <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>12 Boxes</span>
-                                </button>
-
-                                {/* Large Bundles */}
-                                {/*
-                                <button
-                                    type="button"
-                                    onClick={() => applyBundle('large', 3)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '3 Large Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '3 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
-                                >
-                                    <img src="/assets/Bin%20Options/Basic%20Bins%20Large.png" alt="3 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
-                                    <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>3 Large</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => applyBundle('large', 6)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '6 Large Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '6 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
-                                >
-                                    <img src="/assets/Bin%20Options/Most%20Popular%20Large.png" alt="6 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
-                                    <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>6 Large</span>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => applyBundle('large', 12)}
-                                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px 12px', border: activeBundleName === '12 Large Box Bundle' ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '16px', backgroundColor: activeBundleName === '12 Large Box Bundle' ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.03)' }}
-                                >
-                                    <img src="/assets/Bin%20Options/Best%20Value%20Large.png" alt="12 Large" style={{ width: '100%', maxWidth: '80px', height: '80px', objectFit: 'contain' }} />
-                                    <span style={{ fontSize: '1rem', fontWeight: 900, color: 'var(--ink)' }}>12 Large</span>
-                                </button>
-                                */}
-                            </div>
-                        </div>
-
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '40px' }}>
-                            {/* Box Row */}
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', backgroundColor: '#ffffff' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                                    <img
-                                        src="/assets/New_Box.png"
-                                        alt="Box"
-                                        style={{ width: '80px', height: '80px', objectFit: 'contain' }}
-                                    />
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                        <h3 style={{ fontSize: '1.4rem', color: 'var(--ink)', margin: 0, fontWeight: 900 }}>Box</h3>
-                                        {/* <span style={{ color: 'var(--muted)', fontSize: '1rem' }}>24" x 20" x 12"</span> */}
-                                        <span style={{ color: 'var(--blue-700)', fontWeight: 800, fontSize: '1.1rem' }}>${PRICE_SMALL_BOX} / month</span>
-                                    </div>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-                                    <button type="button" onClick={() => setSmallBoxes(Math.max(0, smallBoxes - 1))} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--blue-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>-</button>
-                                    <span style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--ink)' }}>{smallBoxes}</span>
-                                    <button type="button" onClick={() => setSmallBoxes(smallBoxes + 1)} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--blue-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>+</button>
-                                </div>
+                            <div className="order-box-grid" role="group" aria-label="Choose box quantities">
+                                {boxOptions.map(size => (
+                                    <article key={size.key} className={'order-box-option' + (size.quantity > 0 ? ' is-selected' : '')}>
+                                        <div className="order-box-option-header">
+                                            <img src="/assets/New_Box.png" alt={size.label + ' storage box'} />
+                                            <div>
+                                                <h3>{size.label} Box</h3>
+                                                <p className="order-box-dimensions">{size.dimensions} in</p>
+                                                <p className="order-box-price">&#36;{size.monthlyPrice}<span> / month each</span></p>
+                                                <p className="order-box-dimensions">+ &#36;{size.securityDepositCents / 100} one-time deposit per box</p>
+                                            </div>
+                                        </div>
+                                        <div className="order-box-option-footer">
+                                            <span>Quantity</span>
+                                            <div className="box-quantity-controls">
+                                                <button type="button" aria-label={'Remove one ' + size.label.toLowerCase() + ' box'} disabled={size.quantity === 0 || isProcessing} onClick={() => size.setQuantity(quantity => Math.max(0, quantity - 1))}>-</button>
+                                                <output aria-label={size.label + ' box quantity'} aria-live="polite">{size.quantity}</output>
+                                                <button type="button" aria-label={'Add one ' + size.label.toLowerCase() + ' box'} disabled={isProcessing} onClick={() => size.setQuantity(quantity => quantity + 1)}>+</button>
+                                            </div>
+                                        </div>
+                                    </article>
+                                ))}
                             </div>
-
-                            {/* Large Box Row */}
-                            {/* 
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', backgroundColor: '#ffffff' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-                                    <img
-                                        src="/assets/Images/36 x 24 x 16 box.png"
-                                        alt="Large Box"
-                                        style={{ width: '80px', height: '80px', objectFit: 'contain' }}
-                                    />
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                        <h3 style={{ fontSize: '1.4rem', color: 'var(--ink)', margin: 0, fontWeight: 900 }}>Large Box</h3>
-                                        <span style={{ color: 'var(--muted)', fontSize: '1rem' }}>36" x 24" x 16"</span>
-                                        <span style={{ color: 'var(--blue-700)', fontWeight: 800, fontSize: '1.1rem' }}>${PRICE_LARGE_BOX} / month</span>
-                                    </div>
-                                </div>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-                                    <button type="button" onClick={() => setLargeBoxes(Math.max(0, largeBoxes - 1))} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--blue-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>-</button>
-                                    <span style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--ink)' }}>{largeBoxes}</span>
-                                    <button type="button" onClick={() => setLargeBoxes(largeBoxes + 1)} style={{ background: 'none', border: 'none', fontSize: '2.5rem', color: 'var(--blue-900)', cursor: 'pointer', padding: '0 10px', fontWeight: 300 }}>+</button>
-                                </div>
-                            </div>
-                            */}
 
                             {/* Delivery Add-On Row */}
                             {!currentSubscription?.delivery_add_on && (
@@ -539,14 +415,12 @@ export default function OrdersPage() {
                         <h3 style={{ fontSize: '1.5rem', fontWeight: 900, color: 'var(--blue-900)', margin: '0 0 24px', paddingBottom: '20px', borderBottom: '1px solid var(--line)', marginTop: 0 }}>Order Summary</h3>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '32px' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: '1.1rem' }}>
-                                <span>Boxes ({smallBoxes})</span>
-                                <span>${smallBoxes * PRICE_SMALL_BOX}.00</span>
-                            </div>
-                            {/* <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: '1.1rem' }}>
-                                <span>Large Boxes ({largeBoxes})</span>
-                                <span>${largeBoxes * PRICE_LARGE_BOX}.00</span>
-                            </div> */}
+                            {boxOptions.map(size => (
+                                <div key={size.key} style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', color: 'var(--muted)', fontSize: '1rem' }}>
+                                    <span>{size.label} Boxes ({size.quantity})</span>
+                                    <span>&#36;{(size.quantity * size.monthlyPrice).toFixed(2)}</span>
+                                </div>
+                            ))}
                             {deliveryAddOn && (
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: '1.1rem' }}>
                                     <span>Delivery Add-on</span>
@@ -555,49 +429,33 @@ export default function OrdersPage() {
                             )}
                         </div>
 
-                        {/* Dynamic Bundle Notification Banner */}
-                        {activeBundleName && (
-                            <div style={{
-                                backgroundColor: 'var(--soft-blue)',
-                                color: 'var(--blue-700)',
-                                fontWeight: 800,
-                                padding: '12px',
-                                borderRadius: '6px',
-                                marginBottom: '24px',
-                                fontSize: '0.95rem',
-                                textAlign: 'center',
-                                border: '1px solid var(--blue-500)'
-                            }}>
-                                🎉 {activeBundleName} Applied!
-                            </div>
-                        )}
-
                         {/* Pricing Totals */}
                         <div style={{ display: 'flex', flexDirection: 'column', marginBottom: '32px', paddingTop: '24px', borderTop: '1px solid var(--line)' }}>
-
-                            {/* Show Strike-through Original Price if Bundle is Active */}
-                            {activeBundleName && (
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', color: 'var(--muted)' }}>
-                                    <span style={{ fontSize: '1rem', fontWeight: 800 }}>Regular Price</span>
-                                    <span style={{ fontSize: '1rem', fontWeight: 800, textDecoration: 'line-through' }}>${subtotal}.00</span>
-                                </div>
-                            )}
 
                             {/* Final Total */}
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                 <span style={{ fontSize: '1.2rem', fontWeight: 900, color: 'var(--ink)' }}>Monthly Total</span>
                                 <span style={{ fontSize: '2.2rem', fontWeight: 900, color: 'var(--blue-700)' }}>${currentTotal}.00</span>
                             </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', marginTop: '16px', color: 'var(--muted)' }}>
+                                <span>Security Deposit (one-time)</span>
+                                <span>${securityDeposit.toFixed(2)}</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px', paddingTop: '20px', borderTop: '1px solid var(--line)' }}>
+                                <span style={{ fontSize: '1.2rem', fontWeight: 900, color: 'var(--ink)' }}>Total Due</span>
+                                <span style={{ fontSize: '2rem', fontWeight: 900, color: 'var(--blue-700)' }}>${totalDue.toFixed(2)}</span>
+                            </div>
+                            {currentSubscription && <p style={{ fontSize: '0.85rem', color: 'var(--muted)', margin: '12px 0 0' }}>Your plan update confirmation will show the exact total after prorating this month's subscription charges. The deposit is charged in full.</p>}
                         </div>
 
                         <button
                             type="submit"
                             form="checkout-form"
-                            disabled={(smallBoxes === 0 && largeBoxes === 0) && !deliveryAddOn}
-                            className={((smallBoxes === 0 && largeBoxes === 0) && !deliveryAddOn) ? 'button button-secondary button-large' : 'button button-primary button-large'}
-                            style={{ width: '100%', opacity: ((smallBoxes === 0 && largeBoxes === 0) && !deliveryAddOn) ? 0.6 : 1, cursor: ((smallBoxes === 0 && largeBoxes === 0) && !deliveryAddOn) ? 'not-allowed' : 'pointer', fontSize: '1.1rem' }}
+                            disabled={!canCheckout || isProcessing}
+                            className={canCheckout ? 'button button-primary button-large' : 'button button-secondary button-large'}
+                            style={{ width: '100%', opacity: !canCheckout || isProcessing ? 0.6 : 1, cursor: !canCheckout || isProcessing ? 'not-allowed' : 'pointer', fontSize: '1.1rem' }}
                         >
-                            {'Continue to Checkout'}
+                            {isProcessing ? 'Processing...' : 'Continue to Checkout'}
                         </button>
                     </div>
                 </div>
@@ -607,10 +465,14 @@ export default function OrdersPage() {
                     <div style={{ backgroundColor: '#ffffff', borderRadius: '8px', maxWidth: '450px', width: '100%', padding: '32px', boxShadow: 'var(--shadow)', border: '1px solid var(--line)' }}>
                         <h2 style={{ fontSize: '1.8rem', fontWeight: 900, color: 'var(--blue-900)', margin: '0 0 16px 0' }}>Confirm Plan Update</h2>
                         <p style={{ color: 'var(--muted)', fontSize: '1rem', lineHeight: '1.5', margin: '0 0 24px 0' }}>
-                            Because you are updating your plan halfway through the month, Stripe has calculated the exact prorated difference.
+                            Your total includes prorated subscription charges and a one-time security deposit for the boxes you are adding.
                         </p>
 
                         <div style={{ backgroundColor: 'var(--soft)', padding: '20px', borderRadius: '8px', border: '1px solid var(--line)', marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', fontSize: '0.95rem', color: 'var(--muted)' }}>
+                                <span>Included Security Deposit:</span>
+                                <span>${previewData.securityDeposit}</span>
+                            </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '1.1rem' }}>
                                 <span style={{ fontWeight: 800, color: 'var(--ink)' }}>Due Today:</span>
                                 <span style={{ fontWeight: 900, color: 'var(--blue-700)', fontSize: '1.2rem' }}>${previewData.amountDueToday}</span>

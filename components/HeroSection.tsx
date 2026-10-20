@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { BOX_SIZES } from "@/utils/boxSizes";
+import BoxFitGallery from "@/components/BoxFitGallery";
+import fitStyles from "@/components/BoxFitGallery.module.css";
 
 export default function HeroSection() {
     return (
@@ -98,12 +101,12 @@ export default function HeroSection() {
                     <article className="step-card">
                         <img
                             className="step-image"
-                            src="/assets/Images/fort lox storage service image.jpg"
+                            src="/assets/Images/Fort Lox Box Image.jpg"
                             alt="Fort Lox storage service pickup and delivery"
                             loading="lazy"
                         />
                         <span className="step-number">02</span>
-                        <h3>Activate and organize</h3>
+                        <h3>Record and organize</h3>
                         <p>
                             Record your items on the app and name each box to keep a clean
                             record of what you are storing.
@@ -112,7 +115,7 @@ export default function HeroSection() {
                     <article className="step-card">
                         <img
                             className="step-image"
-                            src="/assets/Images/Fort Lox Box Image.jpg"
+                            src="/assets/Images/fort lox storage service image.jpg"
                             alt="Fort Lox box for organized storage"
                             loading="lazy"
                         />
@@ -132,35 +135,19 @@ export default function HeroSection() {
                 <div className="pricing-intro">
                     <p className="eyebrow">Pricing</p>
                     <h2 id="pricing-title">Flexible storage plan.</h2>
-                    <p>$20 per box /month</p>
+                    <p>Choose your box size and pay a flat monthly price per box.</p>
                 </div>
                 <div className="box-size-grid" aria-label="Fort Lox box size options">
-                    <article className="box-size-card">
-                        <img
-                            className="box-size-image"
-                            src="/assets/New_Box.png"
-                            alt="28 x 20 x 15 Fort Lox box"
-                            loading="lazy"
-                        />
-                        <div className="box-size-copy">
-                            <p className="box-size-label">Standard Lox Box</p>
-                            <h3>28 x 20 x 15</h3>
-                            <p>Holds up to 60 pounds.</p>
-                        </div>
-                    </article>
-                    {/* <article className="box-size-card box-size-card-large">
-                        <img
-                            className="box-size-image"
-                            src="/assets/Images/36 x 24 x 16 box.png"
-                            alt="36 x 24 x 16 Fort Lox box"
-                            loading="lazy"
-                        />
-                        <div className="box-size-copy">
-                            <p className="box-size-label">Large Lox Box</p>
-                            <h3>36 x 24 x 18</h3>
-                            <p>Holds up to 100 pounds.</p>
-                        </div>
-                    </article> */}
+                    {BOX_SIZES.map(size => (
+                        <article key={size.key} className="box-size-card">
+                            <img className="box-size-image" src="/assets/New_Box.png" alt={size.label + ' Fort Lox storage box'} loading="lazy" />
+                            <div className="box-size-copy">
+                                <h3>{size.label}</h3>
+                                <p className="box-size-dimensions">{size.dimensions} in</p>
+                                <p>&#36;{size.monthlyPrice} per box / month</p>
+                            </div>
+                        </article>
+                    ))}
                 </div>
                 <div className="perk-row" aria-label="Included perks">
                     <div className="perk">
@@ -179,537 +166,17 @@ export default function HeroSection() {
                     </div>
                 </div>
             </section>
-            <section className="section section-white" aria-labelledby="bundle-title">
-                <div className="section-heading">
-                    <p className="eyebrow">Bundle &amp; Save</p>
-                    <h2 id="bundle-title">More boxes. More savings.</h2>
-                    <p>
-                        Choose a plan that matches how much you need to store.
-                    </p>
-                </div>
-                <div className="bundle-plan-groups">
-                    <div className="bundle-plan-group" aria-labelledby="small-bundle-title">
-                        <div className="bundle-plan-heading">
-                            <h3 id="small-bundle-title">Box Plans</h3>
-                            <p>28 x 20 x 15 boxes that hold up to 60 pounds.</p>
-                        </div>
-                        <div className="bundle-grid">
-                            <article className="bundle-card">
-                                <img
-                                    className="bundle-image"
-                                    src="/assets/New_Box.png"
-                                    alt="24 x 20 x 12 Fort Lox box"
-                                    loading="lazy"
-                                />
-                                <div>
-                                    <h3>1 Box</h3>
-                                    <p className="bundle-sub">
-                                        A simple starter option for one focused storage need.
-                                    </p>
-                                </div>
-                                <div className="bundle-price">
-                                    <strong>$20</strong>
-                                    <span>per month</span>
-                                </div>
-                                <Link
-                                    className="button button-primary"
-                                    href="/orders"
-                                >
-                                    Order Single
-                                </Link>
-                            </article>
-                            <article className="bundle-card">
-                                <img
-                                    className="bundle-image"
-                                    src="/assets/Bin Options/Basic Bins Red.png"
-                                    alt="Three Fort Lox storage boxes"
-                                    loading="lazy"
-                                />
-                                <div>
-                                    <h3>3 Boxes</h3>
-                                    <p className="bundle-sub">
-                                        Small closets, seasonal gear, and extra linens.
-                                    </p>
-                                </div>
-                                <div className="bundle-price">
-                                    <strong>$54</strong>
-                                    <span>per month</span>
-                                </div>
-                                <Link
-                                    className="button button-primary"
-                                    href="/orders"
-                                >
-                                    Order 3-Pack
-                                </Link>
-                            </article>
-                            <article className="bundle-card bundle-card-featured">
-                                <span className="badge">Most Popular</span>
-                                <img
-                                    className="bundle-image"
-                                    src="/assets/Bin Options/Most Popular Red.png"
-                                    alt="Six Fort Lox storage boxes"
-                                    loading="lazy"
-                                />
-                                <div>
-                                    <h3>6 Boxes</h3>
-                                    <p className="bundle-sub">
-                                        A stronger fit for apartments, families, and refresh projects.
-                                    </p>
-                                </div>
-                                <div className="bundle-price">
-                                    <strong>$96</strong>
-                                    <span>per month</span>
-                                </div>
-                                <Link
-                                    className="button button-primary"
-                                    href="/orders"
-                                >
-                                    Order 6-Pack
-                                </Link>
-                            </article>
-                            <article className="bundle-card">
-                                <span className="badge badge-value">Best Value</span>
-                                <img
-                                    className="bundle-image"
-                                    src="/assets/Bin Options/Best Value Red.png"
-                                    alt="Twelve Fort Lox storage boxes"
-                                    loading="lazy"
-                                />
-                                <div>
-                                    <h3>12 Boxes</h3>
-                                    <p className="bundle-sub">
-                                        Perfect for home storage cycles.
-                                    </p>
-                                </div>
-                                <div className="bundle-price">
-                                    <strong>$180</strong>
-                                    <span>per month</span>
-                                </div>
-                                <Link
-                                    className="button button-primary"
-                                    href="/orders"
-                                >
-                                    Order 12-Pack
-                                </Link>
-                            </article>
-                        </div>
-                    </div>
-                    {/*
-                    <div className="bundle-plan-group" aria-labelledby="large-bundle-title">
-                        <div className="bundle-plan-heading">
-                            <p className="eyebrow">Large Boxes</p>
-                            <h3 id="large-bundle-title">Large Box Plans</h3>
-                            <p>36 x 24 x 18 boxes that hold up to 100 pounds.</p>
-                        </div>
-                        <div className="bundle-grid">
-                            <article className="bundle-card">
-                                <img
-                                    className="bundle-image"
-                                    src="/assets/Images/36 x 24 x 16 box.png"
-                                    alt="24 x 20 x 12 Fort Lox box"
-                                    loading="lazy"
-                                />
-                                <div>
-                                    <h3>1 Large Box</h3>
-                                    <p className="bundle-sub">
-                                        A simple starter option for one focused storage need.
-                                    </p>
-                                </div>
-                                <div className="bundle-price">
-                                    <strong>$30</strong>
-                                    <span>per month</span>
-                                </div>
-                                <Link
-                                    className="button button-primary"
-                                    href="/orders"
-                                >
-                                    Order Single
-                                </Link>
-                            </article>
-                            <article className="bundle-card">
-                                <img
-                                    className="bundle-image"
-                                    src="/assets/Bin Options/Basic Bins Large.jpeg"
-                                    alt="Three Fort Lox storage boxes"
-                                    loading="lazy"
-                                />
-                                <div>
-                                    <h3>3 Large Boxes</h3>
-                                    <p className="bundle-sub">
-                                        Small closets, seasonal gear, and extra linens.
-                                    </p>
-                                </div>
-                                <div className="bundle-price">
-                                    <strong>$75</strong>
-                                    <span>per month</span>
-                                </div>
-                                <Link
-                                    className="button button-primary"
-                                    href="/orders"
-                                >
-                                    Order 3-Pack
-                                </Link>
-                            </article>
-                            <article className="bundle-card bundle-card-featured">
-                                <span className="badge">Most Popular</span>
-                                <img
-                                    className="bundle-image"
-                                    src="/assets/Bin Options/Most Popular Large.jpeg"
-                                    alt="Six Fort Lox storage boxes"
-                                    loading="lazy"
-                                />
-                                <div>
-                                    <h3>6 Large Boxes</h3>
-                                    <p className="bundle-sub">
-                                        A stronger fit for apartments, families, and refresh projects.
-                                    </p>
-                                </div>
-                                <div className="bundle-price">
-                                    <strong>$150</strong>
-                                    <span>per month</span>
-                                </div>
-                                <Link
-                                    className="button button-primary"
-                                    href="/orders"
-                                >
-                                    Order 6-Pack
-                                </Link>
-                            </article>
-                            <article className="bundle-card">
-                                <span className="badge badge-value">Best Value</span>
-                                <img
-                                    className="bundle-image"
-                                    src="/assets/Bin Options/Best Value Large.jpeg"
-                                    alt="Twelve Fort Lox storage boxes"
-                                    loading="lazy"
-                                />
-                                <div>
-                                    <h3>12 Large Boxes</h3>
-                                    <p className="bundle-sub">
-                                        The roomiest option for whole-home storage cycles.
-                                    </p>
-                                </div>
-                                <div className="bundle-price">
-                                    <strong>$275</strong>
-                                    <span>per month</span>
-                                </div>
-                                <Link
-                                    className="button button-primary"
-                                    href="/orders"
-                                >
-                                    Order 12-Pack
-                                </Link>
-                            </article>
-                        </div>
-                    </div>
-                    */}
-                </div>
-            </section>
             <section
-                className="section fit-section"
+                className={fitStyles.section}
                 id="fits"
                 aria-labelledby="fit-title"
             >
-                <div className="section-heading">
-                    <p className="eyebrow">See what fits</p>
-                    <h2 id="fit-title">Even bigger on the inside.</h2>
+                <div className={`pricing-intro ${fitStyles.heading}`}>
+                    <p className="eyebrow">Find your perfect fit</p>
+                    <h2 id="fit-title">See What Fits Inside</h2>
+                    <p>Choose your box size to explore what you can store.</p>
                 </div>
-                <div className="fit-gallery-label">
-                    <p className="eyebrow">Standard Box</p>
-                    <h3>Fits inside the 28 x 20 x 15 Lox Box</h3>
-                </div>
-                <div
-                    className="fit-marquee"
-                    aria-label="Items that fit inside Fort Lox boxes"
-                >
-                    <div className="fit-track">
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/Outdoors.jpg"
-                                alt="Outdoor items stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Outdoor Gear</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/sporting_goods.jpg"
-                                alt="Sporting goods stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Sporting Goods</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/books.jpg"
-                                alt="Books stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Books</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/halloween.jpg"
-                                alt="Halloween decorations stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Holiday Decor</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/kitchen_equip.jpg"
-                                alt="Kitchen equipment stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Kitchen Equipment</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/Seasonal_Clothing.jpg"
-                                alt="Seasonal clothing stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Seasonal Clothing</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/Technology.jpg"
-                                alt="Technology items stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Technology</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/tools.jpg"
-                                alt="Tools stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Tools</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aeiral boxes with items/toys.jpg"
-                                alt="Toys stored in a Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Toys</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/Outdoors.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Outdoor Gear</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/sporting_goods.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Sporting Goods</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/books.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Books</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/halloween.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Holiday Decor</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/kitchen_equip.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Kitchen Equipment</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/Seasonal_Clothing.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Seasonal Clothing</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/Technology.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Technology</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/tools.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Tools</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aeiral boxes with items/toys.jpg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Toys</figcaption>
-                        </figure>
-                    </div>
-                </div>
-                {/* 
-                <div className="fit-gallery-label fit-gallery-label-large">
-                    <p className="eyebrow">Large Box</p>
-                    <h3>Fits inside the 36 x 24 x 18 Lox Box</h3>
-                </div>
-                <div
-                    className="fit-marquee fit-marquee-large"
-                    aria-label="Items that fit inside large Fort Lox boxes"
-                >
-                    <div className="fit-track">
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aerial Large Boxes/Computer Accessories.jpeg"
-                                alt="Computer accessories stored in a large Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Computer Accessories</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aerial Large Boxes/Filming accessories.jpeg"
-                                alt="Filming accessories stored in a large Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Filming Accessories</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aerial Large Boxes/Golf Clubs.jpeg"
-                                alt="Golf clubs stored in a large Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Golf Clubs</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aerial Large Boxes/Lawn Chairs.jpeg"
-                                alt="Lawn chairs stored in a large Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Lawn Chairs</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aerial Large Boxes/Paintings & Frames.jpeg"
-                                alt="Paintings and frames stored in a large Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Paintings &amp; Frames</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aerial Large Boxes/Rugs & Carpets.jpeg"
-                                alt="Rugs and carpets stored in a large Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Rugs &amp; Carpets</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aerial Large Boxes/Snow.jpeg"
-                                alt="Snow gear stored in a large Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Snow Gear</figcaption>
-                        </figure>
-                        <figure className="fit-item">
-                            <img
-                                src="/assets/Aerial Large Boxes/Wrapping Papers.jpeg"
-                                alt="Wrapping papers stored in a large Fort Lox box"
-                                loading="lazy"
-                            />
-                            <figcaption>Wrapping Papers</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aerial Large Boxes/Computer Accessories.jpeg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Computer Accessories</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aerial Large Boxes/Filming accessories.jpeg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Filming Accessories</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aerial Large Boxes/Golf Clubs.jpeg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Golf Clubs</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aerial Large Boxes/Lawn Chairs.jpeg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Lawn Chairs</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aerial Large Boxes/Paintings & Frames.jpeg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Paintings &amp; Frames</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aerial Large Boxes/Rugs & Carpets.jpeg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Rugs &amp; Carpets</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aerial Large Boxes/Snow.jpeg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Snow Gear</figcaption>
-                        </figure>
-                        <figure className="fit-item" aria-hidden="true">
-                            <img
-                                src="/assets/Aerial Large Boxes/Wrapping Papers.jpeg"
-                                alt=""
-                                loading="lazy"
-                            />
-                            <figcaption>Wrapping Papers</figcaption>
-                        </figure>
-                    </div>
-                </div>
-                */}
+                <BoxFitGallery />
             </section>
             <section
                 className="section dashboard-section"

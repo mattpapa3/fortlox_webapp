@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { BOX_SIZES } from '@/utils/boxSizes';
 
 export const metadata = {
   title: 'Storage Service Agreement | Fort Lox Storage',
@@ -98,7 +99,7 @@ export default function StorageAgreementPage() {
           <section id="packages" className={sectionClass}>
             <h2>3. Subscription Packages</h2>
             <p>
-              Fort Lox offers subscription packages that differ by Box size, number of Boxes, term of commitment and price, as described in the app and in Schedule B. Your package is the one shown at checkout. Multi-Box discounts apply as stated at checkout. Fort Lox may add, change or withdraw packages for new orders at any time, and may change the fees under an existing package on at least 30 days&apos; written notice; if you do not accept the new fees you may terminate this Agreement before the new fees take effect by returning your Boxes under Section 14, in which case the prior fees apply through the date of return.
+              Fort Lox offers subscription packages that differ by Box size, number of Boxes, term of commitment and price, as described in the app and in Schedule B. Your package is the one shown at checkout. Fort Lox may add, change or withdraw packages for new orders at any time, and may change the fees under an existing package on at least 30 days&apos; written notice; if you do not accept the new fees you may terminate this Agreement before the new fees take effect by returning your Boxes under Section 14, in which case the prior fees apply through the date of return.
             </p>
           </section>
 
@@ -315,34 +316,18 @@ export default function StorageAgreementPage() {
                 <thead>
                   <tr>
                     <th>Package</th>
-                    <th>Box size and interior dimensions</th>
-                    <th>Maximum packed weight</th>
+                    <th>Box dimensions</th>
                     <th>Monthly fee per Box</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>[Standard]</td>
-                    <td>[__ x __ x __ in]</td>
-                    <td>[__ lbs]</td>
-                    <td>$20.00</td>
-                  </tr>
-                  <tr>
-                    <td>[Large]</td>
-                    <td>[__ x __ x __ in]</td>
-                    <td>[__ lbs]</td>
-                    <td>[$__]</td>
-                  </tr>
-                  <tr>
-                    <td>Multi-Box discount</td>
-                    <td colSpan={2}>[__ or more Boxes]</td>
-                    <td>[__% off each Box]</td>
-                  </tr>
-                  <tr>
-                    <td>Annual package (optional)</td>
-                    <td colSpan={2}>[any size]</td>
-                    <td>[$__ per Box, prepaid]</td>
-                  </tr>
+                  {BOX_SIZES.map(size => (
+                    <tr key={size.key}>
+                      <td>{size.label}</td>
+                      <td>{size.dimensions} in</td>
+                      <td>&#36;{size.monthlyPrice.toFixed(2)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -361,56 +346,36 @@ export default function StorageAgreementPage() {
                 </thead>
                 <tbody>
                   <tr>
-                    <td>Deposit, per Box (replacement cost of Box plus return cost plus administrative fee)</td>
-                    <td>[$__]</td>
+                    <td>One-time security deposit, per Small Box</td>
+                    <td>$15.00 per Box</td>
                   </tr>
                   <tr>
-                    <td>Lock Kit (one-time, required)</td>
-                    <td>[$__]</td>
+                    <td>One-time security deposit, per Medium Box</td>
+                    <td>$25.00 per Box</td>
                   </tr>
                   <tr>
-                    <td>Courier delivery or pickup, per appointment, within delivery area</td>
-                    <td>[$__ flat]</td>
+                    <td>One-time security deposit, per Large Box</td>
+                    <td>$35.00 per Box</td>
                   </tr>
                   <tr>
-                    <td>Missed-appointment fee (courier)</td>
-                    <td>[$__]</td>
+                    <td>One-time security deposit, per Extra Large Box</td>
+                    <td>$50.00 per Box</td>
                   </tr>
                   <tr>
-                    <td>Handling fee for more than four retrievals of one Box in a calendar month</td>
-                    <td>[$__ per retrieval]</td>
+                    <td>Delivery fee</td>
+                    <td>$25.00 per delivery</td>
                   </tr>
                   <tr>
-                    <td>Increased Declared Value surcharge (per $500 above default, per month)</td>
-                    <td>[$__]</td>
+                    <td>Order cancellation fee (more than 24 hours after the order was placed)</td>
+                    <td>$25.00</td>
                   </tr>
                   <tr>
-                    <td>Late fee (payments more than five days late)</td>
-                    <td>[$__ or __%]</td>
+                    <td>Late fee (payment remains unpaid more than five days after its due date)</td>
+                    <td>$10.00</td>
                   </tr>
                   <tr>
-                    <td>Returned payment fee</td>
-                    <td>[$__]</td>
-                  </tr>
-                  <tr>
-                    <td>Administrative fee on default (Section 11)</td>
-                    <td>[$__]</td>
-                  </tr>
-                  <tr>
-                    <td>Return of Box on default, per Box (courier or carrier cost)</td>
-                    <td>[actual cost, estimated $__]</td>
-                  </tr>
-                  <tr>
-                    <td>Box replacement (lost, stolen or damaged beyond repair), by size</td>
-                    <td>[$__ / $__]</td>
-                  </tr>
-                  <tr>
-                    <td>Box cleaning or minor repair</td>
-                    <td>[$__]</td>
-                  </tr>
-                  <tr>
-                    <td>Disposal or removal of Prohibited Items</td>
-                    <td>[actual cost plus $__]</td>
+                    <td>Interest on unpaid late fees, in addition to the late fee</td>
+                    <td>28% per month on unpaid late fees</td>
                   </tr>
                 </tbody>
               </table>

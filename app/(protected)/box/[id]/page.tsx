@@ -380,12 +380,10 @@ export default function BoxPage() {
                                         <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Customer Box Name</p>
                                         <p className="text-lg font-bold text-[#111111]">{box.customer_name || 'Not set'}</p>
                                     </div>
-                                    {/* 
                                     <div>
                                         <p className="text-xs font-extrabold text-[#5f665f] uppercase tracking-wider mb-1">Box Size</p>
-                                        <p className="text-lg font-bold text-[#111111]">{box.size} Box</p>
+                                        <p className="text-lg font-bold text-[#111111]">{box.size || 'Unknown Size'}</p>
                                     </div>
-                                    */}
                                 </div>
 
                                 {/* Controls Form */}
@@ -444,13 +442,9 @@ export default function BoxPage() {
                                             ✏️
                                         </button>
                                     </div>
-                                    {/* 
-                                    {(box.customer_name) && (
-                                        <p className="text-lg text-[#5f665f] font-medium mt-1">
-                                            {box.size} Box
-                                        </p>
-                                    )}
-                                    */}
+                                    <p className="text-lg text-[#5f665f] font-medium mt-1">
+                                        {box.size || 'Unknown Size'}
+                                    </p>
                                     <p className="text-sm font-bold text-[#5f665f] bg-[#eff6ff] px-3 py-1 rounded-full inline-block uppercase tracking-wider" style={{ marginTop: '1.5rem', marginBottom: '1rem' }}>
                                         Status: {box.status === 'With Customer' ? 'With You' : box.status.replace('_', ' ')}
                                     </p>

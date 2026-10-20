@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto';
+import { validateBoxCounts } from '@/utils/boxPricing'
 import { findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 
 export const dynamic = 'force-dynamic';
@@ -99,7 +100,7 @@ export async function POST(request: Request) {
 
         } else if (session.metadata?.type === 'cancel_delivery_request') {
             const { order_id } = session.metadata;
-            
+
             try {
                 const { error: updateError } = await supabaseAdmin
                     .from('orders')
@@ -158,7 +159,7 @@ export async function POST(request: Request) {
                     .single();
 
                 if (orderError) throw orderError;
-                
+
                 // 2. Insert order_boxes for the selected boxes
                 if (selectedBoxesArray.length > 0) {
                     const orderBoxesToInsert = selectedBoxesArray.map((boxId: string) => ({
@@ -204,7 +205,7 @@ export async function POST(request: Request) {
                     const data = await response.json();
                     throw new Error(data.error || 'Failed to process return via webhook');
                 }
-                
+
                 console.log(`Cancellation fee paid and return processed for session ${session.id}`);
             } catch (err: any) {
                 console.error("Error processing return after cancellation fee payment:", err);
@@ -232,13 +233,23 @@ export async function POST(request: Request) {
                     const data = await response.json();
                     throw new Error(data.error || 'Failed to process edit via webhook');
                 }
-                
+
                 console.log(`Edit fee paid and order updated for session ${session.id}`);
             } catch (err: any) {
                 console.error("Error processing edit after edit fee payment:", err);
                 return NextResponse.json({ error: 'Failed to process edit fee' }, { status: 500 });
             }
-        } else {
+        } else if (session.mode === 'subscription' && session.metadata?.order_type === 'New Box') {
+
+            if (session.payment_status !== 'paid') {
+                // Customer credit can settle an invoice without a new card payment.
+                const invoice = session.payment_status === 'no_payment_required' && session.invoice
+                    ? (typeof session.invoice === 'string' ? await stripe.invoices.retrieve(session.invoice) : session.invoice)
+                    : null
+                if (invoice?.status !== 'paid') {
+                    return NextResponse.json({ received: true, skipped: true }, { status: 200 })
+                }
+            }
 
             // Pull out all the data we hid inside the metadata
             const metadata = session.metadata
@@ -248,7 +259,15 @@ export async function POST(request: Request) {
                 const stripeSubId = session.subscription as string
                 const stripeCustomerId = session.customer as string
                 const incSmall = parseInt(metadata.small_boxes_ordered || '0', 10)
+                const incMedium = parseInt(metadata.medium_boxes_ordered || '0', 10)
                 const incLarge = parseInt(metadata.large_boxes_ordered || '0', 10)
+                const incXLarge = parseInt(metadata.xlarge_boxes_ordered || '0', 10)
+                validateBoxCounts({ small: incSmall, medium: incMedium, large: incLarge, xlarge: incXLarge })
+                // Snapshot recorded by our checkout route; older sessions have no deposit.
+                const depositCents = Number(metadata.security_deposit_cents ?? 0)
+                if (!Number.isSafeInteger(depositCents) || depositCents < 0) {
+                    return NextResponse.json({ error: 'Invalid security deposit metadata' }, { status: 400 })
+                }
 
                 // 1. Check for an active existing subscription row
                 const { data: existingSub, error: findError } = await supabaseAdmin
@@ -263,15 +282,22 @@ export async function POST(request: Request) {
                 }
 
                 let sub_id: string;
+                const previousDepositCents = Number(existingSub?.total_security_deposit_cents ?? 0)
+                const totalDepositCents = previousDepositCents + depositCents
+                if (!Number.isSafeInteger(previousDepositCents) || previousDepositCents < 0 || !Number.isSafeInteger(totalDepositCents)) {
+                    return NextResponse.json({ error: 'Invalid subscription security deposit balance' }, { status: 500 })
+                }
 
                 if (existingSub) {
                     // Scenario A: Active plan exists -> Increment the target box counts relatively (Atomic RPC)
                     const { error: incrementError } = await supabaseAdmin.rpc(
-                        'increment_subscription_boxes', 
+                        'increment_subscription_boxes',
                         {
                             sub_id: existingSub.subscription_id,
                             small_inc: incSmall,
-                            large_inc: incLarge
+                            medium_inc: incMedium,
+                            large_inc: incLarge,
+                            extra_large_inc: incXLarge
                         }
                     );
 
@@ -288,6 +314,7 @@ export async function POST(request: Request) {
                             stripe_customer_id: stripeCustomerId,
                             status: "Active",
                             delivery_add_on: existingSub.delivery_add_on || (metadata.delivery_add_on === 'true'),
+                            total_security_deposit_cents: totalDepositCents,
                             updated_at: new Date().toISOString()
                         })
                         .eq('subscription_id', existingSub.subscription_id)
@@ -309,7 +336,10 @@ export async function POST(request: Request) {
                                 stripe_customer_id: stripeCustomerId,
                                 status: 'Active',
                                 number_of_small_boxes: incSmall,
+                                number_of_medium_boxes: incMedium,
                                 number_of_large_boxes: incLarge,
+                                number_of_extra_large_boxes: incXLarge,
+                                total_security_deposit_cents: depositCents,
                                 delivery_add_on: metadata.delivery_add_on === 'true'
                             }
                         ])
@@ -360,14 +390,28 @@ export async function POST(request: Request) {
                         subscription_id: sub_id,
                         size: 'Small',
                         status: 'Empty_Inventory',
-                        customer_name: 'Box ' + (i + 1),
-                        admin_name: 'Box ' + (i + 1),
+                        customer_name: 'Small Box ' + (i + 1),
+                        admin_name: 'Small Box ' + (i + 1),
                         qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}` // The exact URL the scanner will hit
                     })
                 }
 
+                for (let i = 0; i < incMedium; i++) {
+                    const newBoxId = randomUUID()
+                    boxesToInsert.push({
+                        box_id: newBoxId,
+                        user_id: userId,
+                        subscription_id: sub_id,
+                        size: 'Medium',
+                        status: 'Empty_Inventory',
+                        customer_name: 'Medium Box ' + (i + 1),
+                        admin_name: 'Medium Box ' + (i + 1),
+                        qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
+                    })
+                }
+
                 // Loop to build Large Boxes
-                /*
+
                 for (let i = 0; i < incLarge; i++) {
                     const newBoxId = randomUUID()
                     boxesToInsert.push({
@@ -381,7 +425,21 @@ export async function POST(request: Request) {
                         qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
                     })
                 }
-                */
+
+                for (let i = 0; i < incXLarge; i++) {
+                    const newBoxId = randomUUID()
+                    boxesToInsert.push({
+                        box_id: newBoxId,
+                        user_id: userId,
+                        subscription_id: sub_id,
+                        size: 'Extra Large',
+                        status: 'Empty_Inventory',
+                        customer_name: 'XL Box ' + (i + 1),
+                        admin_name: 'XL Box ' + (i + 1),
+                        qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
+                    })
+                }
+
                 // Bulk insert all boxes at once
                 if (boxesToInsert.length > 0) {
                     const { error: boxesError } = await supabaseAdmin

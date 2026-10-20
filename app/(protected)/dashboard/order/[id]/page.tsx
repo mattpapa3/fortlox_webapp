@@ -1,5 +1,7 @@
 'use client'
 
+import { remainingSubscriptionCounts } from '@/utils/boxSizes'
+
 import { useEffect, useState, useRef } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useParams } from 'next/navigation'
@@ -224,20 +226,18 @@ export default function AdminOrderDetailsPage() {
             if (recycleError) throw recycleError
 
             const { data: subscription, error: fetchError } = await supabase.from('subscriptions')
-                .select('number_of_large_boxes, number_of_small_boxes')
+                .select('number_of_small_boxes, number_of_medium_boxes, number_of_large_boxes, number_of_extra_large_boxes, delivery_add_on')
                 .eq('user_id', customer.user_id)
                 .single()
 
             if (fetchError || !subscription) throw new Error("Could not find subscription to update.")
 
-            const small_boxes = boxes.filter((b: any) => b.size === 'Small').length
-            const large_boxes = boxes.filter((b: any) => b.size === 'Large').length
+            const remaining = remainingSubscriptionCounts(subscription, boxes)
 
             const { error: updateError } = await supabase.from('subscriptions')
                 .update({
-                    number_of_large_boxes: (subscription.number_of_large_boxes || 0) - large_boxes,
-                    number_of_small_boxes: (subscription.number_of_small_boxes || 0) - small_boxes,
-                    delivery_add_on: false
+                    ...remaining,
+                    delivery_add_on: Object.values(remaining).every(quantity => quantity === 0) ? false : subscription.delivery_add_on
                 })
                 .eq('user_id', customer.user_id)
 
@@ -531,7 +531,7 @@ export default function AdminOrderDetailsPage() {
                                     >
                                         <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
                                             <img
-                                                src={box.size === 'Large' ? '/assets/Images/36%20x%2024%20x%2016%20box.jpeg' : '/assets/New_Box.png'}
+                                                src="/assets/New_Box.png"
                                                 alt={box.admin_name || box.name || `${box.size} Box`}
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />
@@ -542,6 +542,8 @@ export default function AdminOrderDetailsPage() {
                                             >
                                                 {box.admin_name || box.name || `${box.size} Box`}
                                             </span>
+
+                                            <span className="text-sm text-[#5f665f] mt-1">{box.size || 'Unknown Size'}</span>
 
                                             <span className={`text-xs font-bold mt-1 px-2 py-1 rounded-full uppercase tracking-wider ${box.status === 'In Storage' ? 'bg-[#e6eff8] text-[#1b58a6]' :
                                                 box.status === 'With Customer' ? 'bg-[#eff6ff] text-[#1d3557]' :

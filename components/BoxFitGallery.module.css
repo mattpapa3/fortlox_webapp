@@ -1,0 +1,140 @@
+.section {
+  padding: 64px 24px 72px;
+  background: var(--soft-blue, #eef8fb);
+  color: var(--blue-900, #233f8b);
+  scroll-margin-top: 90px;
+}
+
+.heading {
+  max-width: 760px;
+  margin: 0 auto 28px;
+  text-align: center;
+}
+
+.heading :global(.eyebrow) {
+  color: var(--blue-900, #233f8b);
+}
+
+.explorer {
+  width: 100%;
+  max-width: 1040px;
+  margin-inline: auto;
+}
+
+.sizeOptions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sizeButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 72px;
+  padding: 12px 10px;
+  border: 1px solid #c9d8ed;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--blue-900, #233f8b);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 400;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.sizeButton:hover {
+  border-color: var(--blue-900, #233f8b);
+  background: #f5f9ff;
+}
+
+.sizeButton.selected {
+  border-color: var(--blue-900, #233f8b);
+  background: var(--blue-900, #233f8b);
+  color: #fff;
+}
+
+.sizeButton:focus-visible {
+  outline: 3px solid var(--blue-600, #1688c7);
+  outline-offset: 3px;
+}
+
+.selection {
+  margin: 30px 0 26px;
+  text-align: center;
+}
+
+.selection h3 {
+  margin: 0 0 4px;
+  color: inherit;
+  font-size: clamp(1.5rem, 3vw, 1.9rem);
+  font-weight: 400 !important;
+  line-height: 1.25;
+}
+
+.selection p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+}
+
+.example {
+  min-width: 0;
+  margin: 0;
+}
+
+.exampleImage {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border: 1px solid #d6e2e8;
+  border-radius: 14px;
+  height: auto;
+  background: #fff;
+  object-fit: contain;
+}
+
+.example figcaption {
+  padding: 12px 4px 6px;
+  color: inherit;
+  font-size: 0.9rem;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .section {
+    padding: 40px 20px 48px;
+  }
+
+  .sizeOptions {
+    gap: 8px;
+  }
+
+  .sizeButton {
+    min-height: 72px;
+    padding: 12px 5px;
+    font-size: 0.75rem;
+  }
+
+  .gallery {
+    gap: 10px 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

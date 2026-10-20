@@ -1,5 +1,7 @@
 'use client'
 
+import { getSubscriptionBoxCounts, monthlyBoxTotal } from '@/utils/boxSizes'
+
 import { useState, useEffect } from 'react'
 import { isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
@@ -324,30 +326,7 @@ export default function AccountPage() {
 
     const getSubscriptionTotal = () => {
         if (!subscription) return 0;
-
-        const smallBoxes = subscription.number_of_small_boxes || 0;
-        const largeBoxes = subscription.number_of_large_boxes || 0;
-        const deliveryAddOn = subscription.delivery_add_on;
-
-        const PRICE_SMALL_BOX = 20;
-        const PRICE_LARGE_BOX = 30;
-        const PRICE_DELIVERY_ADDON = 25;
-
-        const BUNDLES = {
-            small: { 3: 54, 6: 96, 12: 180 },
-            large: { 3: 75, 6: 150, 12: 275 }
-        };
-
-        const isMixed = smallBoxes > 0 && largeBoxes > 0;
-        const subtotal = (smallBoxes * PRICE_SMALL_BOX) + (largeBoxes * PRICE_LARGE_BOX) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0);
-
-        if (!isMixed && smallBoxes > 0 && BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small]) {
-            return BUNDLES.small[smallBoxes as keyof typeof BUNDLES.small] + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0);
-        } else if (!isMixed && largeBoxes > 0 && BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large]) {
-            return BUNDLES.large[largeBoxes as keyof typeof BUNDLES.large] + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0);
-        }
-
-        return subtotal;
+        return monthlyBoxTotal(getSubscriptionBoxCounts(subscription)) + (subscription.delivery_add_on ? 25 : 0);
     }
 
     if (loading) return <div className="min-h-screen bg-[#f5f7f2]" />
@@ -553,7 +532,7 @@ export default function AccountPage() {
                                                     className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#eab308] bg-red-50 shadow-inner' : 'border-[#d9dfda] hover:border-[#eab308]'}`}
                                                 >
                                                     <img
-                                                        src={(box.size || '').toLowerCase().includes('large') ? "/assets/Images/36 x 24 x 16 box.png" : "/assets/New_Box.png"}
+                                                        src="/assets/New_Box.png"
                                                         alt={`${box.size || 'Small'} Box`}
                                                         className="h-16 w-auto mx-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                                     />

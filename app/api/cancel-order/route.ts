@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
+import { buildBoxItemUpdates, getBoxPriceItems } from '@/utils/boxPricing'
+import { countBoxesBySize } from '@/utils/boxSizes'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })
 
@@ -8,51 +10,6 @@ const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
-
-const calculatePricingLogic = (boxes: any[]) => {
-
-    let small = 0;
-    let large = 0;
-
-    // 1. Count the boxes
-    boxes.forEach((box: any) => {
-        if (box.size === 'Small') small++
-        if (box.size === 'Large') large++
-    })
-
-    let items: any[] = []
-
-    if (small == 3 && large == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_SMALL, quantity: 1 })
-    }
-    else if (small == 6 && large == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_SMALL, quantity: 1 })
-    }
-    else if (small == 12 && large == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_SMALL, quantity: 1 })
-    }
-    else if (small > 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_SMALL_BOX, quantity: small })
-    }
-
-    if (large == 3 && small == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_3_LARGE, quantity: 1 })
-    }
-    else if (large == 6 && small == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_6_LARGE, quantity: 1 })
-    }
-    else if (large == 12 && small == 0) {
-        items.push({ priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_BUNDLE_12_LARGE, quantity: 1 })
-    }
-    else if (large > 0) {
-        items.push({
-            priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_LARGE_BOX,
-            quantity: large
-        })
-    }
-
-    return items
-}
 
 export async function POST(request: Request) {
     try {
@@ -94,35 +51,10 @@ export async function POST(request: Request) {
 
             if (countError) throw new Error("Could not verify total box count.")
 
-            const newItems = calculatePricingLogic(allUserBoxes)
+            const newItems = getBoxPriceItems(countBoxesBySize(allUserBoxes))
             const stripeSub = await stripe.subscriptions.retrieve(subData.stripe_subscription_id)
 
-            const oldItems = stripeSub.items.data;
-            const newItemsList = [...newItems];
-            const itemsToUpdate: any[] = [];
-
-            oldItems.forEach(oldItem => {
-                if (newItemsList.length > 0) {
-                    const newItem = newItemsList.shift();
-                    itemsToUpdate.push({
-                        id: oldItem.id,
-                        price: newItem.priceId,
-                        quantity: newItem.quantity
-                    });
-                } else {
-                    itemsToUpdate.push({
-                        id: oldItem.id,
-                        deleted: true
-                    });
-                }
-            });
-
-            newItemsList.forEach((newItem: any) => {
-                itemsToUpdate.push({
-                    price: newItem.priceId,
-                    quantity: newItem.quantity
-                });
-            });
+            const itemsToUpdate = buildBoxItemUpdates(stripeSub.items.data, newItems)
 
             // Push to Stripe to restore the full plan.
             // proration_behavior: 'none' ensures they aren't charged a proration today

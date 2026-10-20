@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
+import { getBoxPriceItems, getSecurityDepositCharge } from '@/utils/boxPricing'
+import { totalBoxes } from '@/utils/boxSizes'
 
 // Initialize Stripe with your SECRET key (never expose this to the frontend)
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -15,19 +17,24 @@ const supabaseAdmin = createClient(
 export async function POST(request: Request) {
     try {
         const body = await request.json()
-        const { userId, items, logistics, smallBoxes, largeBoxes, deliveryAddOn } = body
-
-        // 1. Build the Line Items for Stripe
-        // The frontend will pass an array of items with their Stripe Price IDs
-        const lineItems = items.map((item: any) => ({
-            price: item.priceId,
-            quantity: item.quantity,
-        }))
+        const { userId, logistics, smallBoxes = 0, mediumBoxes = 0, largeBoxes = 0, deliveryAddOn } = body
+        const xlargeBoxes = body.xlargeBoxes ?? body.XLBoxes ?? 0
+        const counts = { small: smallBoxes, medium: mediumBoxes, large: largeBoxes, xlarge: xlargeBoxes }
+        const items = getBoxPriceItems(counts)
+        if (!userId || totalBoxes(counts) === 0) {
+            return NextResponse.json({ error: 'Select at least one box to start a subscription.' }, { status: 400 })
+        }
+        const lineItems = items.map(item => ({ price: item.priceId, quantity: item.quantity }))
+        const deposit = await getSecurityDepositCharge(stripe, counts)
+        // One-time prices in subscription Checkout appear on the initial invoice only.
+        lineItems.push(...deposit.items.map(item => ({ price: item.price, quantity: item.quantity })))
 
         // Add the Delivery Add-On if selected
         if (deliveryAddOn) {
+            const deliveryPrice = process.env.NEXT_PUBLIC_STRIPE_PRICE_DELIVERY_ADD_ON_RECURRING
+            if (!deliveryPrice) throw new Error('Stripe delivery add-on price is not configured.')
             lineItems.push({
-                price: process.env.NEXT_PUBLIC_STRIPE_PRICE_DELIVERY_ADD_ON_RECURRING,
+                price: deliveryPrice,
                 quantity: 1,
             });
         }
@@ -52,9 +59,13 @@ export async function POST(request: Request) {
             // THE MAGIC: Hide the order details in the metadata!
             // All metadata values MUST be strings.
             metadata: {
+                type: 'new_subscription',
                 user_id: userId,
                 small_boxes_ordered: smallBoxes.toString(),
+                medium_boxes_ordered: mediumBoxes.toString(),
                 large_boxes_ordered: largeBoxes.toString(),
+                xlarge_boxes_ordered: xlargeBoxes.toString(),
+                security_deposit_cents: deposit.totalCents.toString(),
                 transport_method: logistics.transportMethod,
                 scheduled_date: logistics.scheduledDate,
                 scheduled_time: logistics.scheduledTime,

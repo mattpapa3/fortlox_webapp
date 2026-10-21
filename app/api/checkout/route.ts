@@ -52,6 +52,7 @@ export async function POST(request: Request) {
         const sessionConfig: Stripe.Checkout.SessionCreateParams = {
             payment_method_types: ['card'],
             mode: 'subscription', // Because these are monthly recurring boxes
+            allow_promotion_codes: true,
             line_items: lineItems,
             success_url: successUrl,
             cancel_url: cancelUrl,

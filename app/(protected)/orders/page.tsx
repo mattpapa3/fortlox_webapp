@@ -298,7 +298,7 @@ export default function OrdersPage() {
 
                         <form id="checkout-form" onSubmit={handleCheckout} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                             <div>
-                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '12px' }}>Pick Up</label>
+                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '12px' }}>Pick Up Address</label>
                                 {/* Delivery temporarily paused. Uncomment to restore.
                                 <div style={{ display: 'flex', gap: '16px' }}>
                                     <button

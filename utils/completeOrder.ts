@@ -49,7 +49,7 @@ export async function completeOrder(supabase: SupabaseClient, orderId: string, s
             const { error: itemsError } = await supabase.from('items').delete().in('box_id', boxIds)
             if (itemsError) throw itemsError
             const { error: recycleError } = await supabase.from('boxes').update({
-                user_id: null, customer_name: null, status: 'Empty_Inventory', updated_at: new Date().toISOString(),
+                user_id: null, subscription_id: null, customer_name: null, status: 'Empty_Inventory', updated_at: new Date().toISOString(),
             }).in('box_id', boxIds)
             if (recycleError) throw recycleError
             const { error: subscriptionError } = await supabase.from('subscriptions').update({

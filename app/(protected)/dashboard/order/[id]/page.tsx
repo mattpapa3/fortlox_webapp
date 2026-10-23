@@ -2,7 +2,7 @@
 import { formatPickupTime as formatTime } from '@/utils/pickupTimes'
 import { getBoxImageSrc } from '@/utils/boxImages'
 
-import { completeOrder } from '@/utils/completeOrder'
+import { updateAdminOrderStatus } from '@/utils/adminOrders'
 
 import { useEffect, useState, useRef } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
@@ -187,7 +187,7 @@ export default function AdminOrderDetailsPage() {
     }
 
     const completeOrderLogic = async (signatureUrl?: string) => {
-        await completeOrder(supabase, orderId, signatureUrl)
+        await updateAdminOrderStatus(orderId, 'Completed', signatureUrl)
         setOrder((prev: any) => ({
             ...prev,
             status: 'Completed',
@@ -238,15 +238,7 @@ export default function AdminOrderDetailsPage() {
             if (statusToUpdateTo === 'Completed') {
                 await completeOrderLogic()
             } else {
-                const { error } = await supabase
-                    .from('orders')
-                    .update({
-                        status: statusToUpdateTo,
-                        updated_at: new Date().toISOString()
-                    })
-                    .eq('order_id', orderId)
-
-                if (error) throw error
+                await updateAdminOrderStatus(orderId, statusToUpdateTo)
 
                 // Instantly update UI state
                 setOrder({ ...order, status: statusToUpdateTo })

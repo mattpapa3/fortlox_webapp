@@ -1,3 +1,4 @@
+import { authenticateRequest, authorizeCustomer } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import { notifyAppointment } from '@/utils/appointmentEmails'
 import Stripe from 'stripe'
@@ -16,9 +17,13 @@ const supabaseAdmin = createClient(
 )
 
 export async function POST(request: Request) {
+    const auth = await authenticateRequest(request, supabaseAdmin)
+    if (auth.error) return auth.error
     try {
         const body = await request.json()
         const { userId, stripeSubscriptionId, smallBoxesAdded = 0, mediumBoxesAdded = 0, largeBoxesAdded = 0, xlargeBoxesAdded = 0, logistics, deliveryAddOn, prorationDate } = body
+        const accessError = await authorizeCustomer(supabaseAdmin, auth.user!, userId)
+        if (accessError) return accessError
         const additions = { small: smallBoxesAdded, medium: mediumBoxesAdded, large: largeBoxesAdded, xlarge: xlargeBoxesAdded }
         validateBoxCounts(additions)
         const hasBoxesAdded = totalBoxes(additions) > 0

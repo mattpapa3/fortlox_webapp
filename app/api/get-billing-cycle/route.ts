@@ -1,3 +1,4 @@
+import { authenticateRequest, authorizeCustomer } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
@@ -9,8 +10,12 @@ const supabaseAdmin = createClient(
 )
 
 export async function POST(request: Request) {
+    const auth = await authenticateRequest(request, supabaseAdmin)
+    if (auth.error) return auth.error
     try {
         const { userId } = await request.json()
+        const accessError = await authorizeCustomer(supabaseAdmin, auth.user!, userId)
+        if (accessError) return accessError
         if (!userId) throw new Error("Missing user ID")
 
         // 1. Get the subscription ID from Supabase

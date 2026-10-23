@@ -1,3 +1,4 @@
+import { authenticateRequest, authorizeCustomer, authorizeBoxes } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
@@ -22,9 +23,16 @@ function chunkString(str: string, size: number): string[] {
 }
 
 export async function POST(request: Request) {
+    const auth = await authenticateRequest(request, supabaseAdmin)
+    if (auth.error) return auth.error
     try {
         const body = await request.json()
         const { userId, selectedBoxes, logistics, returnUrl, quantity = 1 } = body
+        const accessError = await authorizeCustomer(supabaseAdmin, auth.user!, userId)
+        if (accessError) return accessError
+
+        const boxError = await authorizeBoxes(supabaseAdmin, userId, Array.isArray(selectedBoxes) ? selectedBoxes.map((box: any) => box?.box_id) : null)
+        if (boxError) return boxError
 
         // 1. Get the customer ID
         const { data: existingCustomer, error } = await supabaseAdmin

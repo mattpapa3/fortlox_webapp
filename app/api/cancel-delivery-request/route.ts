@@ -1,3 +1,4 @@
+import { authenticateRequest, authorizeResource } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
@@ -10,8 +11,12 @@ const supabaseAdmin = createClient(
 )
 
 export async function POST(request: Request) {
+    const auth = await authenticateRequest(request, supabaseAdmin)
+    if (auth.error) return auth.error
     try {
         const { orderId, returnUrl } = await request.json()
+        const accessError = await authorizeResource(supabaseAdmin, auth.user!, 'orders', 'order_id', orderId)
+        if (accessError) return accessError
         if (!orderId) throw new Error("Missing orderId")
 
         // 1. Fetch the order details

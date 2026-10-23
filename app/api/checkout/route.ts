@@ -1,3 +1,4 @@
+import { authenticateRequest, authorizeCustomer } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
@@ -15,9 +16,13 @@ const supabaseAdmin = createClient(
 )
 
 export async function POST(request: Request) {
+    const auth = await authenticateRequest(request, supabaseAdmin)
+    if (auth.error) return auth.error
     try {
         const body = await request.json()
         const { userId, logistics, smallBoxes = 0, mediumBoxes = 0, largeBoxes = 0, deliveryAddOn } = body
+        const accessError = await authorizeCustomer(supabaseAdmin, auth.user!, userId)
+        if (accessError) return accessError
         const xlargeBoxes = body.xlargeBoxes ?? body.XLBoxes ?? 0
         const counts = { small: smallBoxes, medium: mediumBoxes, large: largeBoxes, xlarge: xlargeBoxes }
         const items = getBoxPriceItems(counts)

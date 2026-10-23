@@ -1,7 +1,8 @@
 'use client'
+import { updateAdminOrderStatus } from '@/utils/adminOrders'
 import { formatPickupTime as formatTime } from '@/utils/pickupTimes'
 import { getBoxImageSrc } from '@/utils/boxImages'
-import { canCompleteOrder, completeOrder } from '@/utils/completeOrder'
+import { canCompleteOrder } from '@/utils/completeOrder'
 import { formatDepositUsd } from '@/utils/securityDeposit'
 
 import { useEffect, useState, useMemo } from 'react'
@@ -217,7 +218,7 @@ export default function AdminDashboard({ user }: { user: any }) {
         setIsCompleting(true)
         setCompletionError('')
         try {
-            await completeOrder(supabase, selectedEvent.order_id)
+            await updateAdminOrderStatus(selectedEvent.order_id, 'Completed')
             setSelectedEvent(null)
             setIsConfirmingCompletion(false)
             await fetchAdminData()
@@ -229,23 +230,21 @@ export default function AdminDashboard({ user }: { user: any }) {
     }
 
     const handleApprove = async (orderId: string) => {
-        const { error } = await supabase
-            .from('orders')
-            .update({ status: 'Scheduled' })
-            .eq('order_id', orderId)
-
-        if (error) return alert("Failed to approve order.")
+        try {
+            await updateAdminOrderStatus(orderId, 'Scheduled')
+        } catch (error) {
+            return alert(error instanceof Error ? error.message : 'Unable to update this request.')
+        }
         fetchAdminData()
     }
 
     const handleReject = async (orderId: string) => {
         if (!confirm("Are you sure you want to reject this request?")) return
-        const { error } = await supabase
-            .from('orders')
-            .update({ status: 'Cancelled' })
-            .eq('order_id', orderId)
-
-        if (error) return alert("Failed to reject order.")
+        try {
+            await updateAdminOrderStatus(orderId, 'Cancelled')
+        } catch (error) {
+            return alert(error instanceof Error ? error.message : 'Unable to update this request.')
+        }
         fetchAdminData()
     }
 

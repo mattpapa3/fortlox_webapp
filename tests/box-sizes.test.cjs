@@ -136,6 +136,7 @@ function stripeClient(items = [], event) {
 }
 
 function route(name, db, stripe, method = 'POST') {
+    db.auth ??= { getUser: async token => ({ data: { user: token === 'user_1' ? { id: 'user_1' } : null }, error: null }) };
     db.notifications ??= [];
     return loader({
         '@/utils/appointmentEmails': { notifyAppointment: async (client, id) => {
@@ -147,10 +148,136 @@ function route(name, db, stripe, method = 'POST') {
         'next/server': { NextResponse: { json: (data, options = {}) => new Response(JSON.stringify(data), { status: options.status ?? 200 }) } },
     })(path.join(root, 'app/api', name, 'route.ts'))[method];
 }
-const request = body => new Request('http://localhost/api', { method: 'POST', body: JSON.stringify(body), headers: { 'stripe-signature': 'test' } });
+const request = body => new Request('http://localhost/api', { method: 'POST', body: JSON.stringify(body), headers: { 'stripe-signature': 'test', Authorization: 'Bearer user_1' } });
 const subscriptionRow = () => ({ user_id: 'user_1', subscription_id: 'subscription_1', stripe_subscription_id: 'stripe_subscription_1', stripe_customer_id: 'customer_1', number_of_small_boxes: 1, number_of_medium_boxes: 1, number_of_large_boxes: 1, number_of_extra_large_boxes: 1, total_security_deposit_cents: 10000, delivery_add_on: true, status: 'Active' });
 const labels = ['Small', 'Medium', 'Large', 'Extra Large'];
 const makeBoxes = (status = 'With Customer') => labels.map((size, index) => ({ box_id: `box_${index}`, user_id: 'user_1', subscription_id: 'subscription_1', size, status }));
+
+const protectedRoutes = ['checkout', 'upgrade', 'request', 'get-billing-cycle', 'pay-balance', 'checkout-delivery-fee', 'cancel-order', 'cancel-delivery-request', 'preview-upgrade', 'edit-order', 'process-return', 'admin/security-deposit', 'admin/order-status'];
+for (const name of protectedRoutes) {
+    test(`${name} rejects an invalid session before database writes or billing`, async () => {
+        const db = database(), stripe = stripeClient(), before = structuredClone(db.tables);
+        const method = name.startsWith('admin/') ? 'PATCH' : 'POST';
+        const response = await route(name, db, stripe, method)(new Request('http://localhost/api', {
+            method, headers: { Authorization: 'Bearer invalid' }, body: '{}',
+        }));
+        assert.equal(response.status, 401);
+        assert.deepEqual(db.tables, before);
+        assert.deepEqual(stripe.calls.updates, []);
+        assert.deepEqual(stripe.calls.checkouts, []);
+        assert.deepEqual(stripe.calls.previews, []);
+    });
+}
+
+for (const name of protectedRoutes.filter(name => !name.startsWith('admin/'))) {
+    test(`${name} rejects access to another customer before side effects`, async () => {
+        const db = database({
+            profiles: [{ user_id: 'user_1', role: 'Customer' }],
+            orders: [{ order_id: 'other_order', user_id: 'user_2', status: 'Scheduled' }],
+            subscriptions: [{ ...subscriptionRow(), user_id: 'user_2' }],
+        });
+        const stripe = stripeClient(), before = structuredClone(db.tables);
+        const response = await route(name, db, stripe)(request({ userId: 'user_2', orderId: 'other_order', stripeSubscriptionId: 'stripe_subscription_1' }));
+        assert.equal(response.status, 403);
+        assert.deepEqual(db.tables, before);
+        assert.deepEqual(stripe.calls.updates, []);
+        assert.deepEqual(stripe.calls.checkouts, []);
+        assert.deepEqual(stripe.calls.previews, []);
+    });
+}
+
+test('admin status updates trust the database role, ignore claimed roles, and reject stale approvals', async () => {
+    const db = database({ profiles: [{ user_id: 'user_1', role: 'Customer' }], orders: [{ order_id: 'order_1', user_id: 'user_2', status: 'Waiting for Approval' }] });
+    const patch = () => route('admin/order-status', db, stripeClient(), 'PATCH')(request({ orderId: 'order_1', status: 'Scheduled', role: 'Admin', isAdmin: true }));
+    assert.equal((await patch()).status, 403);
+    assert.equal(db.tables.orders[0].status, 'Waiting for Approval');
+    db.tables.profiles[0].role = 'Admin';
+    assert.equal((await patch()).status, 200);
+    assert.equal(db.tables.orders[0].status, 'Scheduled');
+    db.tables.orders[0].status = 'Cancelled';
+    assert.equal((await patch()).status, 409);
+    assert.equal(db.tables.orders[0].status, 'Cancelled');
+});
+
+test('a verified admin can complete an eligible customer request through the API', async () => {
+    const db = database({ profiles: [{ user_id: 'user_1', role: 'Admin' }], orders: [{ order_id: 'order_1', user_id: 'user_2', type: 'New Box', transport_method: 'Customer', status: 'Scheduled' }] });
+    const response = await route('admin/order-status', db, stripeClient(), 'PATCH')(request({ orderId: 'order_1', status: 'Completed' }));
+    assert.equal(response.status, 200);
+    assert.equal(db.tables.orders[0].status, 'Completed');
+});
+
+test('customers cannot link another customer’s boxes when creating or editing a request', async () => {
+    for (const name of ['request', 'edit-order']) {
+        const db = database({ subscriptions: [subscriptionRow()], orders: [{ order_id: 'order_1', user_id: 'user_1', status: 'Scheduled' }], boxes: [{ box_id: 'other_box', user_id: 'user_2' }] });
+        const before = structuredClone(db.tables);
+        const response = await route(name, db, stripeClient())(request({ userId: 'user_1', orderId: 'order_1', requestType: 'Customer Retrieval', selectedBoxes: ['other_box'], logistics: {} }));
+        assert.equal(response.status, 403);
+        assert.deepEqual(db.tables, before);
+    }
+});
+
+test('a public caller cannot use isWebhook to bypass an edit delivery fee', async () => {
+    const db = database({ subscriptions: [{ ...subscriptionRow(), delivery_add_on: false }], orders: [{ order_id: 'order_1', user_id: 'user_1', status: 'Scheduled', transport_method: 'Customer' }] });
+    const stripe = stripeClient();
+    const response = await route('edit-order', db, stripe)(request({ orderId: 'order_1', isWebhook: true, logistics: { transportMethod: 'Fort Lox' } }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).requiresCheckout, true);
+    assert.equal(stripe.calls.checkouts.length, 1);
+    assert.equal(db.tables.orders[0].transport_method, 'Customer');
+});
+
+test('verified Stripe edit callbacks still work without a customer HTTP session', async () => {
+    const db = database({ orders: [{ order_id: 'order_1', user_id: 'user_1', status: 'Scheduled', transport_method: 'Customer' }] });
+    const event = { id: 'event_edit', type: 'checkout.session.completed', data: { object: { id: 'session_1', payment_status: 'paid', metadata: { type: 'edit_fee', userId: 'user_1', orderId: 'order_1', logistics: JSON.stringify({ transportMethod: 'Fort Lox', scheduledTime: '10:30' }), selectedBoxes: '[]' } } } };
+    const response = await route('webhook', db, stripeClient([], event))(new Request('http://localhost/api/webhook', { method: 'POST', headers: { 'stripe-signature': 'verified-by-mock' }, body: '{}' }));
+    assert.equal(response.status, 200);
+    assert.equal(db.tables.orders[0].transport_method, 'Fort Lox');
+    assert.equal(db.tables.orders[0].scheduled_time, '10:30');
+});
+
+test('a paid checkout belonging to another customer cannot authorize a return', async () => {
+    const boxes = makeBoxes();
+    const db = database({ subscriptions: [subscriptionRow()], boxes });
+    const before = structuredClone(db.tables), stripe = stripeClient();
+    stripe.checkout.sessions.retrieve = async () => ({ payment_status: 'paid', metadata: { userId: 'user_2', type: 'cancellation_fee' } });
+    const response = await route('process-return', db, stripe)(request({ userId: 'user_1', selectedBoxes: boxes, logistics: {}, sessionId: 'another_customers_session' }));
+    assert.equal(response.status, 403);
+    assert.deepEqual(db.tables, before);
+    assert.deepEqual(stripe.calls.updates, []);
+});
+
+test('cookie sessions are verified; missing sessions and cross-site cookie requests are rejected', async () => {
+    let sessionUser = { id: 'user_1' }, cookieChecks = 0;
+    const { authenticateRequest } = loader({
+        'next/headers': { cookies: async () => ({ getAll: () => [], set() {} }) },
+        '@supabase/ssr': { createServerClient: () => ({ auth: { getUser: async () => { cookieChecks++; return { data: { user: sessionUser }, error: null }; } } }) },
+        'next/server': { NextResponse: { json: (body, options) => new Response(JSON.stringify(body), options) } },
+    })(path.join(root, 'utils/requestAuthorization.ts'));
+    const db = database();
+    assert.equal((await authenticateRequest(new Request('http://localhost/api'), db)).user.id, 'user_1');
+    sessionUser = null;
+    assert.equal((await authenticateRequest(new Request('http://localhost/api'), db)).error.status, 401);
+    assert.equal((await authenticateRequest(new Request('http://localhost/api', { headers: { Origin: 'https://other.example' } }), db)).error.status, 403);
+    assert.equal((await authenticateRequest(new Request('http://localhost/api', { headers: { Authorization: 'Basic invalid' } }), db)).error.status, 401);
+    assert.equal(cookieChecks, 2);
+});
+
+test('mobile API calls use the current session token and refuse calls after logout', async () => {
+    let session = { access_token: 'first' };
+    const calls = [];
+    const { authenticatedFetch } = loader({ './supabase': { supabase: { auth: { getSession: async () => ({ data: { session }, error: null }) } } } }, {
+        fetch: async (url, options) => { calls.push({ url, options }); return new Response('{}'); },
+    })(path.resolve(root, '../fortlox_mobile/lib/api.ts'));
+    await authenticatedFetch('https://api.example.test', { headers: { 'Content-Type': 'application/json' } });
+    assert.equal(calls[0].options.headers.get('Authorization'), 'Bearer first');
+    assert.equal(calls[0].options.headers.get('Content-Type'), 'application/json');
+    session = { access_token: 'refreshed' };
+    await authenticatedFetch('https://api.example.test');
+    assert.equal(calls[1].options.headers.get('Authorization'), 'Bearer refreshed');
+    session = null;
+    await assert.rejects(authenticatedFetch('https://api.example.test'), /sign in/);
+    assert.equal(calls.length, 2);
+});
 const deliveryItem = { id: 'delivery_item', price: { id: 'price_delivery' }, quantity: 1 };
 const boxItems = ['small', 'medium', 'large', 'xlarge'].map(key => ({ id: `box_item_${key}`, price: { id: `price_${key}` }, quantity: 1 }));
 
@@ -374,7 +501,7 @@ test('admin completion respects status eligibility and delivery evidence require
 
 for (const requestType of ['Customer Retrieval', 'Fort Lox Retrieval']) {
     test(`${requestType} requests can share a half-hour appointment`, async () => {
-        const db = database({ subscriptions: [subscriptionRow()] });
+        const db = database({ subscriptions: [subscriptionRow()], boxes: ['first_box', 'second_box'].map(box_id => ({ box_id, user_id: 'user_1' })) });
         const post = route('request', db, stripeClient());
         const logistics = { transportMethod: 'Customer', scheduledDate: '2099-01-01', scheduledTime: '09:30', pickupName: 'Test Customer' };
         for (const boxId of ['first_box', 'second_box']) {
@@ -557,7 +684,7 @@ test('delivery-only upgrade adds no security deposit', async () => {
 test('upgrade preview includes only new deposits in due today and leaves next month unchanged', async () => {
     const stripe = stripeClient([{ id: 'small_1', price: { id: 'price_small' }, quantity: 3 }, deliveryItem]);
     stripe.calls.startingBalance = -500;
-    const result = await route('preview-upgrade', database(), stripe)(request({ stripeSubscriptionId: 'stripe_subscription_1', newItems: [{ priceId: 'price_small', quantity: 3 }, { priceId: 'price_medium', quantity: 2 }, { priceId: 'price_xlarge', quantity: 1 }] }));
+    const result = await route('preview-upgrade', database({ subscriptions: [subscriptionRow()] }), stripe)(request({ stripeSubscriptionId: 'stripe_subscription_1', newItems: [{ priceId: 'price_small', quantity: 3 }, { priceId: 'price_medium', quantity: 2 }, { priceId: 'price_xlarge', quantity: 1 }] }));
     assert.equal(result.status, 200);
     const data = await result.json();
     assert.equal(data.securityDeposit, '100.00');
@@ -568,7 +695,7 @@ test('upgrade preview includes only new deposits in due today and leaves next mo
 
 test('delivery-only preview has a zero deposit and includes the delivery fee', async () => {
     const stripe = stripeClient([{ id: 'small_1', price: { id: 'price_small' }, quantity: 1 }]);
-    const result = await route('preview-upgrade', database(), stripe)(request({ stripeSubscriptionId: 'stripe_subscription_1', newItems: [{ priceId: 'price_small', quantity: 1 }], deliveryAddOn: true }));
+    const result = await route('preview-upgrade', database({ subscriptions: [subscriptionRow()] }), stripe)(request({ stripeSubscriptionId: 'stripe_subscription_1', newItems: [{ priceId: 'price_small', quantity: 1 }], deliveryAddOn: true }));
     const data = await result.json();
     assert.equal(data.securityDeposit, '0.00');
     assert.equal(data.amountDueToday, '40.00');
@@ -664,6 +791,7 @@ for (const [platform, file] of [['web', path.join(root, 'app/(protected)/orders/
             '@expo/vector-icons': { MaterialIcons: 'span' },
             'react-native-calendars': { Calendar: 'div' },
             '@supabase/ssr': { createBrowserClient: () => ({}) },
+            '../../lib/api': { authenticatedFetch: context.fetch },
             '../../lib/supabase': { supabase: { auth: { getSession: async () => ({ data: { session: null } }) } } },
             '@/components/Navbar': 'nav',
         }, context)(file).default;

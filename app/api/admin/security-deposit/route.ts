@@ -1,3 +1,4 @@
+import { authenticateRequest } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { parseDepositUsd } from '@/utils/securityDeposit'
@@ -9,17 +10,8 @@ const supabaseAdmin = createClient(
 
 export async function PATCH(request: Request) {
     try {
-        const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
-        if (!token) return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 })
-
-        const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(token)
-        if (authError || !user) return NextResponse.json({ error: 'Please sign in again.' }, { status: 401 })
-
-        const { data: profile, error: roleError } = await supabaseAdmin
-            .from('profiles').select('role').eq('user_id', user.id).single()
-        if (roleError || profile?.role !== 'Admin') {
-            return NextResponse.json({ error: 'Only admins can edit security deposits.' }, { status: 403 })
-        }
+        const auth = await authenticateRequest(request, supabaseAdmin, true)
+        if (auth.error) return auth.error
 
         let body
         try {

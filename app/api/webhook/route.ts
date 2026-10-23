@@ -1,3 +1,5 @@
+import { processReturn } from '@/utils/processReturn'
+import { editOrder } from '@/utils/editOrder'
 import { NextResponse } from 'next/server'
 import { notifyAppointment } from '@/utils/appointmentEmails'
 import Stripe from 'stripe'
@@ -192,16 +194,7 @@ export async function POST(request: Request) {
                 const selectedBoxes = JSON.parse(boxesString || '[]');
                 const logistics = JSON.parse(metadata.logistics || '{}');
 
-                const response = await fetch(`${process.env.NEXT_PUBLIC_SITE_URL}/api/process-return`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        userId: metadata.userId,
-                        selectedBoxes: selectedBoxes,
-                        logistics: logistics,
-                        sessionId: session.id
-                    })
-                });
+                const response = await processReturn({ userId: metadata.userId, selectedBoxes, logistics, sessionId: session.id });
 
                 if (!response.ok) {
                     const data = await response.json();
@@ -219,17 +212,7 @@ export async function POST(request: Request) {
                 const logistics = JSON.parse(metadata.logistics || '{}');
                 const selectedBoxes = JSON.parse(metadata.selectedBoxes || '[]');
 
-                const response = await fetch(`${process.env.NEXT_PUBLIC_SITE_URL}/api/edit-order`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        userId: metadata.userId,
-                        orderId: metadata.orderId,
-                        selectedBoxes: selectedBoxes,
-                        logistics: logistics,
-                        isWebhook: true
-                    })
-                });
+                const response = await editOrder({ userId: metadata.userId, orderId: metadata.orderId, selectedBoxes, logistics }, true);
 
                 if (!response.ok) {
                     const data = await response.json();

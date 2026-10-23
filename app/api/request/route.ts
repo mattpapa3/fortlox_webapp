@@ -1,3 +1,4 @@
+import { authenticateRequest, authorizeCustomer, authorizeBoxes } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import { notifyAppointment } from '@/utils/appointmentEmails'
 import { createClient } from '@supabase/supabase-js'
@@ -11,9 +12,13 @@ const supabaseAdmin = createClient(
 )
 
 export async function POST(request: Request) {
+    const auth = await authenticateRequest(request, supabaseAdmin)
+    if (auth.error) return auth.error
     try {
         const body = await request.json()
         const { userId, requestType, selectedBoxes, logistics, returnUrl } = body
+        const accessError = await authorizeCustomer(supabaseAdmin, auth.user!, userId)
+        if (accessError) return accessError
         const boxIds = Array.isArray(selectedBoxes)
             ? selectedBoxes.filter((boxId: unknown): boxId is string => typeof boxId === 'string' && boxId.length > 0)
             : []
@@ -21,6 +26,9 @@ export async function POST(request: Request) {
         if (!userId || boxIds.length === 0) {
             return NextResponse.json({ error: 'Please select at least one box.' }, { status: 400 })
         }
+
+        const boxError = await authorizeBoxes(supabaseAdmin, userId, selectedBoxes)
+        if (boxError) return boxError
 
         const boxesInActiveOrders = await findBoxesInActiveOrders(supabaseAdmin, userId, boxIds)
         if (boxesInActiveOrders.length > 0) {

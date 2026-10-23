@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js'
+import { authenticateRequest, authorizeResource } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { buildBoxItemUpdates, getSecurityDepositCharge, getUpgradeBoxAdditions } from '@/utils/boxPricing'
@@ -6,10 +8,16 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
     apiVersion: '2026-06-24.dahlia',
 })
 
+const supabaseAdmin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+
 export async function POST(request: Request) {
+    const auth = await authenticateRequest(request, supabaseAdmin)
+    if (auth.error) return auth.error
     try {
         const body = await request.json()
         const { stripeSubscriptionId, newItems, deliveryAddOn } = body
+        const accessError = await authorizeResource(supabaseAdmin, auth.user!, 'subscriptions', 'stripe_subscription_id', stripeSubscriptionId)
+        if (accessError) return accessError
 
         // 1. Get the current subscription
         const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId)

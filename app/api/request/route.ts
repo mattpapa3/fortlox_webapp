@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { notifyAppointment } from '@/utils/appointmentEmails'
 import { createClient } from '@supabase/supabase-js'
 
 import Stripe from 'stripe'
@@ -116,6 +117,8 @@ export async function POST(request: Request) {
             .insert(orderBoxesToInsert)
 
         if (joinError) throw new Error("Failed to insert order_boxes")
+
+        await notifyAppointment(supabaseAdmin, newOrder.order_id)
 
         return NextResponse.json({ success: true })
 

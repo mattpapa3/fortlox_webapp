@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { notifyAppointment } from '@/utils/appointmentEmails'
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
 import { buildBoxItemUpdates, getBoxPriceItems } from '@/utils/boxPricing'
@@ -269,6 +270,8 @@ export async function POST(request: Request) {
             // Note: We leave the Supabase subscription status as 'Active' because they are still paying!
         }
 
+        if (retrievalOrderId) await notifyAppointment(supabaseAdmin, retrievalOrderId)
+        if (intakeOrderId) await notifyAppointment(supabaseAdmin, intakeOrderId)
         return NextResponse.json({ success: true })
 
     } catch (error: any) {

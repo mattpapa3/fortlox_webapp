@@ -63,7 +63,7 @@ export default function Navbar() {
     }
 
     return (
-        <header className="site-header" data-header="">
+        <header className="site-header" data-header="" style={{ paddingRight: '20px' }}>
             <Link className="brand" href="/#top" aria-label="Fort Lox home">
                 <img
                     src="/assets/fortlox-new-logo.png"
@@ -71,14 +71,18 @@ export default function Navbar() {
                     className="brand-logo brand-logo-stacked"
                 />
             </Link>
-            <nav className="nav-links" aria-label="Primary navigation">
+            <nav
+                className="nav-links"
+                aria-label="Primary navigation"
+                style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}
+            >
                 <Link href="/#how-it-works">How it works</Link>
                 <Link href="/#pricing">Pricing</Link>
                 <Link href="/#fits">What Fits</Link>
                 <Link href="/#faq">FAQ</Link>
             </nav>
 
-            <div style={{ justifySelf: 'end', display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <div className="header-actions" style={{ gridColumn: '-2 / -1', justifySelf: 'end', justifyContent: 'flex-end', display: 'flex', flexWrap: 'nowrap', alignItems: 'center' }}>
                 {user ? (
                     <div style={{ position: 'relative' }} ref={dropdownRef}>
                         <button
@@ -147,6 +151,17 @@ export default function Navbar() {
                 <Link href="/orders" className="button button-primary">
                     Order Now
                 </Link>
+                <a
+                    href="tel:+17543020185"
+                    className="button header-phone"
+                    style={{ backgroundColor: 'var(--blue-900, #233f8b)', color: '#ffffff', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    aria-label="Call Fort Lox at +1 (754) 302-0185"
+                >
+                    <svg className="header-phone-icon" width="18" height="18" style={{ flexShrink: 0 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.79a2 2 0 0 1-.45 2.11L8.09 9.89a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.89.34 1.83.58 2.79.7A2 2 0 0 1 22 16.92z" />
+                    </svg>
+                    (754) 302-0185
+                </a>
             </div>
         </header>
     )

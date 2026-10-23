@@ -54,6 +54,7 @@ function database(seed = {}) {
         constructor(table) { this.table = table; this.filters = []; this.kind = 'select'; }
         select(_columns, options) { this.options = options; return this; }
         eq(key, value) { this.filters.push(row => row[key] === value); return this; }
+        is(key, value) { this.filters.push(row => row[key] === value); return this; }
         neq(key, value) { this.filters.push(row => row[key] !== value); return this; }
         in(key, values) { this.filters.push(row => values.includes(row[key])); return this; }
         not(key, _operator, values) { const excluded = values.replace(/[()\"]/g, '').split(','); this.filters.push(row => !excluded.includes(row[key])); return this; }
@@ -134,12 +135,17 @@ function stripeClient(items = [], event) {
     };
 }
 
-function route(name, db, stripe) {
+function route(name, db, stripe, method = 'POST') {
+    db.notifications ??= [];
     return loader({
+        '@/utils/appointmentEmails': { notifyAppointment: async (client, id) => {
+            assert.equal(client, db);
+            db.notifications.push({ id, boxCount: db.tables.order_boxes.filter(link => link.order_id === id).length });
+        } },
         'stripe': function Stripe() { return stripe; },
         '@supabase/supabase-js': { createClient: () => db },
         'next/server': { NextResponse: { json: (data, options = {}) => new Response(JSON.stringify(data), { status: options.status ?? 200 }) } },
-    })(path.join(root, 'app/api', name, 'route.ts')).POST;
+    })(path.join(root, 'app/api', name, 'route.ts'))[method];
 }
 const request = body => new Request('http://localhost/api', { method: 'POST', body: JSON.stringify(body), headers: { 'stripe-signature': 'test' } });
 const subscriptionRow = () => ({ user_id: 'user_1', subscription_id: 'subscription_1', stripe_subscription_id: 'stripe_subscription_1', stripe_customer_id: 'customer_1', number_of_small_boxes: 1, number_of_medium_boxes: 1, number_of_large_boxes: 1, number_of_extra_large_boxes: 1, total_security_deposit_cents: 10000, delivery_add_on: true, status: 'Active' });
@@ -147,6 +153,242 @@ const labels = ['Small', 'Medium', 'Large', 'Extra Large'];
 const makeBoxes = (status = 'With Customer') => labels.map((size, index) => ({ box_id: `box_${index}`, user_id: 'user_1', subscription_id: 'subscription_1', size, status }));
 const deliveryItem = { id: 'delivery_item', price: { id: 'price_delivery' }, quantity: 1 };
 const boxItems = ['small', 'medium', 'large', 'xlarge'].map(key => ({ id: `box_item_${key}`, price: { id: `price_${key}` }, quantity: 1 }));
+
+for (const [platform, file] of [['web', path.join(root, 'utils/securityDeposit.ts')], ['mobile', path.resolve(root, '../fortlox_mobile/lib/securityDeposit.ts')]]) {
+    if (!fs.existsSync(file)) continue;
+    test(`${platform} converts USD deposits exactly and rejects invalid currency input`, () => {
+        const { parseDepositUsd, formatDepositUsd } = loader()(file);
+        for (const [input, cents] of [['0', 0], ['0.00', 0], ['10.29', 1029], ['.05', 5], [' 1234.50 ', 123450], ['1.1', 110]]) {
+            assert.equal(parseDepositUsd(input), cents);
+        }
+        for (const input of ['', ' ', '-1', '1.005', '1e3', '$10', '1,000', 'NaN', 'Infinity', '9007199254740992', null, 10]) {
+            assert.equal(parseDepositUsd(input), null, String(input));
+        }
+        assert.equal(formatDepositUsd(123450), '$1,234.50');
+        assert.equal(formatDepositUsd(null), '$0.00');
+    });
+}
+
+function depositDatabase(role = 'Admin', authorized = true) {
+    const db = database({ profiles: [{ user_id: 'admin_1', role }], subscriptions: [subscriptionRow(), { ...subscriptionRow(), user_id: 'user_2', subscription_id: 'subscription_2' }] });
+    db.auth = { getUser: async token => ({ data: { user: authorized && token === 'valid' ? { id: 'admin_1' } : null }, error: null }) };
+    return db;
+}
+function depositRequest(body = {}, token = 'valid') {
+    return new Request('http://localhost/api/admin/security-deposit', {
+        method: 'PATCH', headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: JSON.stringify({ customerId: 'user_1', amountUsd: '123.45', previousDepositCents: 10000, ...body }),
+    });
+}
+const updateDeposit = (db, req) => route('admin/security-deposit', db, null, 'PATCH')(req);
+
+test('only a verified admin can update a security deposit', async () => {
+    for (const [role, token, status] of [['Admin', '', 401], ['Admin', 'invalid', 401], ['Customer', 'valid', 403], [null, 'valid', 403]]) {
+        const db = depositDatabase(role);
+        const before = structuredClone(db.tables);
+        assert.equal((await updateDeposit(db, depositRequest({}, token))).status, status);
+        assert.deepEqual(db.tables, before);
+    }
+});
+
+test('admin deposit updates save cents to only the selected subscription and support zero', async () => {
+    const db = depositDatabase();
+    const before = structuredClone(db.tables);
+    const response = await updateDeposit(db, depositRequest());
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).subscription.total_security_deposit_cents, 12345);
+    before.subscriptions[0].total_security_deposit_cents = 12345;
+    assert.deepEqual(db.tables, before);
+    assert.equal((await updateDeposit(db, depositRequest({ amountUsd: '0', previousDepositCents: 12345 }))).status, 200);
+    assert.equal(db.tables.subscriptions[0].total_security_deposit_cents, 0);
+});
+
+test('deposit updates reject invalid amounts and missing customers without changing data', async () => {
+    for (const body of [{ amountUsd: '-10' }, { amountUsd: '10.999' }, { amountUsd: 10 }, { amountUsd: '' }, { previousDepositCents: -1 }, { customerId: '' }]) {
+        const db = depositDatabase(), before = structuredClone(db.tables);
+        assert.equal((await updateDeposit(db, depositRequest(body))).status, 400);
+        assert.deepEqual(db.tables, before);
+    }
+    const db = depositDatabase(), before = structuredClone(db.tables);
+    assert.equal((await updateDeposit(db, depositRequest({ customerId: 'missing' }))).status, 404);
+    assert.deepEqual(db.tables, before);
+});
+
+test('null deposit balances display as zero and can be updated', async () => {
+    const db = depositDatabase();
+    db.tables.subscriptions[0].total_security_deposit_cents = null;
+    assert.equal((await updateDeposit(db, depositRequest({ previousDepositCents: 0 }))).status, 200);
+    assert.equal(db.tables.subscriptions[0].total_security_deposit_cents, 12345);
+});
+
+test('stale admin edits cannot overwrite a changed deposit', async () => {
+    const db = depositDatabase();
+    db.tables.subscriptions[0].total_security_deposit_cents = 15000;
+    assert.equal((await updateDeposit(db, depositRequest())).status, 409);
+    assert.equal(db.tables.subscriptions[0].total_security_deposit_cents, 15000);
+});
+
+test('deposits added between lookup and save are preserved', async () => {
+    for (const balance of [10000, null]) {
+        const db = depositDatabase(), originalFrom = db.from;
+        db.tables.subscriptions[0].total_security_deposit_cents = balance;
+        db.from = table => {
+            const query = originalFrom(table), originalUpdate = query.update;
+            query.update = function (patch) {
+                if (table === 'subscriptions') db.tables.subscriptions[0].total_security_deposit_cents = 15000;
+                return originalUpdate.call(this, patch);
+            };
+            return query;
+        };
+        assert.equal((await updateDeposit(db, depositRequest({ previousDepositCents: balance ?? 0 }))).status, 409);
+        assert.equal(db.tables.subscriptions[0].total_security_deposit_cents, 15000);
+    }
+});
+
+test('stale edits cannot change completed requests or their linked boxes', async () => {
+    for (const status of ['Completed', 'Cancelled', 'In Transit', 'Delivered', 'Stored']) {
+        const db = database({ orders: [{ order_id: 'closed', user_id: 'user_1', status }], order_boxes: [{ order_id: 'closed', box_id: 'original' }] });
+        const before = structuredClone(db.tables);
+        const response = await route('edit-order', db, {})(request({ orderId: 'closed', selectedBoxes: ['replacement'], logistics: { transportMethod: 'Customer' }, isWebhook: true }));
+        assert.equal(response.status, 409);
+        assert.deepEqual(db.tables, before);
+    }
+});
+
+for (const endpoint of ['edit-order', 'cancel-order', 'cancel-delivery-request']) {
+    test(`${endpoint} cannot overwrite a completion occurring just before its update`, async () => {
+        const db = database({ orders: [{ order_id: 'racing', user_id: 'user_1', type: 'New Box', transport_method: 'Customer', status: 'Scheduled' }], order_boxes: [{ order_id: 'racing', box_id: 'original' }] });
+        const originalFrom = db.from;
+        db.from = table => {
+            const query = originalFrom(table);
+            const originalUpdate = query.update;
+            query.update = function (patch) {
+                if (table === 'orders') db.tables.orders[0].status = 'Completed';
+                return originalUpdate.call(this, patch);
+            };
+            return query;
+        };
+        const response = await route(endpoint, db, {})(request({ orderId: 'racing', logistics: { transportMethod: 'Customer', scheduledDate: '2099-01-01' } }));
+        assert.equal(response.status, 409);
+        assert.equal(db.tables.orders[0].status, 'Completed');
+        assert.deepEqual(db.tables.order_boxes, [{ order_id: 'racing', box_id: 'original' }]);
+    });
+}
+
+for (const type of ['New Box', 'Customer Retrieval', 'Fort Lox Retrieval']) {
+    for (const ageHours of [1, 25, 72]) {
+        test(`customer ${type} cancellation is free after ${ageHours} hours without contacting Stripe`, async () => {
+            const order = { order_id: 'free_cancel', user_id: 'user_1', type, status: 'Scheduled', transport_method: 'Customer', created_at: new Date(Date.now() - ageHours * 3600000).toISOString() };
+            const db = database({ orders: [order] }); // No Stripe subscription is needed to cancel.
+            const stripe = new Proxy({}, { get() { throw new Error('Customer cancellation must not contact Stripe'); } });
+            const response = await route('cancel-delivery-request', db, stripe)(request({ orderId: order.order_id }));
+            assert.equal(response.status, 200);
+            assert.deepEqual(await response.json(), { success: true });
+            assert.equal(db.tables.orders[0].status, 'Cancelled');
+        });
+    }
+}
+
+test('customer cancellation still rejects completed, cancelled, and in-transit requests', async () => {
+    for (const status of ['Completed', 'Cancelled', 'In Transit']) {
+        const db = database({ orders: [{ order_id: 'protected_cancel', user_id: 'user_1', transport_method: 'Customer', status }] });
+        const response = await route('cancel-delivery-request', db, {})(request({ orderId: 'protected_cancel' }));
+        assert.equal(response.status, 500);
+        assert.equal(db.tables.orders[0].status, status);
+    }
+});
+
+test('legacy Fort Lox service cancellation retains its fee after 24 hours', async () => {
+    const db = database({ subscriptions: [subscriptionRow()], orders: [{ order_id: 'legacy_cancel', user_id: 'user_1', transport_method: 'Fort Lox', status: 'Scheduled', created_at: new Date(Date.now() - 25 * 3600000).toISOString() }] });
+    let checkoutCreated = false;
+    const stripe = {
+        customers: { retrieve: async () => ({ invoice_settings: {} }) },
+        checkout: { sessions: { create: async () => { checkoutCreated = true; return { url: 'https://checkout.example.test/cancel' }; } } },
+    };
+    const response = await route('cancel-delivery-request', db, stripe)(request({ orderId: 'legacy_cancel' }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).requiresCheckout, true);
+    assert.equal(checkoutCreated, true);
+    assert.equal(db.tables.orders[0].status, 'Scheduled');
+});
+
+for (const type of ['New Box', 'Customer Retrieval', 'Fort Lox Retrieval', 'Box Return']) {
+    test(`shared admin completion updates the order and boxes for ${type}`, async () => {
+        const boxes = makeBoxes();
+        const order = { order_id: 'completion_1', user_id: 'user_1', type, status: 'Scheduled', transport_method: 'Customer' };
+        const db = database({
+            orders: [order], boxes, subscriptions: [subscriptionRow()],
+            items: boxes.map(box => ({ box_id: box.box_id })),
+            order_boxes: boxes.map(box => ({ order_id: order.order_id, box_id: box.box_id, boxes: box })),
+        });
+        const { completeOrder } = loader()(path.join(root, 'utils/completeOrder.ts'));
+        await completeOrder(db, order.order_id);
+        assert.equal(db.tables.orders[0].status, 'Completed');
+        const expected = type === 'Box Return' ? 'Empty_Inventory' : type === 'Fort Lox Retrieval' ? 'In Storage' : 'With Customer';
+        assert(db.tables.boxes.every(box => box.status === expected));
+        if (type === 'Box Return') {
+            assert.equal(db.tables.items.length, 0);
+            assert(db.tables.boxes.every(box => box.user_id === null && box.customer_name === null));
+            assert.equal(db.tables.subscriptions[0].number_of_small_boxes, 0);
+            assert.equal(db.tables.subscriptions[0].number_of_extra_large_boxes, 0);
+            assert.equal(db.tables.subscriptions[0].delivery_add_on, false);
+        } else if (type !== 'Fort Lox Retrieval') {
+            assert(db.tables.boxes.every(box => box.warehouse_storage === ''));
+        }
+        const completed = structuredClone(db.tables);
+        await completeOrder(db, order.order_id);
+        assert.deepEqual(db.tables, completed);
+    });
+}
+
+test('admin completion preserves counts for boxes kept after a partial return', async () => {
+    const box = makeBoxes()[1];
+    const db = database({
+        orders: [{ order_id: 'partial_return', user_id: 'user_1', type: 'Box Return', status: 'Ready', transport_method: 'Customer' }],
+        boxes: [box], subscriptions: [subscriptionRow()],
+        order_boxes: [{ order_id: 'partial_return', boxes: box }],
+    });
+    await loader()(path.join(root, 'utils/completeOrder.ts')).completeOrder(db, 'partial_return');
+    assert.equal(db.tables.subscriptions[0].number_of_medium_boxes, 0);
+    assert.equal(db.tables.subscriptions[0].number_of_small_boxes, 1);
+    assert.equal(db.tables.subscriptions[0].number_of_extra_large_boxes, 1);
+    assert.equal(db.tables.subscriptions[0].delivery_add_on, true);
+});
+
+test('admin completion respects status eligibility and delivery evidence requirements', async () => {
+    const { completeOrder, canCompleteOrder } = loader()(path.join(root, 'utils/completeOrder.ts'));
+    const order = { order_id: 'guarded', user_id: 'user_1', type: 'New Box', transport_method: 'Customer', status: 'Cancelled' };
+    assert.equal(canCompleteOrder(order), false);
+    assert.equal(canCompleteOrder({ ...order, status: 'Waiting for Approval' }), false);
+    assert.equal(canCompleteOrder({ ...order, status: 'Scheduled' }), true);
+    const db = database({ orders: [order] });
+    await assert.rejects(completeOrder(db, 'guarded'), /not ready/);
+    db.tables.orders[0] = { ...order, status: 'In Transit', transport_method: 'Fort Lox', signature_required: true };
+    await assert.rejects(completeOrder(db, 'guarded'), /delivery photo/);
+    db.tables.orders[0].image_url = 'photo.png';
+    await assert.rejects(completeOrder(db, 'guarded'), /signature/);
+    await completeOrder(db, 'guarded', 'signature.png');
+    assert.equal(db.tables.orders[0].signature_url, 'signature.png');
+    assert.equal(db.tables.orders[0].status, 'Completed');
+});
+
+for (const requestType of ['Customer Retrieval', 'Fort Lox Retrieval']) {
+    test(`${requestType} requests can share a half-hour appointment`, async () => {
+        const db = database({ subscriptions: [subscriptionRow()] });
+        const post = route('request', db, stripeClient());
+        const logistics = { transportMethod: 'Customer', scheduledDate: '2099-01-01', scheduledTime: '09:30', pickupName: 'Test Customer' };
+        for (const boxId of ['first_box', 'second_box']) {
+            const response = await post(request({ userId: 'user_1', requestType, selectedBoxes: [boxId], logistics }));
+            assert.equal(response.status, 200);
+        }
+        assert.equal(db.tables.orders.length, 2);
+        assert.deepEqual(db.notifications.map(notification => notification.boxCount), [1, 1]);
+        assert(db.tables.orders.every(order => order.scheduled_date === logistics.scheduledDate && order.scheduled_time === logistics.scheduledTime));
+        const duplicateBox = await post(request({ userId: 'user_1', requestType, selectedBoxes: ['first_box'], logistics }));
+        assert.equal(duplicateBox.status, 409);
+        assert.equal(db.notifications.length, 2);
+    });
+}
 
 test('four-size prices, count updates, and mobile configuration agree', () => {
     const { BOX_SIZES, monthlyBoxTotal, securityDepositTotalCents, countBoxesBySize, remainingSubscriptionCounts } = loader()(path.join(root, 'utils/boxSizes.ts'));
@@ -194,10 +436,12 @@ for (const existing of [false, true]) {
         assert.equal(db.tables.boxes.length, 10);
         assert.equal(db.tables.subscriptions[0].total_security_deposit_cents, existing ? 47000 : 37000);
         assert.equal(db.tables.order_boxes.length, 10);
+        assert.deepEqual(db.notifications, [{ id: db.tables.orders[0].order_id, boxCount: 10 }]);
         assert.deepEqual(labels.map(size => db.tables.boxes.filter(box => box.size === size).length), [1, 2, 3, 4]);
         if (existing) assert.equal(db.rpcCalls[0].args.extra_large_inc, 4);
         assert.equal((await post(request({}))).status, 200);
         assert.equal(db.tables.boxes.length, 10);
+        assert.equal(db.notifications.length, 1);
         assert.equal(db.tables.subscriptions[0].total_security_deposit_cents, existing ? 47000 : 37000);
     });
 }
@@ -211,6 +455,7 @@ for (const key of ['small', 'medium', 'large', 'xlarge']) {
         const column = key === 'xlarge' ? 'number_of_extra_large_boxes' : `number_of_${key}_boxes`;
         assert.equal(db.tables.subscriptions[0][column], 3);
         assert.equal(db.tables.boxes.length, 2);
+        assert.deepEqual(db.notifications, [{ id: db.tables.orders[0].order_id, boxCount: 2 }]);
         assert.equal(db.tables.boxes[0].size, { small: 'Small', medium: 'Medium', large: 'Large', xlarge: 'Extra Large' }[key]);
         assert(stripe.subscription.items.data.some(item => item.id === 'delivery_item'));
         assert.equal(stripe.calls.updates[0].proration_date, 1000);
@@ -225,6 +470,7 @@ test('failed upgrade payment does not grant additional boxes', async () => {
     stripe.calls.rejectPayment = true;
     assert.equal((await route('upgrade', db, stripe)(request({ userId: 'user_1', stripeSubscriptionId: 'stripe_subscription_1', mediumBoxesAdded: 1, logistics: {} }))).status, 500);
     assert.equal(db.tables.boxes.length, 0);
+    assert.equal(db.notifications.length, 0);
     assert.equal(db.tables.subscriptions[0].number_of_medium_boxes, 1);
     assert.equal(db.tables.subscriptions[0].total_security_deposit_cents, 10000);
 });
@@ -379,6 +625,7 @@ test('full return schedules cancellation and links every size', async () => {
     await route('process-return', db, stripe)(request({ userId: 'user_1', selectedBoxes: boxes, logistics: { intakeDate: '2099-01-01' } }));
     assert.equal(stripe.calls.updates[0].cancel_at_period_end, true);
     assert.equal(db.tables.order_boxes.length, 4);
+    assert.deepEqual(db.notifications, [{ id: db.tables.orders[0].order_id, boxCount: 4 }]);
     assert.equal(db.tables.subscriptions[0].total_security_deposit_cents, 10000);
 });
 
@@ -402,7 +649,7 @@ for (const [platform, file] of [['web', path.join(root, 'app/(protected)/orders/
             ts.forEachChild(node, visit);
         }
         visit(ast);
-        const values = { user: { id: 'user_1' }, loadingAuth: false, loading: false, scheduledDate: '2099-01-01', scheduledTime: '08:00', street: 'Test', city: 'Test', state: 'FL', zip: '00000' };
+        const values = { user: { id: 'user_1' }, loadingAuth: false, loading: false, scheduledDate: '2099-01-01', scheduledTime: '09:30', pickupName: 'Test Customer', street: 'Test', city: 'Test', state: 'FL', zip: '00000' };
         let cursor = 0;
         const React = require('react');
         const queries = [];
@@ -434,6 +681,11 @@ for (const [platform, file] of [['web', path.join(root, 'app/(protected)/orders/
             if (node && typeof node === 'object') return textContent(node.props?.children);
             return typeof node === 'string' || typeof node === 'number' ? String(node) : '';
         }
+        const { PICKUP_TIME_SLOTS, formatPickupTime } = loader()(path.join(root, 'utils/pickupTimes.ts'));
+        const appointmentLabels = PICKUP_TIME_SLOTS.map(formatPickupTime);
+        const appointments = nodes.filter(node => node.type === (platform === 'web' ? 'option' : 'button') && appointmentLabels.includes(textContent(node)));
+        assert.equal(appointments.length, 16);
+        assert(appointments.every(node => !node.props.disabled));
         const totalRow = nodes.find(node => Array.isArray(node.props?.children) && node.props.children.some(child => child?.props?.children === 'Total Due'));
         assert.equal(textContent(totalRow), `Total Due$${key === 'medium' ? '45.00' : '80.00'}`);
         const button = platform === 'web' ? nodes.find(node => node.props?.type === 'submit') : nodes.find(node => node.props?.onPress && node.props.children?.props?.children === 'Continue to Checkout');

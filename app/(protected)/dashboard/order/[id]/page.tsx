@@ -1,6 +1,8 @@
 'use client'
+import { formatPickupTime as formatTime } from '@/utils/pickupTimes'
+import { getBoxImageSrc } from '@/utils/boxImages'
 
-import { remainingSubscriptionCounts } from '@/utils/boxSizes'
+import { completeOrder } from '@/utils/completeOrder'
 
 import { useEffect, useState, useRef } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
@@ -185,72 +187,7 @@ export default function AdminOrderDetailsPage() {
     }
 
     const completeOrderLogic = async (signatureUrl?: string) => {
-        const updatePayload: any = {
-            status: 'Completed',
-            updated_at: new Date().toISOString()
-        }
-        if (signatureUrl) {
-            updatePayload.signature_url = signatureUrl
-        }
-
-        const { error } = await supabase
-            .from('orders')
-            .update(updatePayload)
-            .eq('order_id', orderId)
-
-        if (error) throw error
-
-        if (order.type === 'Fort Lox Retrieval') {
-            await supabase
-                .from('boxes')
-                .update({ status: 'In Storage' })
-                .in('box_id', boxes.map((b: any) => b.box_id))
-        }
-        else if (order.type === 'Box Return') {
-            await supabase
-                .from('items')
-                .delete()
-                .in('box_id', boxes.map((b: any) => b.box_id))
-
-            const { error: recycleError } = await supabase
-                .from('boxes')
-                .update({
-                    user_id: null,               // Unassign from the customer
-                    customer_name: null,                  // Erase the customer's custom name
-                    status: 'Empty_Inventory',
-                    // Note: size, qr_code, and warehouse_storage is left untouched
-                    updated_at: new Date().toISOString()
-                })
-                .in('box_id', boxes.map((b: any) => b.box_id))
-
-            if (recycleError) throw recycleError
-
-            const { data: subscription, error: fetchError } = await supabase.from('subscriptions')
-                .select('number_of_small_boxes, number_of_medium_boxes, number_of_large_boxes, number_of_extra_large_boxes, delivery_add_on')
-                .eq('user_id', customer.user_id)
-                .single()
-
-            if (fetchError || !subscription) throw new Error("Could not find subscription to update.")
-
-            const remaining = remainingSubscriptionCounts(subscription, boxes)
-
-            const { error: updateError } = await supabase.from('subscriptions')
-                .update({
-                    ...remaining,
-                    delivery_add_on: Object.values(remaining).every(quantity => quantity === 0) ? false : subscription.delivery_add_on
-                })
-                .eq('user_id', customer.user_id)
-
-            if (updateError) throw updateError
-
-        }
-        else {
-            await supabase
-                .from('boxes')
-                .update({ status: 'With Customer', warehouse_storage: '' })
-                .in('box_id', boxes.map((b: any) => b.box_id))
-        }
-
+        await completeOrder(supabase, orderId, signatureUrl)
         setOrder((prev: any) => ({
             ...prev,
             status: 'Completed',
@@ -322,20 +259,6 @@ export default function AdminOrderDetailsPage() {
         }
     }
 
-    const formatTime = (timeString: string) => {
-        if (!timeString) return ''
-        if (timeString.startsWith('08:00')) return 'Morning (8-11 AM)'
-        if (timeString.startsWith('11:00')) return 'Afternoon (11 AM-2 PM)'
-        if (timeString.startsWith('14:00')) return 'Evening (2-5 PM)'
-
-        const [hourStr, minuteStr] = timeString.split(':')
-        if (!hourStr || !minuteStr) return timeString
-        let hour = parseInt(hourStr, 10)
-        const ampm = hour >= 12 ? 'PM' : 'AM'
-        hour = hour % 12 || 12
-        return `${hour}:${minuteStr} ${ampm}`
-    }
-
     // Dynamic rendering of action buttons based on current status
     const renderActionButtons = () => {
         if (!order) return null
@@ -344,7 +267,7 @@ export default function AdminOrderDetailsPage() {
 
         if (currentStatus === 'Waiting for Approval') {
             return (
-                <button onClick={() => updateOrderStatus('Scheduled')} disabled={isUpdating} className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
+                <button onClick={() => updateOrderStatus('Scheduled')} disabled={isUpdating} className="bg-[var(--blue-900)] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
                     Approve
                 </button>
             )
@@ -455,6 +378,10 @@ export default function AdminOrderDetailsPage() {
                             <h2 className="!text-xl !font-bold text-[#111111] !mb-4 border-b border-[#d9dfda] pb-2">Logistics Information</h2>
                             <div className="space-y-3">
                                 <div className="flex justify-between">
+                                    <span className="text-[#5f665f] font-medium">Type:</span>
+                                    <span className="font-bold text-[#111111]">{order.type === 'Fort Lox Retrieval' || order.type === 'Box Return' ? 'Drop Off' : 'Pick Up'}</span>
+                                </div>
+                                <div className="flex justify-between">
                                     <span className="text-[#5f665f] font-medium">Transport Method:</span>
                                     <span className="font-bold text-[#2563eb]">{order.transport_method}</span>
                                 </div>
@@ -531,7 +458,7 @@ export default function AdminOrderDetailsPage() {
                                     >
                                         <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
                                             <img
-                                                src="/assets/New_Box.png"
+                                                src={getBoxImageSrc(box.size)}
                                                 alt={box.admin_name || box.name || `${box.size} Box`}
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />

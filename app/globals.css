@@ -102,7 +102,7 @@ img {
   box-shadow: none;
   display: grid;
   gap: 24px;
-  grid-template-columns: minmax(135px, 1fr) auto minmax(135px, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   left: 0;
   min-height: 78px;
   padding: 8px 28px;
@@ -115,7 +115,8 @@ img {
 
 @media (min-width: 1600px) {
   .site-header {
-    padding-inline: calc((100vw - 1044px) / 2);
+    padding-left: max(28px, calc((100vw - 1360px) / 2));
+    padding-right: 20px;
   }
 }
 
@@ -165,6 +166,40 @@ img {
 
 .site-header > .button {
   justify-self: end;
+}
+
+.header-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 12px;
+  justify-self: end;
+}
+
+.header-actions > * {
+  flex-shrink: 0;
+}
+
+.header-actions .button {
+  white-space: nowrap;
+}
+
+.header-phone {
+  background: var(--blue-900);
+  color: #ffffff;
+  gap: 8px;
+}
+
+.header-phone:hover {
+  background: var(--blue-900);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(35, 63, 139, 0.24);
+}
+
+.header-phone-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 .nav-links a,
@@ -1284,7 +1319,26 @@ body.modal-open {
   overflow: hidden;
 }
 
-@media (max-width: 980px) {
+@media (min-width: 1081px) and (max-width: 1359px) {
+  .nav-links {
+    gap: 18px;
+  }
+
+  .nav-links a {
+    font-size: 0.9rem;
+  }
+
+  .header-actions {
+    gap: 6px;
+  }
+
+  .header-actions .button {
+    font-size: 0.8rem;
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 1080px) {
   .site-header {
     grid-template-columns: minmax(0, 1fr) auto;
     padding-inline: 24px;
@@ -1293,7 +1347,9 @@ body.modal-open {
   .nav-links {
     display: none;
   }
+}
 
+@media (max-width: 980px) {
   h1 {
     font-size: 4.6rem;
   }
@@ -1334,21 +1390,38 @@ body.modal-open {
   .site-header {
     min-height: 66px;
     padding-inline: 12px;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+
+  .header-phone {
+    gap: 4px;
+  }
+
+  .header-phone-icon {
+    width: 14px;
+    height: 14px;
   }
 
   .brand-logo {
     width: 150px;
   }
 
-  .brand-logo-stacked {
-    height: 52px;
+  .brand-logo-stacked,
+  .site-header.is-scrolled .brand-logo-stacked {
+    height: 32px;
     width: auto;
   }
 
 
   .site-header .button {
     min-height: 40px;
-    padding-inline: 15px;
+    padding-inline: 8px;
+    font-size: 0.75rem;
   }
 
   .hero {

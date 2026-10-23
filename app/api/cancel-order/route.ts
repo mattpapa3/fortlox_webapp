@@ -26,7 +26,7 @@ export async function POST(request: Request) {
         if (orderError || !order) throw new Error("Order not found")
 
         // 2. Prevent cancelling if not allowed
-        if (['In Transit', 'Completed', 'Cancelled'].includes(order.status)) {
+        if (['In Transit', 'Completed', 'Cancelled', 'Delivered', 'Stored'].includes(order.status)) {
             throw new Error("You cannot cancel an order that is already in transit or completed.")
         }
 
@@ -76,15 +76,19 @@ export async function POST(request: Request) {
         }
 
         // 4. Update the order status to Cancelled
-        const { error: cancelError } = await supabaseAdmin
+        const { data: cancelledOrder, error: cancelError } = await supabaseAdmin
             .from('orders')
             .update({
                 status: 'Cancelled',
                 updated_at: new Date().toISOString()
             })
             .eq('order_id', orderId)
+            .eq('status', order.status)
+            .select('order_id')
+            .maybeSingle()
 
         if (cancelError) throw cancelError
+        if (!cancelledOrder) return NextResponse.json({ error: 'This request has changed and can no longer be cancelled. Please refresh your dashboard.' }, { status: 409 })
 
         return NextResponse.json({ success: true })
 

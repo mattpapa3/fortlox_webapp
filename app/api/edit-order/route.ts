@@ -12,6 +12,12 @@ export async function POST(request: Request) {
         const body = await request.json()
         const { orderId, logistics, selectedBoxes, returnUrl, isWebhook, userId } = body
 
+        const { data: currentOrder, error: lookupError } = await supabaseAdmin.from('orders').select('status').eq('order_id', orderId).single()
+        if (lookupError || !currentOrder) return NextResponse.json({ error: 'Request not found.' }, { status: 404 })
+        if (['Completed', 'Cancelled', 'In Transit', 'Delivered', 'Stored'].includes(currentOrder.status)) {
+            return NextResponse.json({ error: 'This request can no longer be edited. Please refresh your dashboard.' }, { status: 409 })
+        }
+
         if (selectedBoxes && Array.isArray(selectedBoxes) && selectedBoxes.length > 0) {
             const ownerId = userId || (await supabaseAdmin.from('orders').select('user_id').eq('order_id', orderId).single()).data?.user_id
             if (ownerId) {
@@ -63,7 +69,7 @@ export async function POST(request: Request) {
         }
 
         // 1. Update the Order Details
-        const { error: orderError } = await supabaseAdmin
+        const { data: updatedOrder, error: orderError } = await supabaseAdmin
             .from('orders')
             .update({
                 transport_method: logistics.transportMethod,
@@ -78,8 +84,12 @@ export async function POST(request: Request) {
                 updated_at: new Date().toISOString()
             })
             .eq('order_id', orderId)
+            .eq('status', currentOrder.status)
+            .select('order_id')
+            .maybeSingle()
 
         if (orderError) throw new Error("Failed to update order logistics")
+        if (!updatedOrder) return NextResponse.json({ error: 'This request has changed and can no longer be edited. Please refresh your dashboard.' }, { status: 409 })
 
         // 2. Only modify boxes if this IS NOT a "New Box" order
         if (selectedBoxes && Array.isArray(selectedBoxes)) {

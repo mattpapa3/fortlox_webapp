@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { notifyAppointment } from '@/utils/appointmentEmails'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto'
@@ -230,6 +231,7 @@ export async function POST(request: Request) {
 
             if (joinError) throw Error("Failed to link boxes to order: ", { cause: joinError })
         }
+        await notifyAppointment(supabaseAdmin, orderId)
         } // end of if boxes added
 
         return NextResponse.json({ success: true })

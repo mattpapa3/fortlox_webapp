@@ -1,7 +1,9 @@
 'use client'
+import { PICKUP_TIME_SLOTS, getAppointmentWindowNotice, formatPickupTime as formatTime } from '@/utils/pickupTimes'
+import { getBoxImageSrc } from '@/utils/boxImages'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { isTimeSlotPast } from '@/utils/time'
+import { getEasternClock, isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
@@ -10,21 +12,6 @@ const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 )
-
-// Helper to convert '14:37:00' to '2:37 PM' or block windows
-const formatTime = (timeString: string) => {
-    if (!timeString) return ''
-    if (timeString.startsWith('08:00')) return 'Morning (8-11 AM)'
-    if (timeString.startsWith('11:00')) return 'Afternoon (11 AM-2 PM)'
-    if (timeString.startsWith('14:00')) return 'Evening (2-5 PM)'
-
-    const [hourStr, minuteStr] = timeString.split(':')
-    if (!hourStr || !minuteStr) return timeString
-    let hour = parseInt(hourStr, 10)
-    const ampm = hour >= 12 ? 'PM' : 'AM'
-    hour = hour % 12 || 12
-    return `${hour}:${minuteStr} ${ampm}`
-}
 
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     const titles: Record<string, Record<string, string>> = {
@@ -58,7 +45,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [selectedBoxes, setSelectedBoxes] = useState<string[]>([])
 
     // Logistics State
-    const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    // Delivery temporarily paused: const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    const [transportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
     const [scheduledDate, setScheduledDate] = useState('')
     const [scheduledTime, setScheduledTime] = useState('')
     const [street, setStreet] = useState('')
@@ -70,12 +58,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [requestError, setRequestError] = useState<string | null>(null)
 
-    const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string, order_id: string }[]>([])
-
     // Edit Order Modal State
     const [isEditOrderModalOpen, setIsEditOrderModalOpen] = useState(false)
     const [editingOrder, setEditingOrder] = useState<any>(null)
-    const [editTransport, setEditTransport] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    // Delivery temporarily paused: const [editTransport, setEditTransport] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    const [editTransport, setEditTransport] = useState<'Customer' | 'Fort Lox'>('Customer')
     const [editDate, setEditDate] = useState('')
     const [editTime, setEditTime] = useState('')
     const [editStreet, setEditStreet] = useState('')
@@ -92,8 +79,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [orderToCancel, setOrderToCancel] = useState<any>(null)
     const [isCancelling, setIsCancelling] = useState(false)
 
-    const fetchCustomerData = async () => {
-        setLoading(true)
+    const fetchCustomerData = useCallback(async (showLoading = true) => {
+        if (showLoading) setLoading(true)
         // Fetch Customer Boxes
         const { data: userBoxes } = await supabase
             .from('boxes')
@@ -120,6 +107,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
             setCompletedOrders(completed)
 
             const activeOrderIds = active.map(o => o.order_id)
+            setLockedBoxMappings([])
+            setLockedBoxIds([])
             if (activeOrderIds.length > 0) {
                 const { data: lockedBoxes } = await supabase
                     .from('order_boxes')
@@ -131,18 +120,6 @@ export default function CustomerDashboard({ user }: { user: any }) {
                     setLockedBoxIds(lockedBoxes.map(lb => lb.box_id))
                 }
             }
-        }
-
-        // Fetch upcoming booked slots to disable them in the calendar
-        const todayStr = new Date().toISOString().split('T')[0];
-        const { data: upcomingOrders } = await supabase
-            .from('orders')
-            .select('scheduled_date, scheduled_time, order_id')
-            .gte('scheduled_date', todayStr)
-            .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit'])
-
-        if (upcomingOrders) {
-            setBookedSlots(upcomingOrders.map(d => ({ date: d.scheduled_date, time: d.scheduled_time, order_id: d.order_id })))
         }
 
         // Fetch user profile for address autofill
@@ -161,13 +138,35 @@ export default function CustomerDashboard({ user }: { user: any }) {
         }
 
         setLoading(false)
-    }
+    }, [user.id])
 
     useEffect(() => {
         if (user) {
             fetchCustomerData()
         }
-    }, [user])
+    }, [user, fetchCustomerData])
+
+    useEffect(() => {
+        const refresh = () => {
+            if (document.visibilityState === 'visible') void fetchCustomerData(false)
+        }
+        const channel = supabase.channel(`customer-dashboard-${user.id}`)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `user_id=eq.${user.id}` }, refresh)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'boxes', filter: `user_id=eq.${user.id}` }, refresh)
+            .subscribe()
+        // Polling covers disabled Realtime replication and dropped connections.
+        const timer = window.setInterval(refresh, 15000)
+        window.addEventListener('focus', refresh)
+        document.addEventListener('visibilitychange', refresh)
+        return () => {
+            window.clearInterval(timer)
+            window.removeEventListener('focus', refresh)
+            document.removeEventListener('visibilitychange', refresh)
+            void supabase.removeChannel(channel)
+        }
+    }, [user.id, fetchCustomerData])
+
+    const canModifyOrder = (id: string) => activeOrders.some(order => order.order_id === id && order.status !== 'In Transit')
 
     const getAvailableBoxes = () => {
         if (!requestType) return []
@@ -185,9 +184,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
         e.preventDefault()
         if (selectedBoxes.length === 0) return setRequestError("Please select at least one box.")
 
-        const todayStr = new Date().toISOString().split('T')[0];
-        const nowStr = new Date().toTimeString().slice(0, 5);
-        if (scheduledDate === todayStr && scheduledTime < nowStr) {
+        if (isTimeSlotPast(scheduledDate, scheduledTime)) {
             return setRequestError("You cannot select a time in the past.");
         }
 
@@ -279,9 +276,10 @@ export default function CustomerDashboard({ user }: { user: any }) {
             .filter(mapping => mapping.order_id === order.order_id)
             .map(mapping => mapping.box_id)
         setEditSelectedBoxes(currentBoxes)
-        setEditTransport(order.transport_method === 'Fort Lox' ? 'Fort Lox' : 'Customer')
+        // Delivery temporarily paused: setEditTransport(order.transport_method === 'Fort Lox' ? 'Fort Lox' : 'Customer')
+        setEditTransport('Customer')
         setEditDate(order.scheduled_date || '')
-        setEditTime(order.scheduled_time || '')
+        setEditTime(PICKUP_TIME_SLOTS.includes(order.scheduled_time?.slice(0, 5)) ? order.scheduled_time.slice(0, 5) : '')
         setEditStreet(order.street || '')
         setEditCity(order.city || '')
         setEditState(order.state || '')
@@ -297,9 +295,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
             return alert("You must select at least one box for this request.")
         }
 
-        const todayStr = new Date().toISOString().split('T')[0];
-        const nowStr = new Date().toTimeString().slice(0, 5);
-        if (editDate === todayStr && editTime < nowStr) {
+        if (isTimeSlotPast(editDate, editTime)) {
             return alert("You cannot select a time in the past.");
         }
 
@@ -344,6 +340,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
             }
         } catch (error: any) {
             alert(`Update failed: ${error.message}`)
+            void fetchCustomerData(false)
         } finally {
             setIsUpdatingOrder(false)
         }
@@ -400,6 +397,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
             window.location.reload()
         } catch (error: any) {
             alert(`Failed to cancel: ${error.message}`)
+            void fetchCustomerData(false)
         } finally {
             setIsCancelling(false)
         }
@@ -434,7 +432,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
                             <h1 className="!text-3xl font-black text-[#1d3557]">My Storage</h1>
-                            <p className="text-[#5f665f] font-medium mt-2">Manage your boxes or request a delivery/pickup.</p>
+                            <p className="text-[#5f665f] font-medium mt-2">Manage your boxes and schedule pickups or drop-offs.</p>
                         </div>
                         <button
                             onClick={() => {
@@ -443,7 +441,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                 setRequestError(null)
                                 setIsRequestModalOpen(true)
                             }}
-                            className="bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-full shadow-md transition shrink-0"
+                            className="bg-[var(--blue-900)] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-full shadow-md transition shrink-0"
                         >
                             + New Request
                         </button>
@@ -455,7 +453,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         {boxes.length === 0 ? (
                             <div className="bg-white p-8 border border-[#d9dfda] rounded-xl text-center">
                                 <p className="text-[#5f665f]">You don't have any boxes in storage yet.</p>
-                                <Link href="/orders" className="mt-4 inline-block text-[#eab308] font-bold hover:underline">
+                                <Link href="/orders" className="button button-primary mt-4">
                                     Order a box today &rarr;
                                 </Link>
                             </div>
@@ -484,7 +482,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             className="p-4 flex flex-col items-center justify-center aspect-square text-center w-full h-full"
                                         >
                                             <img
-                                                src="/assets/New_Box.png"
+                                                src={getBoxImageSrc(box.size)}
                                                 alt={box.customer_name || `${box.size} Box`}
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />
@@ -541,7 +539,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             {order.scheduled_date && (
                                                 <div className="flex justify-between items-center">
                                                     {order.transport_method === "Customer" ? (
-                                                        <span className="text-[#5f665f] font-bold">Pick Up Date:</span>
+                                                        <span className="text-[#5f665f] font-bold">{order.type === 'Fort Lox Retrieval' || order.type === 'Box Return' ? 'Drop Off Date:' : 'Pick Up Date:'}</span>
                                                     ) : (
                                                         <span className="text-[#5f665f] font-bold">Delivery Date:</span>
                                                     )}
@@ -552,7 +550,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             {order.scheduled_time && (
                                                 <div className="flex justify-between items-center">
                                                     {order.transport_method === "Customer" ? (
-                                                        <span className="text-[#5f665f] font-bold">Pick Up Time:</span>) : (
+                                                        <span className="text-[#5f665f] font-bold">{order.type === 'Fort Lox Retrieval' || order.type === 'Box Return' ? 'Drop Off Time:' : 'Pick Up Time:'}</span>) : (
                                                         <span className="text-[#5f665f] font-bold">Delivery Time:</span>)}
                                                     <span className="font-semibold text-[#111111] text-right">{formatTime(order.scheduled_time)}</span>
                                                 </div>
@@ -673,7 +671,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                     className={`group cursor-pointer p-3 border rounded text-center transition flex flex-col items-center justify-center ${selectedBoxes.includes(box.box_id) ? 'border-[#2563eb] bg-[#eff6ff] shadow-inner' : 'border-[#d9dfda] hover:border-[#2563eb]'}`}
                                                 >
                                                     <img
-                                                        src="/assets/New_Box.png"
+                                                        src={getBoxImageSrc(box.size)}
                                                         alt={`${box.size} Box`}
                                                         className="h-16 w-auto mb-2 object-contain group-hover:scale-110 transition-transform mx-auto"
                                                     />
@@ -689,8 +687,9 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             {requestType && availableBoxes.length > 0 && (
 
                                 <div className="space-y-4 pt-4 border-t border-[#d9dfda]">
-                                    <label className="block text-[#111111] font-bold mb-2">Delivery Method</label>
+                                    <label className="block text-[#111111] font-bold mb-2">{requestType === 'Fort Lox Retrieval' ? 'Drop Off Address' : 'Pick Up Address'}</label>
 
+                                    {/* Delivery temporarily paused. Uncomment to restore.
                                     <div className="flex gap-4">
                                         <label className="flex items-center gap-2">
                                             <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} />
@@ -707,6 +706,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             {requestType === 'Fort Lox Retrieval' ? 'Self Drop' : 'Self Pick Up'}
                                         </label>
                                     </div>
+                                    */}
                                     {transportMethod === 'Customer' && (
                                         <div className="bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
                                             <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
@@ -716,18 +716,18 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                     )}
 
                                     <div className="flex gap-4">
-                                        <input type="date" min={new Date().toISOString().split('T')[0]} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
-                                        <select required disabled={!scheduledDate} value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} className={`flex-1 p-3 border border-[#d9dfda] rounded ${scheduledDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
-                                            <option value="" disabled>Select Time Window</option>
-                                            <option value="08:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) || isTimeSlotPast(scheduledDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
-                                            <option value="11:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('11:00')) || isTimeSlotPast(scheduledDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
-                                            <option value="14:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) || isTimeSlotPast(scheduledDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
+                                        <input type="date" min={getEasternClock().date} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
+                                        <select aria-describedby="appointment-scheduledTime-notice" required disabled={!scheduledDate} value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} className={`flex-1 p-3 border border-[#d9dfda] rounded ${scheduledDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                            <option value="" disabled>Select Time *</option>
+                                            {PICKUP_TIME_SLOTS.map(time => (
+                                                <option key={time} value={time} disabled={isTimeSlotPast(scheduledDate, time)}>{formatTime(time)}</option>
+                                            ))}
                                         </select>
                                     </div>
-                                    {scheduledDate && bookedSlots.filter(s => s.date === scheduledDate).length >= 3 && (
-                                        <div className="text-[#eab308] text-sm font-bold mt-1">All time slots are booked for this date.</div>
-                                    )}
+                                    <p id="appointment-scheduledTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice(requestType === 'Fort Lox Retrieval' ? 'drop off' : 'pick up')}</p>
 
+
+                                    {/* Delivery temporarily paused. Uncomment to restore.
                                     {transportMethod === 'Fort Lox' && (
                                         <div className="space-y-3">
                                             <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded" />
@@ -743,8 +743,9 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             </div>
                                         </div>
                                     )}
+                                    */}
 
-                                    {transportMethod === 'Customer' && (requestType === 'Customer Retrieval' || requestType === 'Fort Lox Retrieval') && (
+                                    {transportMethod === 'Customer' && requestType === 'Customer Retrieval' && (
                                         <div className="space-y-3">
                                             <h3 className="font-bold text-[#111111] text-sm mb-2">Who will be picking the boxes up?</h3>
                                             {pickupNames.length > 0 && (
@@ -778,7 +779,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
             )}
 
             {/* --- EDIT ORDER MODAL --- */}
-            {isEditOrderModalOpen && editingOrder && (
+            {isEditOrderModalOpen && editingOrder && canModifyOrder(editingOrder.order_id) && (
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8">
                         <div className="flex justify-between items-center mb-6">
@@ -788,7 +789,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         <form onSubmit={handleEditOrderSubmit} className="space-y-6">
 
                             <div>
-                                <label className="block text-[#111111] font-bold mb-2">Transport Method</label>
+                                <label className="block text-[#111111] font-bold mb-2">{editingOrder.type === 'Fort Lox Retrieval' || editingOrder.type === 'Box Return' ? 'Drop Off' : 'Pick Up'}</label>
+                                {/* Delivery temporarily paused. Uncomment to restore.
                                 <div className="flex gap-4">
                                     <label className="flex items-center gap-2">
                                         <input type="radio" name="editTransport" checked={editTransport === 'Fort Lox'} onChange={() => setEditTransport('Fort Lox')} /> {(editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') ? 'Fort Lox Drop Off' : 'Fort Lox Pick Up'}
@@ -803,6 +805,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         }} /> {(editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') ? 'Self Pick Up' : 'Self Drop'}
                                     </label>
                                 </div>
+                                */}
                                 {editTransport === 'Customer' && (
                                     <div className="mt-4 bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
                                         <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
@@ -816,23 +819,23 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             <div className="flex gap-4">
                                 <div className="flex-1">
                                     <label className="block text-[#111111] font-bold mb-2 text-sm">Date</label>
-                                    <input type="date" min={new Date().toISOString().split('T')[0]} required value={editDate} onChange={e => { setEditDate(e.target.value); setEditTime(''); }} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
+                                    <input type="date" min={getEasternClock().date} required value={editDate} onChange={e => { setEditDate(e.target.value); setEditTime(''); }} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
                                 </div>
                                 <div className="flex-1">
-                                    <label className="block text-[#111111] font-bold mb-2 text-sm">Time</label>
-                                    <select required disabled={!editDate} value={editTime} onChange={e => setEditTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none ${editDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
-                                        <option value="" disabled>Select Time Window</option>
-                                        <option value="08:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('08:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('08:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
-                                        <option value="11:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('11:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('11:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
-                                        <option value="14:00" disabled={bookedSlots.some(s => s.date === editDate && s.time?.startsWith('14:00') && s.order_id !== editingOrder.order_id) || isTimeSlotPast(editDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === editDate && s.time?.startsWith('14:00') && s.order_id !== editingOrder.order_id) ? '(Booked)' : ''}</option>
+                                    <label className="block text-[#111111] font-bold mb-2 text-sm">Time *</label>
+                                    <select aria-describedby="appointment-editTime-notice" required disabled={!editDate} value={editTime} onChange={e => setEditTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none ${editDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                        <option value="" disabled>Select Time *</option>
+                                        {PICKUP_TIME_SLOTS.map(time => (
+                                            <option key={time} value={time} disabled={isTimeSlotPast(editDate, time)}>{formatTime(time)}</option>
+                                        ))}
                                     </select>
-                                    {editDate && bookedSlots.filter(s => s.date === editDate && s.order_id !== editingOrder.order_id).length >= 3 && (
-                                        <div className="text-[#eab308] text-xs font-bold mt-2">All time slots are booked for this date.</div>
-                                    )}
+                                    <p id="appointment-editTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice(editingOrder?.type === 'Fort Lox Retrieval' || editingOrder?.type === 'Box Return' ? 'drop off' : 'pick up')}</p>
+
                                 </div>
                             </div>
 
                             {/* Address (Only show if Delivery) */}
+                            {/* Delivery temporarily paused. Uncomment to restore.
                             {editTransport === 'Fort Lox' && (
                                 <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
                                     <h3 className="font-bold text-[#111111] text-sm mb-2">Delivery Address</h3>
@@ -849,6 +852,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                     </div>
                                 </div>
                             )}
+                            */}
 
                             {editTransport === 'Customer' && (editingOrder.type === 'Customer Retrieval' || editingOrder.type === 'New Box') && (
                                 <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
@@ -919,13 +923,15 @@ export default function CustomerDashboard({ user }: { user: any }) {
             )}
 
             {/* --- CANCEL ORDER CONFIRMATION MODAL --- */}
-            {isCancelModalOpen && (
+            {isCancelModalOpen && orderToCancel && canModifyOrder(orderToCancel.order_id) && (
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative text-center">
                         <div className="mb-6">
                             <h3 className="text-2xl font-black text-[#111111] mb-2">Cancel Request?</h3>
                             <p className="text-[#5f665f] text-sm">
                                 Are you sure you want to cancel this request? This action cannot be undone.
+                                {orderToCancel?.transport_method === 'Fort Lox' && (
+                                <>
                                 <br /><br />
                                 {(() => {
                                     const isPast24Hours = orderToCancel && ((new Date().getTime() - new Date(orderToCancel.created_at).getTime()) / (1000 * 60 * 60) >= 24);
@@ -942,6 +948,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </>
                                     );
                                 })()}
+                                </>
+                                )}
                             </p>
                         </div>
 
@@ -965,7 +973,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
             )}
 
             {/* --- BOX RETURN SPECIFIC CANCEL CONFIRMATION MODAL --- */}
-            {isReturnCancelModalOpen && (
+            {isReturnCancelModalOpen && orderToCancel && canModifyOrder(orderToCancel.order_id) && (
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative text-center border-t-4 border-[#2563eb]">
                         <div className="mb-6">

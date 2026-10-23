@@ -1,4 +1,5 @@
 'use client'
+import { getBoxImageSrc } from '@/utils/boxImages'
 
 import { useEffect, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
@@ -7,6 +8,9 @@ import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import EditBoxModal from '@/components/EditBoxModal'
 import QrCodeModal from '@/components/QrCodeModal'
+import { formatDepositUsd, parseDepositUsd } from '@/utils/securityDeposit'
+
+type DepositSubscription = { subscription_id: string; total_security_deposit_cents: number | null }
 
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     const titles: Record<string, Record<string, string>> = {
@@ -31,6 +35,14 @@ export default function AdminCustomerProfilePage() {
     const [pastOrders, setPastOrders] = useState<any[]>([])
     const [loading, setLoading] = useState(true)
     const [showPastOrders, setShowPastOrders] = useState(false)
+    const [depositSubscription, setDepositSubscription] = useState<DepositSubscription | null>(null)
+    const [depositLoadError, setDepositLoadError] = useState('')
+    const [isEditingDeposit, setIsEditingDeposit] = useState(false)
+    const [depositInput, setDepositInput] = useState('')
+    const [depositOriginalCents, setDepositOriginalCents] = useState(0)
+    const [isSavingDeposit, setIsSavingDeposit] = useState(false)
+    const [depositError, setDepositError] = useState('')
+    const [depositSaved, setDepositSaved] = useState(false)
 
     // Modal states for boxes
     const [isEditModalOpen, setIsEditModalOpen] = useState(false)
@@ -80,6 +92,14 @@ export default function AdminCustomerProfilePage() {
             }
             setCustomer(customerData)
 
+            const { data: subscriptionData, error: subscriptionError } = await supabase
+                .from('subscriptions')
+                .select('subscription_id, total_security_deposit_cents')
+                .eq('user_id', customerId)
+                .maybeSingle()
+            setDepositSubscription(subscriptionData)
+            setDepositLoadError(subscriptionError ? 'Unable to load the security deposit. Please refresh the page.' : '')
+
             // 3. Fetch Customer's Boxes
             const { data: boxesData } = await supabase
                 .from('boxes')
@@ -122,6 +142,35 @@ export default function AdminCustomerProfilePage() {
         setIsQrModalOpen(true)
     }
 
+    const saveDeposit = async (event: React.FormEvent) => {
+        event.preventDefault()
+        if (!depositSubscription || isSavingDeposit) return
+        if (parseDepositUsd(depositInput) === null) {
+            setDepositError('Enter a non-negative USD amount with up to two decimal places.')
+            return
+        }
+        setIsSavingDeposit(true)
+        setDepositError('')
+        try {
+            const { data: { session } } = await supabase.auth.getSession()
+            if (!session) throw new Error('Please sign in again.')
+            const response = await fetch('/api/admin/security-deposit', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+                body: JSON.stringify({ customerId, amountUsd: depositInput, previousDepositCents: depositOriginalCents })
+            })
+            const result = await response.json()
+            if (!response.ok) throw new Error(result.error || 'Unable to save the security deposit.')
+            setDepositSubscription(result.subscription)
+            setIsEditingDeposit(false)
+            setDepositSaved(true)
+        } catch (error) {
+            setDepositError(error instanceof Error ? error.message : 'Unable to save the security deposit.')
+        } finally {
+            setIsSavingDeposit(false)
+        }
+    }
+
     // --- UI Rendering ---
     if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#f5f7f2]">Loading...</div>
     if (!customer) return null
@@ -148,6 +197,42 @@ export default function AdminCustomerProfilePage() {
                         </div>
                     </div>
 
+                    <section className="bg-white p-6 sm:p-8 rounded-xl border border-[#d9dfda] shadow-sm" aria-labelledby="security-deposit-heading">
+                        <h2 id="security-deposit-heading" className="font-bold text-[#111111] mb-4" style={{ fontSize: '1.125rem', lineHeight: 1.4 }}>Current Security Deposit</h2>
+                        {depositLoadError ? (
+                            <p role="alert" className="text-red-700">{depositLoadError}</p>
+                        ) : !depositSubscription ? (
+                            <p className="text-[#5f665f]">This customer has no subscription.</p>
+                        ) : isEditingDeposit ? (
+                            <form onSubmit={saveDeposit} className="space-y-4">
+                                <div>
+                                    <label htmlFor="security-deposit" className="block text-sm font-bold text-[#5f665f] mb-2">Amount (USD)</label>
+                                    <input id="security-deposit" type="text" inputMode="decimal" value={depositInput}
+                                        onChange={event => { setDepositInput(event.target.value); setDepositError('') }}
+                                        disabled={isSavingDeposit} autoFocus required aria-describedby={depositError ? 'deposit-error' : undefined}
+                                        className="w-full sm:max-w-xs border border-[#d9dfda] rounded-lg p-3 text-[#111111]" />
+                                </div>
+                                {depositError && <p id="deposit-error" role="alert" className="text-red-700 text-sm">{depositError}</p>}
+                                <div className="flex flex-wrap gap-3">
+                                    <button type="submit" disabled={isSavingDeposit} className="bg-[var(--blue-900)] text-white font-bold px-5 py-2.5 rounded-lg disabled:opacity-50">{isSavingDeposit ? 'Saving...' : 'Save'}</button>
+                                    <button type="button" disabled={isSavingDeposit} onClick={() => { setIsEditingDeposit(false); setDepositError('') }} className="border border-[#d9dfda] text-[#5f665f] font-bold px-5 py-2.5 rounded-lg disabled:opacity-50">Cancel</button>
+                                </div>
+                            </form>
+                        ) : (
+                            <div className="flex flex-wrap items-center justify-between gap-4">
+                                <p className="text-2xl font-black text-[#1d3557]">{formatDepositUsd(depositSubscription.total_security_deposit_cents)}</p>
+                                <button type="button" onClick={() => {
+                                    setDepositInput(((depositSubscription.total_security_deposit_cents ?? 0) / 100).toFixed(2))
+                                    setDepositOriginalCents(Number(depositSubscription.total_security_deposit_cents ?? 0))
+                                    setDepositError('')
+                                    setDepositSaved(false)
+                                    setIsEditingDeposit(true)
+                                }} className="bg-[var(--blue-900)] text-white font-bold px-5 py-2.5 rounded-lg">Edit Deposit</button>
+                            </div>
+                        )}
+                        {depositSaved && <p role="status" className="text-green-700 text-sm mt-3">Security deposit updated.</p>}
+                    </section>
+
                     {/* Section 1: Customer's Boxes */}
                     <section>
                         <div className="text-xl font-bold text-[#111111] mb-6 flex items-center gap-2">
@@ -167,7 +252,7 @@ export default function AdminCustomerProfilePage() {
                                     >
                                         <div className="block flex-1 w-full p-4 flex flex-col items-center text-center">
                                             <img
-                                                src="/assets/New_Box.png"
+                                                src={getBoxImageSrc(box.size)}
                                                 alt={`${box.size || 'Small'} Box`}
                                                 className="h-16 w-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                             />

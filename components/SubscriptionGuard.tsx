@@ -1,4 +1,6 @@
 'use client'
+import { PICKUP_TIME_SLOTS, getAppointmentWindowNotice, formatPickupTime as formatTime } from '@/utils/pickupTimes'
+import { getEasternClock, isTimeSlotPast } from '@/utils/time'
 
 import { useEffect, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
@@ -24,11 +26,16 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
     const [retrievalTime, setRetrievalTime] = useState('')
     const [intakeDate, setIntakeDate] = useState('')
     const [intakeTime, setIntakeTime] = useState('')
-    const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
-    const [street, setStreet] = useState('')
-    const [city, setCity] = useState('')
-    const [state, setState] = useState('')
-    const [zip, setZip] = useState('')
+    // Delivery temporarily paused: const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    const [transportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    // Delivery temporarily paused: const [street, setStreet] = useState('')
+    const [street] = useState('')
+    // Delivery temporarily paused: const [city, setCity] = useState('')
+    const [city] = useState('')
+    // Delivery temporarily paused: const [state, setState] = useState('')
+    const [state] = useState('')
+    // Delivery temporarily paused: const [zip, setZip] = useState('')
+    const [zip] = useState('')
 
     // Date Boundary States
     const [minDate, setMinDate] = useState('')
@@ -100,7 +107,7 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                 if (boxesData) setBoxes(boxesData)
 
                 // Set minimum date to today
-                const today = new Date().toISOString().split('T')[0]
+                const today = getEasternClock().date
                 setMinDate(today)
 
                 // Fetch the max allowed date from Stripe
@@ -172,8 +179,10 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
 
     const goToNextStep = () => {
         if (wizardStep === 1) {
-            if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time for us to deliver your boxes.")
+            if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time to pick up your boxes.")
             if (!intakeDate || !intakeTime) return alert("Please provide a date and time for you to return the empty boxes.")
+            if (needsRetrieval && isTimeSlotPast(retrievalDate, retrievalTime)) return alert("That pickup time has already passed. Please choose a later time.")
+            if (isTimeSlotPast(intakeDate, intakeTime)) return alert("That drop-off time has already passed. Please choose a later time.")
             if (transportMethod === 'Fort Lox' && (!street || !city || !state || !zip)) return alert("Please fill out the complete delivery address.")
 
             setWizardStep(2)
@@ -319,7 +328,8 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
 
                                 {/* Transport Method Toggle */}
                                 <div>
-                                    <label className="block text-[#111111] font-bold mb-3">How are we exchanging these items?</label>
+                                    <label className="block text-[#111111] font-bold mb-3">Pick Up / Drop Off at Fort Lox</label>
+                                    {/* Delivery temporarily paused. Uncomment to restore.
                                     <div className="flex gap-4">
                                         <label className="flex items-center gap-2 cursor-pointer">
                                             <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => setTransportMethod('Customer')} /> Self Drop
@@ -328,13 +338,19 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                             <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => setTransportMethod('Fort Lox')} /> Fort Lox Pick Up
                                         </label>
                                     </div>
+                                    */}
+                                    <div className="bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
+                                        <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
+                                        <div className="text-sm text-[#5f665f]">1331 South Dixie Highway, Unit 5A</div>
+                                        <div className="text-sm text-[#5f665f]">Pompano Beach, FL 33060</div>
+                                    </div>
                                 </div>
 
                                 {/* Only show Retrieval requirement if they selected a box that is currently in storage */}
                                 {needsRetrieval && (
                                     <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-3">
                                         <h3 className="font-bold text-[#1d3557] flex items-center gap-2"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
-                                        <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. When do you want us to bring them to you so you can unpack them?</p>
+                                        <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. Choose when to pick them up at our facility so you can unpack them.</p>
                                         <div className="flex gap-4">
                                             <input
                                                 type="date"
@@ -343,11 +359,17 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                                 // Retrieval cannot happen after the Intake date OR the Max date
                                                 max={intakeDate || maxDate}
                                                 value={retrievalDate}
-                                                onChange={e => setRetrievalDate(e.target.value)}
+                                                onChange={e => { setRetrievalDate(e.target.value); setRetrievalTime(''); }}
                                                 className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
                                             />
-                                            <input type="time" required value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
+                                            <select aria-describedby="appointment-retrievalTime-notice" required disabled={!retrievalDate} value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]">
+                                                <option value="" disabled>Select Time *</option>
+                                                {PICKUP_TIME_SLOTS.map(time => (
+                                                    <option key={time} value={time} disabled={isTimeSlotPast(retrievalDate, time)}>{formatTime(time)}</option>
+                                                ))}
+                                            </select>
                                         </div>
+                                        <p id="appointment-retrievalTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('pick up')}</p>
                                     </div>
                                 )}
 
@@ -363,14 +385,21 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                             min={retrievalDate || minDate}
                                             max={maxDate}
                                             value={intakeDate}
-                                            onChange={e => setIntakeDate(e.target.value)}
+                                            onChange={e => { setIntakeDate(e.target.value); setIntakeTime(''); }}
                                             className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
                                         />
-                                        <input type="time" required value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
+                                        <select aria-describedby="appointment-intakeTime-notice" required disabled={!intakeDate} value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]">
+                                            <option value="" disabled>Select Time *</option>
+                                            {PICKUP_TIME_SLOTS.map(time => (
+                                                <option key={time} value={time} disabled={isTimeSlotPast(intakeDate, time)}>{formatTime(time)}</option>
+                                            ))}
+                                        </select>
                                     </div>
+                                    <p id="appointment-intakeTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('drop off')}</p>
                                 </div>
 
                                 {/* Address (If Delivery) */}
+                                {/* Delivery temporarily paused. Uncomment to restore.
                                 {transportMethod === 'Fort Lox' && (
                                     <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
                                         <h3 className="font-bold text-[#111111] text-sm">Transport Address</h3>
@@ -382,6 +411,7 @@ export default function SubscriptionGuard({ children }: { children: React.ReactN
                                         </div>
                                     </div>
                                 )}
+                                */}
 
                                 <div className="flex justify-between items-center pt-4">
                                     <button onClick={() => setIsWizardOpen(false)} className="text-[#5f665f] font-bold hover:text-[#111111]">&larr; Back</button>

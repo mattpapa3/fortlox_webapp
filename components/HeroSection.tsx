@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BOX_SIZES } from "@/utils/boxSizes";
+import { getBoxImageSrc } from "@/utils/boxImages";
 import BoxFitGallery from "@/components/BoxFitGallery";
 import fitStyles from "@/components/BoxFitGallery.module.css";
 
@@ -36,7 +37,7 @@ export default function HeroSection() {
                         <figure className="video-shell">
                             <img
                                 className="video-card"
-                                src="/assets/Images/guy_delivering_box.jpg"
+                                src="/assets/Images/Fort Lox Curbside Pickup.png"
                                 alt="Guy delivering box"
                                 loading="lazy"
                             />
@@ -90,19 +91,20 @@ export default function HeroSection() {
                     <article className="step-card">
                         <img
                             className="step-image"
-                            src="/assets/Images/Moving Boxes.jpg"
+                            src="/assets/Images/step1_howitworks.jpg"
                             alt="Fort Lox moving boxes ready to pack"
                             loading="lazy"
                         />
                         <span className="step-number">01</span>
-                        <h3>Order your box delivery and pack</h3>
-                        <p>Order online or through our app.</p>
+                        {/* Delivery temporarily paused: <h3>Order your box delivery and pack</h3> */}
+                        <h3>Order your boxes and pack</h3>
+                        <p>Order online, pick up your empty boxes curbside, and pack at home.</p>
                     </article>
                     <article className="step-card">
                         <img
                             className="step-image"
                             src="/assets/Images/Fort Lox Box Image.jpg"
-                            alt="Fort Lox storage service pickup and delivery"
+                            alt="Fort Lox storage boxes"
                             loading="lazy"
                         />
                         <span className="step-number">02</span>
@@ -115,15 +117,19 @@ export default function HeroSection() {
                     <article className="step-card">
                         <img
                             className="step-image"
-                            src="/assets/Images/fort lox storage service image.jpg"
+                            src="/assets/Images/pickup_area.jpg"
                             alt="Fort Lox box for organized storage"
                             loading="lazy"
                         />
                         <span className="step-number">03</span>
+                        {/* Delivery temporarily paused. Uncomment to restore.
                         <h3>Request pick up</h3>
                         <p>
                             Request a pick up directly through the app for safe and secure storage on demand.
                         </p>
+                        */}
+                        <h3>Drop off curbside</h3>
+                        <p>Book a 30-minute curbside appointment and drop off your boxes at our facility for safe, climate-controlled storage.</p>
                     </article>
                 </div>
             </section>
@@ -140,7 +146,7 @@ export default function HeroSection() {
                 <div className="box-size-grid" aria-label="Fort Lox box size options">
                     {BOX_SIZES.map(size => (
                         <article key={size.key} className="box-size-card">
-                            <img className="box-size-image" src="/assets/New_Box.png" alt={size.label + ' Fort Lox storage box'} loading="lazy" />
+                            <img className="box-size-image" src={getBoxImageSrc(size.label)} alt={size.label + ' Fort Lox storage box'} loading="lazy" />
                             <div className="box-size-copy">
                                 <h3>{size.label}</h3>
                                 <p className="box-size-dimensions">{size.dimensions} in</p>
@@ -161,9 +167,10 @@ export default function HeroSection() {
                     <div className="perk">
                         <span className="perk-icon" aria-hidden="true" />
                         <span>
-                            On demand delivery and pick up right at your door
+                            Free curbside pickup and drop-off
                         </span>
                     </div>
+                   
                 </div>
             </section>
             <section
@@ -189,9 +196,9 @@ export default function HeroSection() {
                     </h2>
                     <div className="workflow-list">
                         <span>Order</span>
-                        <span>Organize</span>
-                        <span>Ship</span>
-                        <span>Retrieve</span>
+                        <span>Pack</span>
+                        <span>Drop Off</span>
+                        <span>Pick Up</span>
                     </div>
                     <Link className="button button-primary" href="#">
                         Start Storing
@@ -202,8 +209,8 @@ export default function HeroSection() {
                         <p className="eyebrow">Digital tools</p>
                         <h3 id="app-coming-title">App coming soon!</h3>
                         <p>
-                            Fort Lox is planning an app experience for tracking boxes,
-                            requesting pickups, and scheduling returns.
+                            Fort Lox is planning an app experience for tracking boxes
+                            and booking curbside appointments.
                         </p>
                     </figcaption>
                     <img
@@ -224,23 +231,27 @@ export default function HeroSection() {
                 </div>
                 <div className="faq-list">
                     <details>
-                        <summary>How much does delivery and pickup cost?</summary>
+                        <summary>How much does pickup cost?</summary>
                         <p>
-                            Your first delivery is free. After that, each delivery or pickup is $25. Alternatively, for $25 per month, you can upgrade to unlimited free deliveries and pickups.
+                            It's free. Book a 30-minute appointment and pick up or drop off your
+   boxes curbside at our Pompano Beach facility.
                         </p>
                     </details>
+                   
                     <details>
                         <summary>How do I cancel my subscription?</summary>
                         <p>
-                            You can set up a cancellation at any time online or through the app. When requesting a cancellation, you'll schedule two requests: one to retrieve your items from storage, and another to return the empty boxes.
+                            You can set up a cancellation at any time online or through the app. When requesting a cancellation, you'll schedule two curbside appointments: one to retrieve your items from storage, and another to return the empty boxes.
                         </p>
                     </details>
                     <details>
-                        <summary>How long does delivery take?</summary>
+                        <summary>What if I'm late for my appointment?</summary>
                         <p>
-                            When placing an order, simply select an available date and time window, and we will deliver your items right within that window.
+                            You have a 30-minute grace period from your scheduled time. If you
+   can't make it within that window, you'll need to book a new appointment.
                         </p>
                     </details>
+                   
                 </div>
 
             </section>

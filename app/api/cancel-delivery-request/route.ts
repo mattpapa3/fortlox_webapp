@@ -24,21 +24,26 @@ export async function POST(request: Request) {
         if (orderError || !order) throw new Error("Order not found")
 
         // 2. Prevent cancelling if not allowed
-        if (['In Transit', 'Completed', 'Cancelled'].includes(order.status)) {
+        if (['In Transit', 'Completed', 'Cancelled', 'Delivered', 'Stored'].includes(order.status)) {
             throw new Error("You cannot cancel an order that is already in transit or completed.")
         }
 
         const userId = order.user_id
 
-        // 3. Free Cancellation within 24 Hours
+        // Customer pickups/drop-offs are always free to cancel. The age-based fee
+        // is retained only for Fort Lox delivery/pickup service.
         const orderAgeInHours = (new Date().getTime() - new Date(order.created_at).getTime()) / (1000 * 60 * 60);
-        if (orderAgeInHours < 24) {
-            const { error: cancelError } = await supabaseAdmin
+        if (order.transport_method === 'Customer' || orderAgeInHours < 24) {
+            const { data: cancelledOrder, error: cancelError } = await supabaseAdmin
                 .from('orders')
                 .update({ status: 'Cancelled', updated_at: new Date().toISOString() })
                 .eq('order_id', orderId)
+                .eq('status', order.status)
+                .select('order_id')
+                .maybeSingle()
 
             if (cancelError) throw cancelError;
+            if (!cancelledOrder) return NextResponse.json({ error: 'This request has changed and can no longer be cancelled. Please refresh your dashboard.' }, { status: 409 })
             return NextResponse.json({ success: true })
         }
 

@@ -1,4 +1,8 @@
 'use client'
+import { formatPickupTime as formatTime } from '@/utils/pickupTimes'
+import { getBoxImageSrc } from '@/utils/boxImages'
+import { canCompleteOrder, completeOrder } from '@/utils/completeOrder'
+import { formatDepositUsd } from '@/utils/securityDeposit'
 
 import { useEffect, useState, useMemo } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
@@ -24,21 +28,6 @@ const localizer = dateFnsLocalizer({
     getDay,
     locales,
 })
-
-// Helper to convert '14:37:00' to '2:37 PM' or block windows
-const formatTime = (timeString: string) => {
-    if (!timeString) return ''
-    if (timeString.startsWith('08:00')) return 'Morning (8-11 AM)'
-    if (timeString.startsWith('11:00')) return 'Afternoon (11 AM-2 PM)'
-    if (timeString.startsWith('14:00')) return 'Evening (2-5 PM)'
-
-    const [hourStr, minuteStr] = timeString.split(':')
-    if (!hourStr || !minuteStr) return timeString
-    let hour = parseInt(hourStr, 10)
-    const ampm = hour >= 12 ? 'PM' : 'AM'
-    hour = hour % 12 || 12
-    return `${hour}:${minuteStr} ${ampm}`
-}
 
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     const titles: Record<string, Record<string, string>> = {
@@ -73,6 +62,9 @@ export default function AdminDashboard({ user }: { user: any }) {
     const [pendingOrders, setPendingOrders] = useState<any[]>([])
     const [scheduledEvents, setScheduledEvents] = useState<any[]>([])
     const [selectedEvent, setSelectedEvent] = useState<any | null>(null)
+    const [isConfirmingCompletion, setIsConfirmingCompletion] = useState(false)
+    const [isCompleting, setIsCompleting] = useState(false)
+    const [completionError, setCompletionError] = useState('')
     const [loading, setLoading] = useState(true)
     const [currentView, setCurrentView] = useState<View>(Views.MONTH)
     const [currentDate, setCurrentDate] = useState(new Date())
@@ -122,7 +114,7 @@ export default function AdminDashboard({ user }: { user: any }) {
         const formattedEvents = filteredScheduled.map(order => {
             const startDate = new Date(`${order.scheduled_date}T${order.scheduled_time || '12:00:00'}`)
             const endDate = new Date(startDate)
-            endDate.setHours(startDate.getHours() + 3)
+            endDate.setMinutes(startDate.getMinutes() + 30)
 
             const title = getOrderDisplayTitle(order.type, order.transport_method);
 
@@ -163,7 +155,7 @@ export default function AdminDashboard({ user }: { user: any }) {
 
         // Scheduled events are now computed and set via a useEffect listening to adminOrders and calendarFilters
 
-        // Fetch customers and join their boxes to see who is active
+        // Include all customer profiles, including customers with no current boxes.
         const { data: customersData } = await supabase
             .from('profiles')
             .select(`
@@ -173,8 +165,23 @@ export default function AdminDashboard({ user }: { user: any }) {
             .eq('role', 'Customer')
 
         if (customersData) {
-            const activeCustomers = customersData.filter((c: any) => c.boxes && c.boxes.length > 0)
-            setAdminCustomers(activeCustomers)
+            const { data: deposits, error: depositError } = customersData.length
+                ? await supabase.from('subscriptions')
+                    .select('user_id, total_security_deposit_cents')
+                    .in('user_id', customersData.map(customer => customer.user_id))
+                : { data: [], error: null }
+            if (depositError) console.error('Unable to load customer deposits:', depositError)
+            const depositsByCustomer = new Map((deposits ?? []).map(subscription =>
+                [subscription.user_id, Number(subscription.total_security_deposit_cents ?? 0)]
+            ))
+            setAdminCustomers(customersData.map(customer => ({
+                ...customer,
+                securityDepositCents: depositError ? undefined : (depositsByCustomer.get(customer.user_id) ?? 0)
+            })).sort((a, b) =>
+                (b.boxes?.length ?? 0) - (a.boxes?.length ?? 0) ||
+                (b.securityDepositCents ?? 0) - (a.securityDepositCents ?? 0) ||
+                (a.name || '').localeCompare(b.name || '')
+            ))
         }
 
         // Fetch Inventory Boxes
@@ -203,6 +210,22 @@ export default function AdminDashboard({ user }: { user: any }) {
         e.preventDefault()
         setQrBox(box)
         setIsQrModalOpen(true)
+    }
+
+    const handleCompleteRequest = async () => {
+        if (!selectedEvent || isCompleting) return
+        setIsCompleting(true)
+        setCompletionError('')
+        try {
+            await completeOrder(supabase, selectedEvent.order_id)
+            setSelectedEvent(null)
+            setIsConfirmingCompletion(false)
+            await fetchAdminData()
+        } catch (error) {
+            setCompletionError(error instanceof Error ? error.message : 'Could not complete this request. Please try again.')
+        } finally {
+            setIsCompleting(false)
+        }
     }
 
     const handleApprove = async (orderId: string) => {
@@ -301,7 +324,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                 {/* <button onClick={(e) => { e.preventDefault(); handleReject(order.order_id); }} className="flex-1 bg-white border border-[#eab308] text-[#eab308] py-2 rounded text-sm font-bold hover:bg-red-50 transition">
                     Reject
                 </button> */}
-                <button onClick={(e) => { e.preventDefault(); handleApprove(order.order_id); }} className="flex-1 bg-[#1d3557] text-white py-2 rounded text-sm font-bold hover:bg-[#eab308] hover:text-[#111111] transition">
+                <button onClick={(e) => { e.preventDefault(); handleApprove(order.order_id); }} className="flex-1 bg-[var(--blue-900)] text-white py-2 rounded text-sm font-bold hover:bg-[#eab308] hover:text-[#111111] transition">
                     Approve
                 </button>
             </div>
@@ -357,18 +380,22 @@ export default function AdminDashboard({ user }: { user: any }) {
                     {activeTab === 'Calendar' && (
                         <div className="bg-white p-6 rounded-xl border border-[#d9dfda] shadow-sm h-[800px] flex flex-col">
                             <div className="flex justify-end mb-4 gap-4 text-xs font-medium text-[#5f665f] flex-wrap">
+                                {/* Delivery temporarily paused. Uncomment to restore this filter.
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.fortLox} onChange={(e) => setCalendarFilters(prev => ({ ...prev, fortLox: e.target.checked }))} className="accent-[#3b82f6] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#3b82f6] rounded-sm"></div> Fort Lox Delivery/Pick Up</div>
                                 </label>
+                                */}
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.customer} onChange={(e) => setCalendarFilters(prev => ({ ...prev, customer: e.target.checked }))} className="accent-[#eab308] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#eab308] rounded-sm"></div> Customer Pick Up/Drop Off</div>
                                 </label>
+                                {/* Delivery temporarily paused. Uncomment to restore this filter.
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.inTransit} onChange={(e) => setCalendarFilters(prev => ({ ...prev, inTransit: e.target.checked }))} className="accent-[#f97316] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#f97316] rounded-sm"></div> In Transit</div>
                                 </label>
+                                */}
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.completed} onChange={(e) => setCalendarFilters(prev => ({ ...prev, completed: e.target.checked }))} className="accent-[#22c55e] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#22c55e] rounded-sm"></div> Completed</div>
@@ -390,7 +417,11 @@ export default function AdminDashboard({ user }: { user: any }) {
                                     endAccessor="end"
                                     views={['month', 'week', 'day']}
                                     defaultView="month"
-                                    onSelectEvent={(event) => setSelectedEvent(event.resource)}
+                                    onSelectEvent={(event) => {
+                                        setSelectedEvent(event.resource)
+                                        setIsConfirmingCompletion(false)
+                                        setCompletionError('')
+                                    }}
                                     className="font-sans"
                                     view={currentView}
                                     onView={(newView) => setCurrentView(newView)}
@@ -459,6 +490,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                             <th className="pb-3 font-bold">Email</th>
                                             <th className="pb-3 font-bold">Phone Number</th>
                                             <th className="pb-3 font-bold">Boxes</th>
+                                            <th className="pb-3 font-bold text-center">Security Deposit</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[#f5f7f2]">
@@ -468,6 +500,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                                 <td className="py-4 text-[#5f665f]">{customer.email}</td>
                                                 <td className="py-4 text-[#5f665f]">{customer.phone_number || 'N/A'}</td>
                                                 <td className="py-4 font-bold text-[#111111]"><span className="bg-[#f5f7f2] px-3 py-1 rounded-full border border-[#d9dfda]">{customer.boxes?.length || 0}</span></td>
+                                                <td className="py-4 font-bold text-[#111111] whitespace-nowrap text-center">{customer.securityDepositCents === undefined ? 'Unavailable' : formatDepositUsd(customer.securityDepositCents)}</td>
                                                 <td className="py-4">
                                                     <Link href={`/dashboard/customer/${customer.user_id}`} className="inline-block bg-[#eef8fb] text-[#1688c7] font-bold px-4 py-2 rounded-md border border-[#1688c7]/20 hover:bg-[#1688c7] hover:text-white transition text-sm">
                                                         View Profile
@@ -477,7 +510,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                         ))}
                                         {adminCustomers.filter(c => !customerSearchQuery || (c.name || 'Unknown').toLowerCase().includes(customerSearchQuery.toLowerCase())).length === 0 && (
                                             <tr>
-                                                <td colSpan={5} className="py-8 text-center text-[#5f665f]">No customers found.</td>
+                                                <td colSpan={6} className="py-8 text-center text-[#5f665f]">No customers found.</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -520,7 +553,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                         <Link href={`/box/${box.box_id}`} className="block flex-1 w-full cursor-pointer group">
                                             <div className="bg-[#f5f7f2] aspect-square flex items-center justify-center p-4">
                                                 <img
-                                                    src="/assets/New_Box.png"
+                                                    src={getBoxImageSrc(box.size)}
                                                     alt={`${box.size} box`}
                                                     className="max-h-full object-contain group-hover:scale-105 transition-transform"
                                                 />
@@ -590,7 +623,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                                 <div>
                                     <h3 className="text-xl font-black text-[#111111]">Order Details</h3>
                                 </div>
-                                <button onClick={() => setSelectedEvent(null)} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
+                                <button onClick={() => setSelectedEvent(null)} disabled={isCompleting} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
                             </div>
 
                             <div className="p-6 space-y-4">
@@ -643,6 +676,24 @@ export default function AdminDashboard({ user }: { user: any }) {
                                         View Full Request &rarr;
                                     </button>
                                 </Link>
+                                {canCompleteOrder(selectedEvent) && (
+                                    <div className="mt-3">
+                                        {isConfirmingCompletion ? (
+                                            <div className="space-y-3">
+                                                <p className="text-sm text-[#5f665f]">Are you sure you want to mark this request as completed?</p>
+                                                <div className="flex gap-3">
+                                                    <button type="button" disabled={isCompleting} onClick={() => setIsConfirmingCompletion(false)} className="flex-1 bg-white border border-[#d9dfda] py-3 rounded text-sm font-bold disabled:opacity-50">Cancel</button>
+                                                    <button type="button" disabled={isCompleting} onClick={handleCompleteRequest} className="flex-1 bg-[#22c55e] hover:bg-[#16a34a] text-white py-3 rounded text-sm font-black transition disabled:opacity-50">
+                                                        {isCompleting ? 'Completing...' : 'Yes, Complete'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <button type="button" onClick={() => setIsConfirmingCompletion(true)} className="w-full bg-[#22c55e] hover:bg-[#16a34a] text-white py-3 rounded text-sm font-black transition shadow-md">Mark as Completed ✓</button>
+                                        )}
+                                        {completionError && <p role="alert" className="mt-3 text-sm text-red-700">{completionError}</p>}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

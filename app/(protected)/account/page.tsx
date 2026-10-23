@@ -1,9 +1,11 @@
 'use client'
+import { PICKUP_TIME_SLOTS, getAppointmentWindowNotice, formatPickupTime as formatTime } from '@/utils/pickupTimes'
+import { getBoxImageSrc } from '@/utils/boxImages'
 
 import { getSubscriptionBoxCounts, monthlyBoxTotal } from '@/utils/boxSizes'
 
 import { useState, useEffect } from 'react'
-import { isTimeSlotPast } from '@/utils/time'
+import { getEasternClock, isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Navbar from '@/components/Navbar'
@@ -36,9 +38,12 @@ export default function AccountPage() {
     const [retrievalTime, setRetrievalTime] = useState('')
     const [intakeDate, setIntakeDate] = useState('')
     const [intakeTime, setIntakeTime] = useState('')
-    const [retrievalTransportMethod, setRetrievalTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
-    const [intakeTransportMethod, setIntakeTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
-    const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    // Delivery temporarily paused: const [retrievalTransportMethod, setRetrievalTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    const [retrievalTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    // Delivery temporarily paused: const [intakeTransportMethod, setIntakeTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    const [intakeTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    // Delivery temporarily paused: const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
+    const [transportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
     const [street, setStreet] = useState('')
     const [city, setCity] = useState('')
     const [state, setState] = useState('')
@@ -49,8 +54,6 @@ export default function AccountPage() {
     // Date Boundary States
     const [minDate, setMinDate] = useState('')
     const [maxDate, setMaxDate] = useState('')
-
-    const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string, order_id: string }[]>([])
 
     const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -109,7 +112,7 @@ export default function AccountPage() {
             if (boxesData) setBoxes(boxesData)
 
             // Set minimum date to today (YYYY-MM-DD)
-            const today = new Date().toISOString().split('T')[0]
+            const today = getEasternClock().date
             setMinDate(today)
 
             // Fetch the max allowed date from Stripe
@@ -125,17 +128,6 @@ export default function AccountPage() {
                 }
             } catch (err) {
                 console.error("Failed to fetch billing cycle", err)
-            }
-
-            // Fetch upcoming booked slots to disable them in the calendar
-            const { data: upcomingOrders } = await supabase
-                .from('orders')
-                .select('scheduled_date, scheduled_time, order_id')
-                .gte('scheduled_date', today)
-                .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit'])
-
-            if (upcomingOrders) {
-                setBookedSlots(upcomingOrders.map((d: any) => ({ date: d.scheduled_date, time: d.scheduled_time, order_id: d.order_id })))
             }
 
             setLoading(false)
@@ -226,8 +218,10 @@ export default function AccountPage() {
                 setWizardStep(2)
             }
         } else if (wizardStep === 2) {
-            if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time for us to deliver your boxes.")
+            if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time to pick up your boxes.")
             if (!intakeDate || !intakeTime) return alert("Please provide a date and time for you to return the empty boxes.")
+            if (needsRetrieval && isTimeSlotPast(retrievalDate, retrievalTime)) return alert("That pickup time has already passed. Please choose a later time.")
+            if (isTimeSlotPast(intakeDate, intakeTime)) return alert("That drop-off time has already passed. Please choose a later time.")
 
             const requiresAddress = (needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox'
             if (requiresAddress && (!street || !city || !state || !zip)) return alert("Please fill out the complete delivery address.")
@@ -452,12 +446,14 @@ export default function AccountPage() {
                                     </span>
                                 </div>
 
+                                {/* Delivery temporarily paused. Uncomment to restore.
                                 <div className="flex justify-between items-center border-b border-[#f5f7f2] pb-4">
                                     <span className="text-[#5f665f] font-medium text-sm">Delivery & Pick Ups</span>
                                     <span className={`font-bold ${subscription?.delivery_add_on ? 'text-[#2563eb]' : 'text-[#111111]'}`}>
                                         {subscription?.delivery_add_on ? 'Free (Add-on Included)' : 'Pay-per-use'}
                                     </span>
                                 </div>
+                                */}
 
                                 <div className="flex justify-between items-center">
                                     <span className="text-[#5f665f] font-medium text-sm">Monthly Total</span>
@@ -532,7 +528,7 @@ export default function AccountPage() {
                                                     className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#eab308] bg-red-50 shadow-inner' : 'border-[#d9dfda] hover:border-[#eab308]'}`}
                                                 >
                                                     <img
-                                                        src="/assets/New_Box.png"
+                                                        src={getBoxImageSrc(box.size)}
                                                         alt={`${box.size || 'Small'} Box`}
                                                         className="h-16 w-auto mx-auto mb-3 object-contain group-hover:scale-110 transition-transform"
                                                     />
@@ -562,7 +558,8 @@ export default function AccountPage() {
                                             <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. How and when would you like to receive them to unpack?</p>
 
                                             <div>
-                                                <label className="block text-[#111111] font-bold text-xs mb-2">Exchange Method:</label>
+                                                <label className="block text-[#111111] font-bold text-xs mb-2">Pick Up</label>
+                                                {/* Delivery temporarily paused. Uncomment to restore.
                                                 <div className="flex gap-4">
                                                     <label className="flex items-center gap-2 cursor-pointer text-sm">
                                                         <input type="radio" name="retrievalTransport" checked={retrievalTransportMethod === 'Fort Lox'} onChange={() => setRetrievalTransportMethod('Fort Lox')} /> Fort Lox Delivery
@@ -571,6 +568,7 @@ export default function AccountPage() {
                                                         <input type="radio" name="retrievalTransport" checked={retrievalTransportMethod === 'Customer'} onChange={() => setRetrievalTransportMethod('Customer')} /> Self Pick Up
                                                     </label>
                                                 </div>
+                                                */}
                                                 {retrievalTransportMethod === 'Customer' && (
                                                     <div className="mt-4 bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
                                                         <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
@@ -591,16 +589,15 @@ export default function AccountPage() {
                                                     onChange={e => { setRetrievalDate(e.target.value); setRetrievalTime(''); }}
                                                     className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
                                                 />
-                                                <select required disabled={!retrievalDate} value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] ${retrievalDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
-                                                    <option value="" disabled>Select Time Window</option>
-                                                    <option value="08:00" disabled={bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('08:00')) || isTimeSlotPast(retrievalDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
-                                                    <option value="11:00" disabled={bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('11:00')) || isTimeSlotPast(retrievalDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
-                                                    <option value="14:00" disabled={bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('14:00')) || isTimeSlotPast(retrievalDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === retrievalDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
+                                                <select aria-describedby="appointment-retrievalTime-notice" required disabled={!retrievalDate} value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] ${retrievalDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                                    <option value="" disabled>Select Time *</option>
+                                                    {PICKUP_TIME_SLOTS.map(time => (
+                                                        <option key={time} value={time} disabled={isTimeSlotPast(retrievalDate, time)}>{formatTime(time)}</option>
+                                                    ))}
                                                 </select>
                                             </div>
-                                            {retrievalDate && bookedSlots.filter(s => s.date === retrievalDate).length >= 3 && (
-                                                <div className="text-[#eab308] text-sm font-bold mt-1">All time slots are booked for this date.</div>
-                                            )}
+                                            <p id="appointment-retrievalTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('pick up')}</p>
+
 
                                             {retrievalTransportMethod === 'Customer' && (
                                                 <div className="space-y-3 mt-4">
@@ -632,7 +629,8 @@ export default function AccountPage() {
                                         <p className="text-xs text-[#5f665f] leading-relaxed">How and when will these boxes be empty and ready to be returned to Fort Lox?</p>
 
                                         <div>
-                                            <label className="block text-[#111111] font-bold text-xs mb-2">Exchange Method:</label>
+                                            <label className="block text-[#111111] font-bold text-xs mb-2">Drop Off</label>
+                                            {/* Delivery temporarily paused. Uncomment to restore.
                                             <div className="flex gap-4">
                                                 <label className="flex items-center gap-2 cursor-pointer text-sm">
                                                     <input type="radio" name="intakeTransport" checked={intakeTransportMethod === 'Fort Lox'} onChange={() => setIntakeTransportMethod('Fort Lox')} /> Fort Lox Pick Up
@@ -641,6 +639,7 @@ export default function AccountPage() {
                                                     <input type="radio" name="intakeTransport" checked={intakeTransportMethod === 'Customer'} onChange={() => setIntakeTransportMethod('Customer')} /> Self Drop
                                                 </label>
                                             </div>
+                                            */}
                                             {intakeTransportMethod === 'Customer' && (
                                                 <div className="mt-4 bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
                                                     <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
@@ -661,19 +660,19 @@ export default function AccountPage() {
                                                 onChange={e => { setIntakeDate(e.target.value); setIntakeTime(''); }}
                                                 className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
                                             />
-                                            <select required disabled={!intakeDate} value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] ${intakeDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
-                                                <option value="" disabled>Select Time Window</option>
-                                                <option value="08:00" disabled={bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('08:00')) || isTimeSlotPast(intakeDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
-                                                <option value="11:00" disabled={bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('11:00')) || isTimeSlotPast(intakeDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
-                                                <option value="14:00" disabled={bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('14:00')) || isTimeSlotPast(intakeDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === intakeDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
+                                            <select aria-describedby="appointment-intakeTime-notice" required disabled={!intakeDate} value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] ${intakeDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                                <option value="" disabled>Select Time *</option>
+                                                {PICKUP_TIME_SLOTS.map(time => (
+                                                    <option key={time} value={time} disabled={isTimeSlotPast(intakeDate, time)}>{formatTime(time)}</option>
+                                                ))}
                                             </select>
                                         </div>
-                                        {intakeDate && bookedSlots.filter(s => s.date === intakeDate).length >= 3 && (
-                                            <div className="text-[#eab308] text-sm font-bold mt-1">All time slots are booked for this date.</div>
-                                        )}
+                                        <p id="appointment-intakeTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('drop off')}</p>
+
                                     </div>
 
                                     {/* Address (If Delivery / Pickup selected for either phase) */}
+                                    {/* Delivery temporarily paused. Uncomment to restore.
                                     {((needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox') && (
                                         <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
                                             <h3 className="font-bold text-[#111111] text-sm">Address</h3>
@@ -692,6 +691,7 @@ export default function AccountPage() {
                                             )}
                                         </div>
                                     )}
+                                    */}
 
                                     <div className="flex justify-between items-center pt-4">
                                         <button onClick={() => setWizardStep(1)} className="text-[#5f665f] font-bold hover:text-[#111111]">&larr; Back</button>
@@ -720,6 +720,7 @@ export default function AccountPage() {
                                     </p>
 
                                     {/* Fee Breakdown Banner */}
+                                    {/* Delivery temporarily paused. Uncomment to restore.
                                     {calculateDeliveryFee() > 0 ? (
                                         <div className="p-4 bg-[#eff6ff] border border-[#2563eb] rounded-lg text-sm text-[#1d3557] text-left max-w-md mx-auto">
                                             <div className="flex justify-between font-bold">
@@ -735,6 +736,7 @@ export default function AccountPage() {
                                             {subscription?.delivery_add_on ? '✓ Free Delivery & Pick Up Included with Your Plan' : '✓ No Delivery Fees (Self Pick Up / Drop Off)'}
                                         </div>
                                     )}
+                                    */}
 
                                     <div className="flex gap-4 pt-6 border-t border-[#d9dfda]">
                                         <button onClick={() => setWizardStep(boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 1 : 2)} className="flex-1 py-4 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition">

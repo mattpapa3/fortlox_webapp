@@ -1,7 +1,9 @@
 'use client'
+import { PICKUP_TIME_SLOTS, getAppointmentWindowNotice, formatPickupTime as formatTime } from '@/utils/pickupTimes'
 
 import { useState, useEffect } from 'react'
-import { isTimeSlotPast } from '@/utils/time'
+import { getBoxImageSrc } from '@/utils/boxImages'
+import { getEasternClock, isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
@@ -28,8 +30,10 @@ export default function OrdersPage() {
     const [mediumBoxes, setMediumBoxes] = useState(0)
     const [largeBoxes, setLargeBoxes] = useState(0)
     const [xlargeBoxes, setXlargeBoxes] = useState(0)
-    const [deliveryAddOn, setDeliveryAddOn] = useState(false)
-    const [transportMethod, setTransportMethod] = useState<'Fort Lox' | 'Customer'>('Fort Lox')
+    // Delivery temporarily paused: const [deliveryAddOn, setDeliveryAddOn] = useState(false)
+    const [deliveryAddOn] = useState(false)
+    // Delivery temporarily paused: const [transportMethod, setTransportMethod] = useState<'Fort Lox' | 'Customer'>('Fort Lox')
+    const [transportMethod] = useState<'Fort Lox' | 'Customer'>('Customer')
 
     // Date & Address State
     const [scheduledDate, setScheduledDate] = useState('')
@@ -41,15 +45,15 @@ export default function OrdersPage() {
     const [pickupNames, setPickupNames] = useState<string[]>([])
     const [pickupName, setPickupName] = useState('')
 
-    const [bookedSlots, setBookedSlots] = useState<{ date: string, time: string }[]>([])
-
-    const PRICE_DELIVERY_ADDON = 25
+    // Delivery temporarily paused: const PRICE_DELIVERY_ADDON = 25
     const boxCounts = { small: smallBoxes, medium: mediumBoxes, large: largeBoxes, xlarge: xlargeBoxes }
     const boxSetters = { small: setSmallBoxes, medium: setMediumBoxes, large: setLargeBoxes, xlarge: setXlargeBoxes }
     const boxOptions = BOX_SIZES.map(size => ({ ...size, quantity: boxCounts[size.key], setQuantity: boxSetters[size.key] }))
     const hasBoxes = totalBoxes(boxCounts) > 0
-    const canCheckout = hasBoxes || (Boolean(currentSubscription) && deliveryAddOn)
-    const currentTotal = monthlyBoxTotal(boxCounts) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
+    // Delivery temporarily paused: const canCheckout = hasBoxes || (Boolean(currentSubscription) && deliveryAddOn)
+    const canCheckout = hasBoxes
+    // Delivery temporarily paused: const currentTotal = monthlyBoxTotal(boxCounts) + (deliveryAddOn ? PRICE_DELIVERY_ADDON : 0)
+    const currentTotal = monthlyBoxTotal(boxCounts)
     const securityDeposit = securityDepositTotalCents(boxCounts) / 100
     const totalDue = currentTotal + securityDeposit
 
@@ -109,29 +113,13 @@ export default function OrdersPage() {
             setLoadingAuth(false)
         }
 
-        const fetchBookedSlots = async () => {
-            const todayStr = new Date().toISOString().split('T')[0];
-            const { data } = await supabase
-                .from('orders')
-                .select('scheduled_date, scheduled_time')
-                .gte('scheduled_date', todayStr)
-                .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit'])
-
-            if (data) {
-                setBookedSlots(data.map(d => ({ date: d.scheduled_date, time: d.scheduled_time })))
-            }
-        }
-
         fetchUserData()
-        fetchBookedSlots()
     }, [supabase])
 
     const handleCheckout = async (e: React.FormEvent) => {
         e.preventDefault()
 
-        const todayStr = new Date().toISOString().split('T')[0];
-        const nowStr = new Date().toTimeString().slice(0, 5);
-        if (hasBoxes && scheduledDate === todayStr && scheduledTime < nowStr) {
+        if (hasBoxes && isTimeSlotPast(scheduledDate, scheduledTime)) {
             return alert("You cannot select a time in the past.");
         }
 
@@ -143,7 +131,7 @@ export default function OrdersPage() {
         const existing = getSubscriptionBoxCounts(currentSubscription)
         const totals = { small: existing.small + smallBoxes, medium: existing.medium + mediumBoxes, large: existing.large + largeBoxes, xlarge: existing.xlarge + xlargeBoxes }
         if (!canCheckout || totalBoxes(totals) === 0) {
-            return alert('Select at least one box, or add delivery to your existing plan.')
+            return alert('Select at least one box.')
         }
         const prices = {
             small: process.env.NEXT_PUBLIC_STRIPE_PRICE_SMALL_BOX,
@@ -268,7 +256,7 @@ export default function OrdersPage() {
                                 {boxOptions.map(size => (
                                     <article key={size.key} className={'order-box-option' + (size.quantity > 0 ? ' is-selected' : '')}>
                                         <div className="order-box-option-header">
-                                            <img src="/assets/New_Box.png" alt={size.label + ' storage box'} />
+                                            <img src={getBoxImageSrc(size.label)} alt={size.label + ' storage box'} />
                                             <div>
                                                 <h3>{size.label} Box</h3>
                                                 <p className="order-box-dimensions">{size.dimensions} in</p>
@@ -289,6 +277,7 @@ export default function OrdersPage() {
                             </div>
 
                             {/* Delivery Add-On Row */}
+                            {/* Delivery temporarily paused. Uncomment to restore.
                             {!currentSubscription?.delivery_add_on && (
                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', border: deliveryAddOn ? '2px solid var(--blue-700)' : '1px solid var(--line)', borderRadius: '8px', backgroundColor: deliveryAddOn ? 'var(--soft-blue)' : '#ffffff', cursor: 'pointer', transition: 'all 0.2s' }} onClick={() => setDeliveryAddOn(!deliveryAddOn)}>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
@@ -304,11 +293,13 @@ export default function OrdersPage() {
                                     </div>
                                 </div>
                             )}
+                            */}
                         </div>
 
                         <form id="checkout-form" onSubmit={handleCheckout} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                             <div>
-                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '12px' }}>How would you like to receive your boxes?</label>
+                                <label style={{ display: 'block', fontSize: '1.1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '12px' }}>Pick Up</label>
+                                {/* Delivery temporarily paused. Uncomment to restore.
                                 <div style={{ display: 'flex', gap: '16px' }}>
                                     <button
                                         type="button"
@@ -327,6 +318,7 @@ export default function OrdersPage() {
                                         Self Pick Up
                                     </button>
                                 </div>
+                                */}
                                 {transportMethod === 'Customer' && (
                                     <div style={{ marginTop: '16px', backgroundColor: 'var(--soft)', padding: '16px', borderRadius: '8px', border: '1px solid var(--line)' }}>
                                         <div style={{ fontWeight: 900, color: 'var(--blue-900)', fontSize: '1rem', marginBottom: '4px' }}>Fort Lox Facility</div>
@@ -336,6 +328,7 @@ export default function OrdersPage() {
                                 )}
                             </div>
 
+                            {/* Delivery temporarily paused. Uncomment to restore.
                             {transportMethod === 'Fort Lox' && (
                                 <div style={{ backgroundColor: 'var(--soft)', padding: '24px', borderRadius: '8px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                                     <h4 style={{ margin: 0, fontWeight: 900, color: 'var(--blue-900)', fontSize: '1.1rem' }}>Delivery Address</h4>
@@ -349,6 +342,7 @@ export default function OrdersPage() {
                                     </div>
                                 </div>
                             )}
+                            */}
 
                             {transportMethod === 'Customer' && (
                                 <div style={{ backgroundColor: 'var(--soft)', padding: '24px', borderRadius: '8px', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -383,21 +377,21 @@ export default function OrdersPage() {
                             <div style={{ display: 'flex', gap: '16px' }}>
                                 <div style={{ flex: 1 }}>
                                     <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>{transportMethod === 'Fort Lox' ? 'Delivery Date' : 'Pick Up Date'}</label>
-                                    <input type="date" min={new Date().toISOString().split('T')[0]} required={hasBoxes} value={scheduledDate} onChange={(e) => { setScheduledDate(e.target.value); setScheduledTime(''); }} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                    <input type="date" min={getEasternClock().date} required={hasBoxes} value={scheduledDate} onChange={(e) => { setScheduledDate(e.target.value); setScheduledTime(''); }} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box' }} />
                                 </div>
                                 <div style={{ flex: 1 }}>
-                                    <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>Time</label>
-                                    <select required={hasBoxes} disabled={!scheduledDate} value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: scheduledDate ? '#fff' : 'var(--soft)', cursor: scheduledDate ? 'pointer' : 'not-allowed', color: scheduledDate ? 'inherit' : '#9ca3af', appearance: 'auto' }}>
-                                        <option value="" disabled>Select Time Window</option>
-                                        <option value="08:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) || isTimeSlotPast(scheduledDate, '08:00')}>Morning (8-11 AM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('08:00')) ? '(Booked)' : ''}</option>
-                                        <option value="11:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('11:00')) || isTimeSlotPast(scheduledDate, '11:00')}>Afternoon (11 AM-2 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('11:00')) ? '(Booked)' : ''}</option>
-                                        <option value="14:00" disabled={bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) || isTimeSlotPast(scheduledDate, '14:00')}>Evening (2-5 PM) {bookedSlots.some(s => s.date === scheduledDate && s.time?.startsWith('14:00')) ? '(Booked)' : ''}</option>
+                                    <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>Time *</label>
+                                    <select aria-describedby="appointment-scheduledTime-notice" required={hasBoxes} disabled={!scheduledDate} value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: scheduledDate ? '#fff' : 'var(--soft)', cursor: scheduledDate ? 'pointer' : 'not-allowed', color: scheduledDate ? 'inherit' : '#9ca3af', appearance: 'auto' }}>
+                                        <option value="" disabled>Select Time *</option>
+                                        {PICKUP_TIME_SLOTS.map(time => (
+                                            <option key={time} value={time} disabled={isTimeSlotPast(scheduledDate, time)}>{formatTime(time)}</option>
+                                        ))}
                                     </select>
-                                    {scheduledDate && bookedSlots.filter(s => s.date === scheduledDate).length >= 3 && (
-                                        <span style={{ color: '#eab308', fontSize: '0.85rem', fontWeight: 700, marginTop: '8px', display: 'block' }}>All time slots are booked for this date.</span>
-                                    )}
+                                    <p id="appointment-scheduledTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('pick up')}</p>
+
                                 </div>
                             </div>
+                            {/* Delivery temporarily paused. Uncomment to restore.
                             {transportMethod === 'Fort Lox' && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
                                     <span style={{ color: 'var(--ink)', fontSize: '0.9rem', fontWeight: 600, backgroundColor: '#f0f4f8', padding: '10px', borderRadius: '6px', borderLeft: '4px solid var(--blue-700)' }}>
@@ -405,6 +399,7 @@ export default function OrdersPage() {
                                     </span>
                                 </div>
                             )}
+                            */}
                         </form>
                     </div>
                 </div>
@@ -421,12 +416,14 @@ export default function OrdersPage() {
                                     <span>&#36;{(size.quantity * size.monthlyPrice).toFixed(2)}</span>
                                 </div>
                             ))}
+                            {/* Delivery temporarily paused. Uncomment to restore.
                             {deliveryAddOn && (
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--muted)', fontSize: '1.1rem' }}>
                                     <span>Delivery Add-on</span>
                                     <span>${PRICE_DELIVERY_ADDON}.00</span>
                                 </div>
                             )}
+                            */}
                         </div>
 
                         {/* Pricing Totals */}

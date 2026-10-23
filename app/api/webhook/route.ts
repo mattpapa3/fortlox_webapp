@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { notifyAppointment } from '@/utils/appointmentEmails'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto';
@@ -174,6 +175,7 @@ export async function POST(request: Request) {
                     if (joinError) throw joinError;
                 }
 
+                await notifyAppointment(supabaseAdmin, newOrder.order_id)
                 console.log(`Delivery fee paid and order ${newOrder.order_id} created.`);
             } catch (err) {
                 console.error("Error inserting order after delivery fee payment:", err);
@@ -461,6 +463,7 @@ export async function POST(request: Request) {
 
                     if (joinError) throw Error("Failed to insert order_boxes", { cause: joinError })
                 }
+                await notifyAppointment(supabaseAdmin, orderId)
             }
         }
     }

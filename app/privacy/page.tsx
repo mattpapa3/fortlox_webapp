@@ -370,6 +370,15 @@ export default function PrivacyPolicyPage() {
           <section id="request" className="scroll-mt-6 border-t border-slate-100 pt-5">
             <h2>13. HOW CAN YOU REVIEW, UPDATE, OR DELETE THE DATA WE COLLECT FROM YOU?</h2>
             <p className="leading-relaxed">
+              In the Fort Lox mobile app, open Account Settings and select Delete Account. Your account
+              can be deleted when you have no active subscription, no assigned boxes, and no outstanding
+              requests. Complete or cancel outstanding requests and return your boxes first. You will be
+              asked to verify your password and confirm permanent deletion. Deletion removes your
+              login, profile, personal app data, completed and cancelled request history, associated
+              stored files, and notification registrations. Historical payment records may remain
+              with Stripe under its privacy and retention policies.
+            </p>
+            <p className="leading-relaxed">
               Based on the applicable laws of your country or state, you may have the right to request access to the personal information we collect from you, change that information, or delete it. To request to review, update, or delete your personal information, please submit a request by emailing{' '}
               <a href="mailto:fortloxstorage@gmail.com" className="text-blue-600 hover:underline font-medium">
                 fortloxstorage@gmail.com

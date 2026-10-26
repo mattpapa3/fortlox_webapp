@@ -5,7 +5,7 @@ import { getBoxImageSrc } from '@/utils/boxImages'
 import { canCompleteOrder } from '@/utils/completeOrder'
 import { formatDepositUsd } from '@/utils/securityDeposit'
 
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
 import EditBoxModal from '@/components/EditBoxModal'
@@ -35,7 +35,7 @@ const getOrderDisplayTitle = (type: string, transportMethod: string) => {
         'New Box': { 'Fort Lox': 'New Box Delivery', 'Customer': 'New Box Pick Up' },
         'Customer Retrieval': { 'Fort Lox': 'Fort Lox Delivery', 'Customer': 'Customer Pick Up' },
         'Fort Lox Retrieval': { 'Fort Lox': 'Fort Lox Pick Up', 'Customer': 'Customer Drop Off' },
-        'Box Return': { 'Fort Lox': 'Box Return Fort Lox Pick Up', 'Customer': 'Box Return Customer Drop Off' }
+        'Box Return': { 'Fort Lox': 'Box Return', 'Customer': 'Box Return' }
     };
     return titles[type]?.[transportMethod] || type;
 };
@@ -67,6 +67,7 @@ export default function AdminDashboard({ user }: { user: any }) {
     const [isCompleting, setIsCompleting] = useState(false)
     const [completionError, setCompletionError] = useState('')
     const [loading, setLoading] = useState(true)
+    const fetchInFlight = useRef(false)
     const [currentView, setCurrentView] = useState<View>(Views.MONTH)
     const [currentDate, setCurrentDate] = useState(new Date())
 
@@ -130,76 +131,91 @@ export default function AdminDashboard({ user }: { user: any }) {
         setScheduledEvents(formattedEvents)
     }, [adminOrders, calendarFilters])
 
-    const fetchAdminData = async () => {
-        setLoading(true)
-        // Fetch active orders and join the customer's profile data
-        const { data: ordersData } = await supabase
-            .from('orders')
-            .select(`
-                    *,
-                    profiles ( name, email ),
-                    order_boxes ( box_id )
-                `)
-            .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit', 'Completed', 'Cancelled'])
-            .order('updated_at', { ascending: true })
+    const fetchAdminData = useCallback(async (showLoading = true) => {
+        if (fetchInFlight.current) return
+        fetchInFlight.current = true
+        if (showLoading) setLoading(true)
+        try {
+            // Fetch active orders and join the customer's profile data
+            const { data: ordersData } = await supabase
+                .from('orders')
+                .select(`
+                        *,
+                        profiles ( name, email ),
+                        order_boxes ( box_id )
+                    `)
+                .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit', 'Completed', 'Cancelled'])
+                .order('updated_at', { ascending: true })
 
 
-        if (ordersData) setAdminOrders(ordersData)
-        const currentOrders = ordersData || [];
+            if (ordersData) {
+                setAdminOrders(ordersData)
+                setPendingOrders(ordersData.filter(order => order.status === 'Waiting for Approval'))
+                setSelectedEvent((current: { order_id: string } | null) => current ? ordersData.find(order => order.order_id === current.order_id) ?? null : null)
+            }
 
+            // Scheduled events are now computed and set via a useEffect listening to adminOrders and calendarFilters
 
-        // Split into Pending vs Scheduled
-        const pending = currentOrders.filter(o => o.status === 'Waiting for Approval')
-        const scheduled = currentOrders.filter(o => o.status !== 'Waiting for Approval')
+            // Include all customer profiles, including customers with no current boxes.
+            const { data: customersData } = await supabase
+                .from('profiles')
+                .select(`
+                        *,
+                        boxes ( box_id )
+                    `)
+                .eq('role', 'Customer')
 
-        setPendingOrders(pending)
+            if (customersData) {
+                const { data: deposits, error: depositError } = customersData.length
+                    ? await supabase.from('subscriptions')
+                        .select('user_id, total_security_deposit_cents')
+                        .in('user_id', customersData.map(customer => customer.user_id))
+                    : { data: [], error: null }
+                if (depositError) console.error('Unable to load customer deposits:', depositError)
+                const depositsByCustomer = new Map((deposits ?? []).map(subscription =>
+                    [subscription.user_id, Number(subscription.total_security_deposit_cents ?? 0)]
+                ))
+                setAdminCustomers(customersData.map(customer => ({
+                    ...customer,
+                    securityDepositCents: depositError ? undefined : (depositsByCustomer.get(customer.user_id) ?? 0)
+                })).sort((a, b) =>
+                    (b.boxes?.length ?? 0) - (a.boxes?.length ?? 0) ||
+                    (b.securityDepositCents ?? 0) - (a.securityDepositCents ?? 0) ||
+                    (a.name || '').localeCompare(b.name || '')
+                ))
+            }
 
-        // Scheduled events are now computed and set via a useEffect listening to adminOrders and calendarFilters
+            // Fetch Inventory Boxes
+            const { data: boxesData } = await supabase
+                .from('boxes')
+                .select('*, profiles(name, email)')
+                .not('user_id', 'is', null)
 
-        // Include all customer profiles, including customers with no current boxes.
-        const { data: customersData } = await supabase
-            .from('profiles')
-            .select(`
-                    *,
-                    boxes ( box_id )
-                `)
-            .eq('role', 'Customer')
-
-        if (customersData) {
-            const { data: deposits, error: depositError } = customersData.length
-                ? await supabase.from('subscriptions')
-                    .select('user_id, total_security_deposit_cents')
-                    .in('user_id', customersData.map(customer => customer.user_id))
-                : { data: [], error: null }
-            if (depositError) console.error('Unable to load customer deposits:', depositError)
-            const depositsByCustomer = new Map((deposits ?? []).map(subscription =>
-                [subscription.user_id, Number(subscription.total_security_deposit_cents ?? 0)]
-            ))
-            setAdminCustomers(customersData.map(customer => ({
-                ...customer,
-                securityDepositCents: depositError ? undefined : (depositsByCustomer.get(customer.user_id) ?? 0)
-            })).sort((a, b) =>
-                (b.boxes?.length ?? 0) - (a.boxes?.length ?? 0) ||
-                (b.securityDepositCents ?? 0) - (a.securityDepositCents ?? 0) ||
-                (a.name || '').localeCompare(b.name || '')
-            ))
-        }
-
-        // Fetch Inventory Boxes
-        const { data: boxesData } = await supabase
-            .from('boxes')
-            .select('*, profiles(name, email)')
-            .not('user_id', 'is', null)
-
-        if (boxesData) {
-            setAdminBoxes(boxesData)
+            if (boxesData) {
+                setAdminBoxes(boxesData)
+            }
+        } catch (error) {
+            console.error('Unable to refresh admin dashboard:', error)
+        } finally {
+            fetchInFlight.current = false
             setLoading(false)
         }
-    }
+    }, [])
 
     useEffect(() => {
-        fetchAdminData()
-    }, [supabase])
+        void fetchAdminData()
+        const refresh = () => {
+            if (document.visibilityState === 'visible') void fetchAdminData(false)
+        }
+        const timer = window.setInterval(refresh, 10000)
+        window.addEventListener('focus', refresh)
+        document.addEventListener('visibilitychange', refresh)
+        return () => {
+            window.clearInterval(timer)
+            window.removeEventListener('focus', refresh)
+            document.removeEventListener('visibilitychange', refresh)
+        }
+    }, [fetchAdminData])
 
     const openEditModal = (e: React.MouseEvent, box: any) => {
         e.preventDefault()
@@ -305,7 +321,7 @@ export default function AdminDashboard({ user }: { user: any }) {
                     <span className="font-bold text-[#111111]">Transport Method:</span>
                     <span>{order.type === 'Customer Retrieval'
                         ? order.transport_method === "Customer"
-                            ? "Customer Drop Off"
+                            ? "Customer"
                             : order.transport_method === "Fort Lox"
                                 ? "Fort Lox"
                                 : order.transport_method

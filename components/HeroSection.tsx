@@ -33,7 +33,12 @@ export default function HeroSection() {
                     </div>
                 </div>
                 <div className="video-reel" aria-label="Fort Lox storage media">
-                    <div className="video-stage">
+                    <div
+                        className="video-stage"
+                        role="region"
+                        aria-label="Fort Lox storage photos and video"
+                        tabIndex={0}
+                    >
                         <figure className="video-shell">
                             <img
                                 className="video-card"

@@ -1390,7 +1390,7 @@ body.modal-open {
   .site-header {
     min-height: 66px;
     padding-inline: 12px;
-    grid-template-columns: 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 6px;
   }
 
@@ -1451,35 +1451,39 @@ body.modal-open {
 
   .video-reel {
     gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .video-stage {
-    min-height: 330px;
+    gap: 12px;
+    justify-content: flex-start;
+    min-height: 0;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 16px 4px 24px;
+    scroll-padding-inline: 4px;
+    scroll-snap-type: x mandatory;
+    scrollbar-color: var(--blue-900) transparent;
+    scrollbar-width: thin;
   }
 
-  .video-shell {
-    flex-basis: 128px;
-  }
-
-  .video-shell.is-outer {
-    display: none;
-  }
-
+  .video-shell,
   .video-shell.is-active {
-    flex-basis: 185px;
+    flex: 0 0 85%;
+    max-width: 280px;
+    opacity: 1;
+    scroll-snap-align: start;
   }
 
-  .video-card {
-    height: 250px;
+  .video-shell:not(.is-active):hover {
+    transform: none;
   }
 
+  .video-card,
   .video-shell.is-active .video-card {
-    height: 315px;
-  }
-
-  .video-nav {
-    height: 38px;
-    width: 38px;
+    height: auto;
+    object-fit: contain;
   }
 
   .section {
@@ -1694,6 +1698,14 @@ body.modal-open {
 }
 
 @media (max-width: 420px) {
+  .header-phone-number {
+    display: none;
+  }
+
+  .site-header .header-phone {
+    min-width: 40px;
+  }
+
   .box-size-grid {
     grid-template-columns: 1fr;
   }

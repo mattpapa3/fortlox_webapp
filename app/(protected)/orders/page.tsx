@@ -7,6 +7,7 @@ import { getEasternClock, isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
+import schedulingStyles from '@/components/MobileScheduling.module.css'
 import { BOX_SIZES, getSubscriptionBoxCounts, monthlyBoxTotal, securityDepositTotalCents, totalBoxes } from '@/utils/boxSizes'
 
 export default function OrdersPage() {
@@ -374,20 +375,20 @@ export default function OrdersPage() {
                                 </div>
                             )}
 
-                            <div style={{ display: 'flex', gap: '16px' }}>
+                            <div className={schedulingStyles.dateTimeRow} style={{ display: 'flex', gap: '16px' }}>
                                 <div style={{ flex: 1 }}>
-                                    <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>{transportMethod === 'Fort Lox' ? 'Delivery Date' : 'Pick Up Date'}</label>
-                                    <input type="date" min={getEasternClock().date} required={hasBoxes} value={scheduledDate} onChange={(e) => { setScheduledDate(e.target.value); setScheduledTime(''); }} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box' }} />
+                                    <label htmlFor="order-pickup-date" style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>{transportMethod === 'Fort Lox' ? 'Delivery Date' : 'Pick Up Date'}</label>
+                                    <input id="order-pickup-date" type="date" min={getEasternClock().date} required={hasBoxes} value={scheduledDate} onChange={(e) => { setScheduledDate(e.target.value); setScheduledTime(''); }} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box' }} />
                                 </div>
                                 <div style={{ flex: 1 }}>
-                                    <label style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>Time *</label>
-                                    <select aria-describedby="appointment-scheduledTime-notice" required={hasBoxes} disabled={!scheduledDate} value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: scheduledDate ? '#fff' : 'var(--soft)', cursor: scheduledDate ? 'pointer' : 'not-allowed', color: scheduledDate ? 'inherit' : '#9ca3af', appearance: 'auto' }}>
+                                    <label htmlFor="order-pickup-time" style={{ display: 'block', fontSize: '1rem', fontWeight: 900, color: 'var(--blue-900)', marginBottom: '8px' }}>Time *</label>
+                                    <select id="order-pickup-time" aria-describedby="appointment-scheduledTime-notice" required={hasBoxes} disabled={!scheduledDate} value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} style={{ width: '100%', padding: '16px', border: '1px solid var(--line)', borderRadius: '8px', fontSize: '1.1rem', outline: 'none', boxSizing: 'border-box', backgroundColor: scheduledDate ? '#fff' : 'var(--soft)', cursor: scheduledDate ? 'pointer' : 'not-allowed', color: scheduledDate ? 'inherit' : '#9ca3af', appearance: 'auto' }}>
                                         <option value="" disabled>Select Time *</option>
                                         {PICKUP_TIME_SLOTS.map(time => (
                                             <option key={time} value={time} disabled={isTimeSlotPast(scheduledDate, time)}>{formatTime(time)}</option>
                                         ))}
                                     </select>
-                                    <p id="appointment-scheduledTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('pick up')}</p>
+                                    <p className={schedulingStyles.notice} id="appointment-scheduledTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('pick up')}</p>
 
                                 </div>
                             </div>

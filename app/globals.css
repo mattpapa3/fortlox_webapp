@@ -1482,8 +1482,9 @@ body.modal-open {
 
   .video-card,
   .video-shell.is-active .video-card {
+    background: transparent;
     height: auto;
-    object-fit: contain;
+    object-fit: cover;
   }
 
   .section {

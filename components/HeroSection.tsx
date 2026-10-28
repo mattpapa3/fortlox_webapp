@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BOX_SIZES } from "@/utils/boxSizes";
 import { getBoxImageSrc } from "@/utils/boxImages";
 import BoxFitGallery from "@/components/BoxFitGallery";
+import HeroMediaStage from "@/components/HeroMediaStage";
 import fitStyles from "@/components/BoxFitGallery.module.css";
 
 export default function HeroSection() {
@@ -33,12 +34,7 @@ export default function HeroSection() {
                     </div>
                 </div>
                 <div className="video-reel" aria-label="Fort Lox storage media">
-                    <div
-                        className="video-stage"
-                        role="region"
-                        aria-label="Fort Lox storage photos and video"
-                        tabIndex={0}
-                    >
+                    <HeroMediaStage>
                         <figure className="video-shell">
                             <img
                                 className="video-card"
@@ -81,7 +77,7 @@ export default function HeroSection() {
                                 loading="lazy"
                             />
                         </figure>
-                    </div>
+                    </HeroMediaStage>
                 </div>
             </section>
             <section

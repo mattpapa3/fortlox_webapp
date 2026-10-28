@@ -7,6 +7,7 @@ import { getEasternClock, isTimeSlotPast } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
+import schedulingStyles from '@/components/MobileScheduling.module.css'
 
 const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -609,11 +610,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
             </div>
 
             {isRequestModalOpen && (
-                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
-                    <div className="bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8">
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-2xl font-black text-[#1d3557]">New Request</h2>
-                            <button onClick={() => { setIsRequestModalOpen(false); setRequestError(null) }} className="text-[#5f665f] hover:text-black font-bold text-xl">&times;</button>
+                <div className={`fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto ${schedulingStyles.requestOverlay}`}>
+                    <div className={`bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8 ${schedulingStyles.requestDialog}`} role="dialog" aria-modal="true" aria-labelledby="new-request-title">
+                        <div className={`flex justify-between items-center mb-6 ${schedulingStyles.requestHeader}`}>
+                            <h2 id="new-request-title" className="text-2xl font-black text-[#1d3557]">New Request</h2>
+                            <button type="button" aria-label="Close new request" onClick={() => { setIsRequestModalOpen(false); setRequestError(null) }} className={`text-[#5f665f] hover:text-black font-bold text-xl ${schedulingStyles.closeButton}`}>&times;</button>
                         </div>
 
                         <form onSubmit={handleRequestSubmit} className="space-y-6">
@@ -629,7 +630,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             {/* Step 1: Request Type */}
                             <div>
                                 <label className="block text-[#111111] font-bold mb-2">Type of Request</label>
-                                <div className="flex gap-4">
+                                <div className={`flex gap-4 ${schedulingStyles.requestTypes}`}>
                                     <button type="button" onClick={() => { setRequestType('Customer Retrieval'); setSelectedBoxes([]); setRequestError(null) }} className={`flex-1 py-3 rounded border font-bold ${requestType === 'Customer Retrieval' ? 'bg-[#eff6ff] border-[#2563eb] text-[#2563eb]' : 'bg-[#f5f7f2] border-[#d9dfda] text-[#5f665f]'}`}>
                                         Request Boxes
                                     </button>
@@ -659,7 +660,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                             No eligible boxes found for this request.
                                         </div>
                                     ) : (
-                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-h-48 overflow-y-auto p-1">
+                                        <div className={`grid grid-cols-2 sm:grid-cols-4 gap-3 max-h-48 overflow-y-auto p-1 ${schedulingStyles.boxGrid}`}>
                                             {availableBoxes.map(box => (
                                                 <div
                                                     key={box.box_id}
@@ -715,16 +716,18 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
 
-                                    <div className="flex gap-4">
-                                        <input type="date" min={getEasternClock().date} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
-                                        <select aria-describedby="appointment-scheduledTime-notice" required disabled={!scheduledDate} value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} className={`flex-1 p-3 border border-[#d9dfda] rounded ${scheduledDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
+                                    <div className={`flex gap-4 ${schedulingStyles.dateTimeRow} ${schedulingStyles.requestDateTime}`}>
+                                        <label htmlFor="request-appointment-date" className={schedulingStyles.mobileLabel}>{requestType === 'Fort Lox Retrieval' ? 'Drop Off Date' : 'Pick Up Date'}</label>
+                                        <input id="request-appointment-date" aria-label={requestType === 'Fort Lox Retrieval' ? 'Drop Off Date' : 'Pick Up Date'} type="date" min={getEasternClock().date} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
+                                        <label htmlFor="request-appointment-time" className={schedulingStyles.mobileLabel}>Time *</label>
+                                        <select id="request-appointment-time" aria-label="Appointment time" aria-describedby="appointment-scheduledTime-notice" required disabled={!scheduledDate} value={scheduledTime} onChange={e => setScheduledTime(e.target.value)} className={`flex-1 p-3 border border-[#d9dfda] rounded ${scheduledDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
                                             <option value="" disabled>Select Time *</option>
                                             {PICKUP_TIME_SLOTS.map(time => (
                                                 <option key={time} value={time} disabled={isTimeSlotPast(scheduledDate, time)}>{formatTime(time)}</option>
                                             ))}
                                         </select>
                                     </div>
-                                    <p id="appointment-scheduledTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice(requestType === 'Fort Lox Retrieval' ? 'drop off' : 'pick up')}</p>
+                                    <p className={schedulingStyles.notice} id="appointment-scheduledTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice(requestType === 'Fort Lox Retrieval' ? 'drop off' : 'pick up')}</p>
 
 
                                     {/* Delivery temporarily paused. Uncomment to restore.
@@ -767,7 +770,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
 
-                                    <button type="submit" disabled={isSubmitting} className="w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-4">
+                                    <button type="submit" disabled={isSubmitting} className={`w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-4 ${schedulingStyles.submitButton}`}>
                                         {isSubmitting ? 'Submitting...' : 'Submit Request'}
                                     </button>
                                 </div>

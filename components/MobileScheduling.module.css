@@ -1,0 +1,154 @@
+.mobileLabel {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .dateTimeRow {
+    flex-direction: column;
+  }
+
+  .dateTimeRow > div {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .dateTimeRow label {
+    color: var(--blue-900);
+    font-size: 0.875rem !important;
+    font-weight: 750 !important;
+  }
+
+  .dateTimeRow input,
+  .dateTimeRow select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 52px;
+    padding: 12px 14px !important;
+    border-radius: 10px !important;
+    font-size: 16px !important;
+    line-height: 1.5;
+  }
+
+  .dateTimeRow input[type="date"] {
+    display: block;
+    background: #fff;
+  }
+
+  .dateTimeRow input::-webkit-date-and-time-value {
+    min-height: 24px;
+    text-align: left;
+  }
+
+  .dateTimeRow input::-webkit-datetime-edit {
+    padding: 0;
+  }
+
+  .dateTimeRow input:focus-visible,
+  .dateTimeRow select:focus-visible {
+    outline: 2px solid var(--blue-700) !important;
+    outline-offset: 2px;
+  }
+
+  .notice {
+    padding: 12px;
+    border-left: 3px solid var(--blue-900);
+    border-radius: 8px;
+    background: var(--soft-blue);
+  }
+
+  .requestOverlay {
+    height: 100dvh;
+    align-items: flex-start;
+    padding: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .requestDialog {
+    min-width: 0;
+    max-height: 100%;
+    margin: auto 0;
+    padding: 20px;
+    border-radius: 16px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 20px;
+  }
+
+  .requestHeader {
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .requestHeader h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    line-height: 1.2;
+  }
+
+  .closeButton {
+    display: inline-flex;
+    flex: 0 0 44px;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    border-radius: 50%;
+    background: var(--soft);
+  }
+
+  .requestTypes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .requestTypes button {
+    min-width: 0;
+    min-height: 52px;
+    padding: 12px 8px;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  .boxGrid > div {
+    min-width: 0;
+  }
+
+  .boxGrid span {
+    overflow-wrap: anywhere;
+  }
+
+  .requestDateTime {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .mobileLabel {
+    display: block;
+  }
+
+  .requestDateTime input + label {
+    margin-top: 8px;
+  }
+
+  .requestDialog input[type="text"] {
+    min-width: 0;
+    min-height: 52px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+
+  .submitButton {
+    min-height: 52px;
+    border-radius: 10px;
+  }
+}
+
+@media (max-width: 360px) {
+  .requestTypes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

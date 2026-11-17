@@ -50,8 +50,22 @@ export async function POST(request: Request) {
             .eq('user_id', userId)
             .single()
 
-        const successUrl = body.returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?checkout=success`
-        const cancelUrl = body.returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/orders?checkout=canceled`
+        // Mobile passes an app deep link so the auth session can return to the
+        // app. Stripe Checkout requires HTTPS return URLs, so send mobile users
+        // through a web bridge that redirects back into the app after checkout.
+        const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://fortloxstorage.com'
+        const mobileReturnUrl = (result: 'success' | 'cancelled') => {
+            const url = new URL('/mobile-checkout-return', siteUrl)
+            url.searchParams.set('result', result)
+            return url.toString()
+        }
+        const isMobileCheckout = typeof body.returnUrl === 'string' && body.returnUrl.length > 0
+        const successUrl = isMobileCheckout
+            ? mobileReturnUrl('success')
+            : `${siteUrl}/dashboard?checkout=success`
+        const cancelUrl = isMobileCheckout
+            ? mobileReturnUrl('cancelled')
+            : `${siteUrl}/orders?checkout=canceled`
 
         // 2. Create the Checkout Session
         const sessionConfig: Stripe.Checkout.SessionCreateParams = {

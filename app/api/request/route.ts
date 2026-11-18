@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js'
 
 import Stripe from 'stripe'
 import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
+import { mobileCheckoutReturnUrl } from '@/utils/mobileCheckoutReturnUrl'
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -69,8 +70,8 @@ export async function POST(request: Request) {
                     price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF,
                     quantity: 1,
                 }],
-                success_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_paid=true`,
-                cancel_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_canceled=true`,
+                success_url: mobileCheckoutReturnUrl(returnUrl, 'requests', 'success') || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_paid=true`,
+                cancel_url: mobileCheckoutReturnUrl(returnUrl, 'requests', 'cancelled') || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?delivery_fee_canceled=true`,
                 metadata: {
                     type: 'delivery_fee',
                     user_id: userId,

@@ -2,6 +2,7 @@ import { authenticateRequest, authorizeCustomer, authorizeBoxes } from '@/utils/
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
+import { mobileCheckoutReturnUrl } from '@/utils/mobileCheckoutReturnUrl'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
     apiVersion: '2026-06-24.dahlia',
@@ -72,8 +73,8 @@ export async function POST(request: Request) {
                     quantity: quantity,
                 }
             ],
-            success_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/account?cancellation_success=true&session_id={CHECKOUT_SESSION_ID}`,
-            cancel_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/account`,
+            success_url: mobileCheckoutReturnUrl(returnUrl, 'account', 'success') || `${process.env.NEXT_PUBLIC_SITE_URL}/account?cancellation_success=true&session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: mobileCheckoutReturnUrl(returnUrl, 'account', 'cancelled') || `${process.env.NEXT_PUBLIC_SITE_URL}/account`,
             metadata: metadata
         }
 

@@ -3,11 +3,12 @@ import ReturnToApp from './return-to-app'
 export default async function MobileCheckoutReturnPage({
     searchParams,
 }: {
-    searchParams: Promise<{ result?: string }>
+    searchParams: Promise<{ result?: string; screen?: string }>
 }) {
-    const { result } = await searchParams
+    const { result, screen } = await searchParams
     const checkoutResult = result === 'success' ? 'success' : 'cancelled'
-    const appUrl = `fortloxmobile:///(customer)/order?checkout=${checkoutResult}`
+    const checkoutScreen = screen === 'account' || screen === 'requests' ? screen : 'order'
+    const appUrl = `fortloxmobile:///(customer)/${checkoutScreen}?checkout=${checkoutResult}`
 
     return (
         <main className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center px-6 text-center">

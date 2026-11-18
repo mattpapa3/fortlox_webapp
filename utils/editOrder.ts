@@ -2,6 +2,7 @@ import { authorizeBoxes } from './requestAuthorization'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from './activeOrderBoxes'
+import { mobileCheckoutReturnUrl } from './mobileCheckoutReturnUrl'
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -58,8 +59,8 @@ export async function editOrder(body: any, trustedWebhook = false) {
                             price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF,
                             quantity: 1,
                         }],
-                        success_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?edit_success=true&session_id={CHECKOUT_SESSION_ID}`,
-                        cancel_url: returnUrl || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard`,
+                        success_url: mobileCheckoutReturnUrl(returnUrl, 'requests', 'success') || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard?edit_success=true&session_id={CHECKOUT_SESSION_ID}`,
+                        cancel_url: mobileCheckoutReturnUrl(returnUrl, 'requests', 'cancelled') || `${process.env.NEXT_PUBLIC_SITE_URL}/dashboard`,
                         metadata: {
                             type: 'edit_fee',
                             orderId,

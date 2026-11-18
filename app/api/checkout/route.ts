@@ -4,6 +4,7 @@ import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { getBoxPriceItems, getSecurityDepositCharge } from '@/utils/boxPricing'
 import { totalBoxes } from '@/utils/boxSizes'
+import { mobileCheckoutReturnUrl } from '@/utils/mobileCheckoutReturnUrl'
 
 // Initialize Stripe with your SECRET key (never expose this to the frontend)
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -50,22 +51,11 @@ export async function POST(request: Request) {
             .eq('user_id', userId)
             .single()
 
-        // Mobile passes an app deep link so the auth session can return to the
-        // app. Stripe Checkout requires HTTPS return URLs, so send mobile users
-        // through a web bridge that redirects back into the app after checkout.
         const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://fortloxstorage.com'
-        const mobileReturnUrl = (result: 'success' | 'cancelled') => {
-            const url = new URL('/mobile-checkout-return', siteUrl)
-            url.searchParams.set('result', result)
-            return url.toString()
-        }
-        const isMobileCheckout = typeof body.returnUrl === 'string' && body.returnUrl.length > 0
-        const successUrl = isMobileCheckout
-            ? mobileReturnUrl('success')
-            : `${siteUrl}/dashboard?checkout=success`
-        const cancelUrl = isMobileCheckout
-            ? mobileReturnUrl('cancelled')
-            : `${siteUrl}/orders?checkout=canceled`
+        const successUrl = mobileCheckoutReturnUrl(body.returnUrl, 'order', 'success')
+            || `${siteUrl}/dashboard?checkout=success`
+        const cancelUrl = mobileCheckoutReturnUrl(body.returnUrl, 'order', 'cancelled')
+            || `${siteUrl}/orders?checkout=canceled`
 
         // 2. Create the Checkout Session
         const sessionConfig: Stripe.Checkout.SessionCreateParams = {

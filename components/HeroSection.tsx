@@ -78,6 +78,33 @@ export default function HeroSection() {
                         </figure>
                     </div>
                 </div>
+                <section className="app-launch-hero" aria-label="Download the Fort Lox app">
+                    <a
+                        className="app-launch-card"
+                        href="https://apps.apple.com/us/app/fort-lox-storage/id6834524147"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Download Fort Lox Storage on the App Store"
+                    >
+                        <img
+                            className="app-launch-logo"
+                            src="/assets/App%20Store%20Marketing/fort-lox-storage.png"
+                            alt=""
+                            aria-hidden="true"
+                        />
+                        <div className="app-launch-copy">
+                            <p className="eyebrow">Now on the App Store</p>
+                            <h2 id="app-launch-title">Your storage, right at your fingertips.</h2>
+                            <p>Manage your Fort Lox storage from your phone.</p>
+                        </div>
+                        <img
+                            className="app-launch-store-badge"
+                            src="/assets/App%20Store%20Marketing/black.svg"
+                            alt=""
+                            aria-hidden="true"
+                        />
+                    </a>
+                </section>
             </section>
             <section
                 className="section section-white"
@@ -204,20 +231,30 @@ export default function HeroSection() {
                         Start Storing
                     </Link>
                 </div>
-                <figure className="app-preview" aria-labelledby="app-coming-title">
+                <figure className="app-preview" aria-labelledby="app-available-title">
                     <figcaption className="coming-soon-panel">
                         <p className="eyebrow">Digital tools</p>
-                        <h3 id="app-coming-title">App coming soon!</h3>
-                        <p>
-                            Fort Lox is planning an app experience for tracking boxes
-                            and booking curbside appointments.
-                        </p>
+                        <h3 id="app-available-title">The Fort Lox App Is Now Available!</h3>
                     </figcaption>
                     <img
-                        src="/assets/Images/App Interface.png"
-                        alt="Fort Lox app interface preview showing box storage, shipping, and retrieval screens"
+                        className="app-store-icon"
+                        src="/assets/App%20Store%20Marketing/fort-lox-storage.png"
+                        alt="Fort Lox Storage app icon"
                         loading="lazy"
                     />
+                    <a
+                        className="app-store-badge"
+                        href="https://apps.apple.com/us/app/fort-lox-storage/id6834524147"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Download Fort Lox Storage on the App Store"
+                    >
+                        <img
+                            src="/assets/App%20Store%20Marketing/black.svg"
+                            alt="Download on the App Store"
+                            loading="lazy"
+                        />
+                    </a>
                 </figure>
             </section>
             <section

@@ -4,6 +4,7 @@ import type { LuggOrderType, TripAddress, TripDirection } from './trip'
 export type TripStatus =
     | 'pending_payment' // checkout opened, card not yet authorized
     | 'booking'         // claimed by one server process that is talking to Lugg right now
+    | 'cancelling'      // Fort Lox cancel in progress (claimed before calling Lugg)
     | 'booked'          // Lugg accepted; order exists; payment captured (or covered by add-on)
     | 'completed'
     | 'cancelled'

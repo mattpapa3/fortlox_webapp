@@ -2,13 +2,14 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { authenticateRequest, isAdmin } from '../requestAuthorization'
 import { createLuggClient } from './client'
-import { getLuggConfig, isDeliveryEnabled, isDemoMode } from './config'
+import { getLuggConfig, isDeliveryEnabled, isDemoMode, type LuggConfig } from './config'
+import { cancelPolicy } from './cancelPolicy'
 import { createDemoStore, DEMO_ADMIN_ID, DEMO_CUSTOMER_ID, type DemoStore } from './demoStore'
 import { createProductionNotifier, createRecordingNotifier } from './notifier'
 import { createStripeGateway } from './payments'
 import { createLuggService, TripError, type LuggService } from './service'
 import { createSupabaseLuggStore } from './supabaseStore'
-import type { LuggStore } from './store'
+import { adminTrip, publicTrip, type LuggStore, type LuggTrip } from './store'
 
 // Wires the Lugg service for API routes: production (Supabase + real auth) or the local
 // demo (file store + demo user). Demo wiring is impossible in production; see isDemoMode().
@@ -92,4 +93,12 @@ export function errorResponse(error: unknown) {
 export function siteUrl(path: string) {
     const base = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/+$/, '')
     return `${base}${path}`
+}
+
+/** Trip as the caller may see it, plus the live cancel rule (same function the service refunds by). */
+export function tripForCaller(trip: LuggTrip, caller: Caller, config: LuggConfig = getLuggConfig()) {
+    const policy = cancelPolicy(trip, {
+        freeCancelHours: config.freeCancelHours, by: caller.isAdmin ? 'staff' : 'customer', timeZone: config.hours.timeZone,
+    })
+    return { ...(caller.isAdmin ? adminTrip(trip) : publicTrip(trip)), cancelPolicy: policy }
 }

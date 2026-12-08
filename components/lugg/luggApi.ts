@@ -16,6 +16,8 @@ export type QuoteResult = {
     windows: OfferedWindow[]
 }
 
+import type { CancelPolicy } from '@/utils/lugg/cancelPolicy'
+
 export type PublicTrip = {
     id: string
     orderId: string | null
@@ -28,7 +30,9 @@ export type PublicTrip = {
     coveredByAddOn: boolean
     windowStart: string
     windowEnd: string
-    status: 'pending_payment' | 'booking' | 'booked' | 'completed' | 'cancelled' | 'failed'
+    status: 'pending_payment' | 'booking' | 'booked' | 'cancelling' | 'completed' | 'cancelled' | 'failed'
+    /** Live cancel rule from the server (utils/lugg/cancelPolicy.ts). */
+    cancelPolicy?: CancelPolicy
     failureReason: string | null
     paymentStatus: string
     confirmationCode: string | null

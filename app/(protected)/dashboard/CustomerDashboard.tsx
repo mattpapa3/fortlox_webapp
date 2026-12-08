@@ -10,7 +10,8 @@ import Navbar from '@/components/Navbar'
 import schedulingStyles from '@/components/MobileScheduling.module.css'
 import LuggTripPlanner from '@/components/lugg/LuggTripPlanner'
 import LuggTripStatus from '@/components/lugg/LuggTripStatus'
-import { abandonReturnedCheckout } from '@/components/lugg/luggApi'
+import { abandonReturnedCheckout, luggFetch, type PublicTrip } from '@/components/lugg/luggApi'
+import type { CancelPolicy } from '@/utils/lugg/cancelPolicy'
 
 // Fort Lox delivery/pickup powered by Lugg. Off = today's self-service-only behaviour.
 const DELIVERY_ENABLED = process.env.NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED === 'true'
@@ -94,6 +95,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
     const [isReturnCancelModalOpen, setIsReturnCancelModalOpen] = useState(false)
     const [orderToCancel, setOrderToCancel] = useState<any>(null)
+    const [luggCancelPolicy, setLuggCancelPolicy] = useState<Pick<CancelPolicy, 'text' | 'canCancelOnline'> | null>(null)
     const [isCancelling, setIsCancelling] = useState(false)
 
     const fetchCustomerData = useCallback(async (showLoading = true) => {
@@ -371,7 +373,14 @@ export default function CustomerDashboard({ user }: { user: any }) {
             return
         }
         setOrderToCancel(order)
+        setLuggCancelPolicy(null)
         setIsCancelModalOpen(true)
+        if (order.fulfillment_provider === 'lugg') {
+            // The real Lugg rule (window-based, with the amount) comes from the server, which refunds by the same function.
+            luggFetch<{ trip: PublicTrip | null }>(`/api/lugg/trips?orderId=${encodeURIComponent(order.order_id)}`)
+                .then(result => setLuggCancelPolicy(result.trip?.cancelPolicy ?? { text: 'Please contact Fort Lox to cancel this delivery.', canCancelOnline: false }))
+                .catch(() => setLuggCancelPolicy({ text: 'We could not load the refund rule. Please try again or contact Fort Lox.', canCancelOnline: false }))
+        }
     }
 
     const confirmCancelOrder = () => {
@@ -988,7 +997,13 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             <h3 className="text-2xl font-black text-[#111111] mb-2">Cancel Request?</h3>
                             <p className="text-[#5f665f] text-sm">
                                 Are you sure you want to cancel this request? This action cannot be undone.
-                                {orderToCancel?.transport_method === 'Fort Lox' && (
+                                {orderToCancel?.fulfillment_provider === 'lugg' && (
+                                <>
+                                <br /><br />
+                                <strong className="text-[#1d3557]" data-testid="lugg-cancel-policy">{luggCancelPolicy?.text ?? 'Checking the refund rule…'}</strong>
+                                </>
+                                )}
+                                {orderToCancel?.transport_method === 'Fort Lox' && orderToCancel?.fulfillment_provider !== 'lugg' && (
                                 <>
                                 <br /><br />
                                 {(() => {
@@ -1020,7 +1035,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             </button>
                             <button
                                 onClick={confirmCancelOrder}
-                                disabled={isCancelling}
+                                disabled={isCancelling || (orderToCancel?.fulfillment_provider === 'lugg' && !luggCancelPolicy?.canCancelOnline)}
                                 className="flex-1 py-3 rounded font-black text-white bg-[#cc0000] hover:bg-[#990000] transition shadow-md"
                             >
                                 {isCancelling ? 'Cancelling...' : 'Yes, Cancel'}

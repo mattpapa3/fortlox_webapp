@@ -297,7 +297,13 @@ function harness({ addOn = false, now = new Date('2026-12-07T15:00:00Z') } = {})
         },
         getBooking: async id => fakeLugg.remote[id] ?? ({ id, state: 'created' }),
         remote: {},
-        cancelBooking: async id => { calls.cancels.push(id); if (fakeLugg.cancelFails) throw new LuggApiError('no', 409); return { id, state: 'cancelled' }; },
+        cancelBooking: async id => {
+            calls.cancels.push(id);
+            if (fakeLugg.cancelFails) throw new LuggApiError('no', 409);
+            if (fakeLugg.onCancel) await fakeLugg.onCancel(id); // e.g. Lugg's webhook beating our response
+            return { id, state: 'cancelled' };
+        },
+        onCancel: null,
         failNext: null, cancelFails: false,
     };
     const hold = { intentStatus: 'requires_capture', amountOverride: null };
@@ -698,5 +704,138 @@ describe('review fixes', () => {
         assert.equal(isLuggSchemaReady({}), false);
         assert.equal(isLuggSchemaReady({ LUGG_MIGRATION_APPLIED: 'true' }), true);
         assert.equal(isLuggSchemaReady({ FORTLOX_DELIVERY_ENABLED: 'true' }), true);
+    });
+});
+
+describe('H1: one cancel rule for the pop-ups and the refund', () => {
+    const { cancelPolicy } = load(lugg('cancelPolicy'));
+    const trip = { status: 'booked', phase: 'scheduled', windowStart: '2026-12-08T15:00:00Z', priceCents: 8700, coveredByAddOn: false, paymentStatus: 'captured' };
+
+    test('before the cutoff: full refund, with the amount and the exact cutoff time', () => {
+        const p = cancelPolicy(trip, { now: new Date('2026-12-07T14:00:00Z') });
+        assert.equal(p.refundable, true);
+        assert.equal(p.refundCutoffAt, '2026-12-07T15:00:00.000Z');
+        assert.equal(p.amountCents, 8700);
+        assert.match(p.text, /full refund of \$87\.00/);
+        assert.match(p.text, /Mon, Dec 7, 10:00 AM EST/);
+        assert.doesNotMatch(p.text, /\$25/);
+    });
+    test('inside the cutoff (the booked-at-9-for-1pm case): the price is kept and the pop-up says so', () => {
+        const sameDay = { ...trip, windowStart: '2026-12-07T18:00:00Z' }; // 1pm ET today
+        const p = cancelPolicy(sameDay, { now: new Date('2026-12-07T14:30:00Z') }); // 9:30am ET
+        assert.equal(p.refundable, false);
+        assert.match(p.text, /\$87\.00 you paid will not be refunded/);
+        assert.doesNotMatch(p.text, /no cancellation fee|\$25/);
+    });
+    test('add-on, unpaid, staff and crew-on-the-way cases', () => {
+        assert.equal(cancelPolicy({ ...trip, coveredByAddOn: true }, { now: new Date('2026-12-08T14:00:00Z') }).amountCents, 0);
+        assert.match(cancelPolicy({ ...trip, coveredByAddOn: true }, { now: new Date('2026-12-08T14:00:00Z') }).text, /no charge/);
+        assert.equal(cancelPolicy(trip, { now: new Date('2026-12-08T14:00:00Z'), by: 'staff' }).refundable, true);
+        const moving = cancelPolicy({ ...trip, phase: 'on_the_way' }, { now: new Date('2026-12-07T14:00:00Z') });
+        assert.equal(moving.canCancelOnline, false);
+        assert.match(moving.text, /already on the way/);
+        const done = cancelPolicy({ ...trip, status: 'completed', phase: 'completed' }, { now: new Date('2026-12-07T14:00:00Z') });
+        assert.equal(done.canCancelOnline, false);
+        assert.match(done.text, /no longer scheduled/);
+        assert.equal(cancelPolicy(trip, { freeCancelHours: 48, now: new Date('2026-12-07T14:00:00Z') }).refundable, false);
+    });
+    test('the service refunds exactly when the shown rule says it will', async () => {
+        // Window w1 starts 2026-12-08T15:00Z; the cutoff is 2026-12-07T15:00Z.
+        for (const at of ['2026-12-07T14:59:00Z', '2026-12-07T15:00:00Z', '2026-12-07T15:01:00Z', '2026-12-08T10:00:00Z']) {
+            const h = harness(); await h.setup();
+            const { started } = await h.book();
+            const booked = await h.service.finalize(started.trip.id);
+            h.setClock(new Date(at));
+            const shown = cancelPolicy(await h.store.getTrip(booked.id), { now: new Date(at) });
+            const result = await h.service.cancelForOrder(booked.orderId, { by: 'customer' });
+            assert.equal(result.refunded, shown.refundable, `at ${at}`);
+        }
+    });
+    test('trip API serves the rule; both pop-ups show it for Lugg orders instead of the legacy $25 text', () => {
+        const runtime = fs.readFileSync(path.join(root, 'utils/lugg/runtime.ts'), 'utf8');
+        assert.match(runtime, /cancelPolicy: policy/);
+        for (const route of ['app/api/lugg/trips/route.ts', 'app/api/lugg/trips/[id]/route.ts']) {
+            assert.match(fs.readFileSync(path.join(root, route), 'utf8'), /tripForCaller\(/, route);
+        }
+        const web = fs.readFileSync(path.join(root, 'app/(protected)/dashboard/CustomerDashboard.tsx'), 'utf8');
+        assert.match(web, /luggCancelPolicy\?\.text/);
+        assert.match(web, /transport_method === 'Fort Lox' && orderToCancel\?\.fulfillment_provider !== 'lugg'/, 'legacy fee text hidden for Lugg orders');
+        const mobileFile = path.join(root, '..', 'fortlox_mobile', 'app/(customer)/requests.tsx');
+        if (!fs.existsSync(mobileFile)) return; // mobile repo not checked out next to this one
+        const mobile = fs.readFileSync(mobileFile, 'utf8');
+        assert.match(mobile, /luggCancelPolicy\?\.text/);
+        assert.match(mobile, /transport_method === 'Fort Lox' && orderToCancel\?\.fulfillment_provider !== 'lugg'/);
+    });
+});
+
+describe('M1: Fort Lox cancel vs Lugg booking.cancelled webhook', () => {
+    test('webhook arriving mid-cancel is treated as our own cancel: no partner notice, no staff flag', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        let midCancel = null;
+        h.fakeLugg.onCancel = async id => {
+            midCancel = await h.service.applyBooking({ id, state: 'cancelled', cancellation_type: 'customer' });
+        };
+        const result = await h.service.cancelForOrder(booked.orderId, { by: 'customer' });
+        assert.equal(midCancel.reason, 'our cancel');
+        assert.equal(result.trip.status, 'cancelled');
+        assert.equal(result.refunded, true);
+        assert.equal(result.trip.needsReview, false);
+        assert.ok(!h.calls.notices.includes('cancelled_by_partner'));
+        assert.deepEqual(h.calls.staff, []);
+        const order = (await h.store.state()).orders[0];
+        assert.equal(order.status, 'Cancelled');
+        assert.equal(order.needs_review, false);
+        // The same webhook again later (Svix retry) changes nothing.
+        await h.service.applyBooking({ id: 'bk1', state: 'cancelled' });
+        assert.ok(!h.calls.notices.includes('cancelled_by_partner'));
+        assert.deepEqual(h.calls.staff, []);
+    });
+    test('concurrent cancels: one Lugg cancel, one refund; repeat after done is idempotent', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        const results = await Promise.allSettled([
+            h.service.cancelForOrder(booked.orderId, { by: 'customer' }),
+            h.service.cancelForOrder(booked.orderId, { by: 'customer' }),
+        ]);
+        assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+        assert.match(results.find(r => r.status === 'rejected').reason.message, /already being cancelled/);
+        assert.equal(h.calls.cancels.length, 1);
+        assert.equal(h.calls.refunds.length, 1);
+        const again = await h.service.cancelForOrder(booked.orderId, { by: 'customer' });
+        assert.equal(again.trip.status, 'cancelled');
+        assert.equal(again.refunded, true);
+        assert.equal(h.calls.cancels.length, 1, 'no second Lugg call');
+        assert.equal(h.calls.refunds.length, 1, 'no second refund');
+    });
+    test('Lugg refusing the cancel puts the trip back to booked', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        h.fakeLugg.cancelFails = true;
+        await assert.rejects(h.service.cancelForOrder(booked.orderId, { by: 'customer' }), /can no longer be cancelled online/);
+        const trip = await h.store.getTrip(booked.id);
+        assert.equal(trip.status, 'booked');
+        assert.equal(trip.failureReason, null);
+    });
+    test('a real Lugg cancellation of a booked trip still alerts staff and the customer', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        await h.service.finalize(started.trip.id);
+        await h.service.applyBooking({ id: 'bk1', state: 'cancelled', cancellation_type: 'driver' });
+        assert.ok(h.calls.notices.includes('cancelled_by_partner'));
+        assert.deepEqual(h.calls.staff, ['Lugg cancelled a booking']);
+    });
+    test('a cancel stuck in "cancelling" is flagged by the reconcile job', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        await h.store.updateTrip(booked.id, { status: 'cancelling', failureReason: 'Cancelled by Fort Lox' });
+        h.setClock(new Date('2026-12-07T15:30:00Z'));
+        const r = await h.service.reconcile();
+        assert.equal(r.flagged, 1);
+        assert.ok(h.calls.staff.includes('Lugg cancel did not finish'));
     });
 });

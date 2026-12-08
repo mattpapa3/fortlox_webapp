@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { cancelPolicy } from './cancelPolicy'
 import { LuggApiError, customerMessageForLuggError, type LuggClient } from './client'
 import type { LuggConfig } from './config'
 import { noticeForPhase, summarizeBooking, type BookingSummary, type TripNotice } from './bookingState'
@@ -39,6 +40,7 @@ const ELIGIBLE_BOX_STATUS: Record<LuggOrderType, string[]> = {
     'Customer Retrieval': ['In Storage', 'Empty_Inventory'],  // bring stored (or empty) boxes back; matches the dashboard
 }
 const RECONCILE_STUCK_MINUTES = 10
+const OUR_CANCEL = 'Cancelled by Fort Lox'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const MIN_LEAD_MINUTES = 120
@@ -337,6 +339,11 @@ export function createLuggService(deps: LuggServiceDeps) {
         if (!written) return { applied: false, tripId: trip.id, reason: 'stale' } // a newer snapshot landed first
         let current = written
         // Still mid-finalize (or failed): record Lugg's view but leave orders and payment alone.
+        // Our own cancel in flight (or done): Lugg's cancel/updates are expected. No partner-cancel path,
+        // no staff flag, no customer notice, and orders/payments are left to cancelForOrder.
+        if (current.status === 'cancelling' || (current.status === 'cancelled' && current.failureReason === OUR_CANCEL)) {
+            return { applied: true, tripId: current.id, reason: 'our cancel' }
+        }
         if (!['booked', 'completed', 'cancelled'].includes(current.status) || !current.orderId) return { applied: true, tripId: current.id, reason: 'not booked yet' }
 
         if (summary.orderInTransit && current.status === 'booked') {
@@ -367,7 +374,7 @@ export function createLuggService(deps: LuggServiceDeps) {
 
         const notice = noticeForPhase(summary.phase)
         // A cancellation we asked for is not "cancelled by partner".
-        if (notice && !(notice === 'cancelled_by_partner' && current.failureReason === 'Cancelled by Fort Lox')) await sendNotice(current, notice)
+        if (notice && !(notice === 'cancelled_by_partner' && current.failureReason === OUR_CANCEL)) await sendNotice(current, notice)
         return { applied: true, tripId: current.id }
     }
 
@@ -385,18 +392,27 @@ export function createLuggService(deps: LuggServiceDeps) {
      * keeps the charge (Fort Lox may still be billed by Lugg). Returns null if the order is not a Lugg trip.
      */
     async function cancelForOrder(orderId: string, { by, freeCancelHours = config.freeCancelHours ?? 24 }: { by: 'customer' | 'staff', freeCancelHours?: number }) {
-        const trip = await store.findTripByOrderId(orderId)
-        if (!trip) return null
-        if (trip.status !== 'booked') throw new TripError('This delivery can no longer be cancelled.', 409)
-        if (trip.phase && !['scheduled', 'crew_assigned'].includes(trip.phase)) throw new TripError('Your crew is already on the way, so this can no longer be cancelled online. Please call Fort Lox.', 409)
+        const found = await store.findTripByOrderId(orderId)
+        if (!found) return null
+        // Repeat of a cancel we already finished: same answer, no second Lugg call or refund.
+        if (found.status === 'cancelled' && found.failureReason === OUR_CANCEL) return { trip: found, refunded: found.paymentStatus === 'refunded' }
+        if (found.status === 'cancelling') throw new TripError('This delivery is already being cancelled.', 409)
+        const policy = cancelPolicy(found, { now: now(), freeCancelHours, by, timeZone: config.hours.timeZone })
+        if (found.status !== 'booked') throw new TripError('This delivery can no longer be cancelled.', 409)
+        if (!policy.canCancelOnline) throw new TripError(policy.text, 409)
+
+        // Claim the cancel BEFORE telling Lugg, so Lugg's booking.cancelled webhook (which can beat
+        // us back) is recognised as our own cancel, and two concurrent cancels can't both run.
+        const trip = await store.updateTrip(found.id, { status: 'cancelling', failureReason: OUR_CANCEL }, ['booked'])
+        if (!trip) throw new TripError('This delivery is already being cancelled.', 409)
         if (trip.luggBookingId) {
             try { await lugg.cancelBooking(trip.luggBookingId, 'im_not_ready') } catch (error) {
                 console.error('[lugg] cancel refused', describeError(error))
+                await store.updateTrip(trip.id, { status: 'booked', failureReason: null }, ['cancelling'])
                 throw new TripError('This delivery can no longer be cancelled online. Please call Fort Lox.', 409)
             }
         }
-        const hoursAhead = (Date.parse(trip.windowStart) - now().getTime()) / 3600000
-        const refundable = by === 'staff' || hoursAhead >= freeCancelHours
+        const refundable = policy.refundable
         let paymentStatus = trip.paymentStatus
         let reviewReason: string | null = null
         if (refundable && trip.paymentStatus === 'captured' && trip.paymentIntentId) {
@@ -407,9 +423,9 @@ export function createLuggService(deps: LuggServiceDeps) {
         }
         await store.setOrderStatus(orderId, 'Cancelled', ['Scheduled', 'Ready', 'Waiting for Approval'])
         const updated = await store.updateTrip(trip.id, {
-            status: 'cancelled', paymentStatus, failureReason: 'Cancelled by Fort Lox',
+            status: 'cancelled', paymentStatus, failureReason: OUR_CANCEL,
             ...(reviewReason ? { needsReview: true, reviewReason } : {}),
-        })
+        }, ['cancelling'])
         return { trip: updated ?? trip, refunded: paymentStatus === 'refunded' }
     }
 
@@ -458,6 +474,10 @@ export function createLuggService(deps: LuggServiceDeps) {
                     const reason = `Stuck while booking for ${Math.round(ageMinutes)} minutes. Lugg booking: ${trip.luggBookingId ?? 'none recorded'}; order: ${trip.orderId ?? 'none'}; payment: ${trip.paymentStatus}. Check Lugg and Stripe, then finish or release by hand.`
                     const flagged = await store.updateTrip(trip.id, { needsReview: true, reviewReason: reason }, ['booking'])
                     if (flagged) { await notifier.staff('Lugg trip stuck mid-booking', `Trip ${trip.id}: ${reason}`, flagged); result.flagged++ }
+                } else if (trip.status === 'cancelling' && ageMinutes > RECONCILE_STUCK_MINUTES && !trip.needsReview) {
+                    const reason = `Cancel started ${Math.round(ageMinutes)} minutes ago but did not finish. Check the Lugg booking ${trip.luggBookingId ?? ''}, the refund (payment: ${trip.paymentStatus}) and the order.`
+                    const flagged = await store.updateTrip(trip.id, { needsReview: true, reviewReason: reason }, ['cancelling'])
+                    if (flagged) { await notifier.staff('Lugg cancel did not finish', `Trip ${trip.id}: ${reason}`, flagged); result.flagged++ }
                 } else if (trip.status === 'booked' && trip.luggBookingId) {
                     await sync(trip.id); result.synced++
                 }

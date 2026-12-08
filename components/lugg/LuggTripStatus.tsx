@@ -25,12 +25,13 @@ function stepIndex(trip: PublicTrip) {
     return 0
 }
 
-const ACTIVE = ['pending_payment', 'booking', 'booked']
+const ACTIVE = ['pending_payment', 'booking', 'booked', 'cancelling']
 
 export default function LuggTripStatus({ tripId, orderId, demoRole = null, compact = false, onChange }: Props) {
     const [trip, setTrip] = useState<PublicTrip | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [cancelling, setCancelling] = useState(false)
+    const [confirmingCancel, setConfirmingCancel] = useState(false)
     // Kept in a ref so a parent passing an inline callback does not restart polling every render.
     const onChangeRef = useRef(onChange)
     useEffect(() => { onChangeRef.current = onChange }, [onChange])
@@ -56,6 +57,7 @@ export default function LuggTripStatus({ tripId, orderId, demoRole = null, compa
 
     async function cancel() {
         if (!trip) return
+        setConfirmingCancel(false)
         setCancelling(true)
         try {
             const result = await luggFetch<{ trip: PublicTrip, refunded: boolean }>(`/api/lugg/trips/${trip.id}`, { method: 'POST', demoRole, body: JSON.stringify({ action: 'cancel' }) })
@@ -81,6 +83,9 @@ export default function LuggTripStatus({ tripId, orderId, demoRole = null, compa
     if (trip.status === 'failed') {
         return <div className="rounded border border-[#fecaca] bg-[#fef2f2] p-3 text-sm text-[#b91c1c]" data-testid="lugg-status">{trip.failureReason || 'We could not book this trip.'} {trip.paymentStatus === 'released' ? 'Your card was not charged.' : ''}</div>
     }
+    if (trip.status === 'cancelling') {
+        return <div className="rounded border border-[#d9dfda] bg-[#f5f7f2] p-3 text-sm" data-testid="lugg-status">Cancelling your {what.toLowerCase()}…</div>
+    }
     if (trip.status === 'cancelled') {
         return <div className="rounded border border-[#d9dfda] bg-[#f5f7f2] p-3 text-sm" data-testid="lugg-status">{what} cancelled.{trip.paymentStatus === 'refunded' ? ' Refunded in full.' : ''}{trip.phase === 'cancelled' && trip.failureReason !== 'Cancelled by Fort Lox' ? ' The Fort Lox team will contact you to reschedule.' : ''}</div>
     }
@@ -97,9 +102,18 @@ export default function LuggTripStatus({ tripId, orderId, demoRole = null, compa
                     </div>
                 </div>
                 {canCancel && !compact && (
-                    <button type="button" onClick={cancel} disabled={cancelling} className="text-sm font-bold text-[#b91c1c] hover:underline disabled:opacity-60">{cancelling ? 'Cancelling…' : 'Cancel'}</button>
+                    <button type="button" onClick={() => setConfirmingCancel(true)} disabled={cancelling || confirmingCancel} className="text-sm font-bold text-[#b91c1c] hover:underline disabled:opacity-60">{cancelling ? 'Cancelling…' : 'Cancel'}</button>
                 )}
             </div>
+            {confirmingCancel && (
+                <div className="rounded border border-[#fde68a] bg-[#fffbeb] p-3 text-sm" data-testid="lugg-cancel-policy">
+                    <p className="text-[#111111]">{trip.cancelPolicy?.text ?? 'Checking the refund rule…'}</p>
+                    <div className="mt-2 flex gap-3">
+                        <button type="button" onClick={cancel} disabled={!trip.cancelPolicy} className="font-bold text-[#b91c1c] hover:underline disabled:opacity-60">Yes, cancel</button>
+                        <button type="button" onClick={() => setConfirmingCancel(false)} className="font-bold text-[#1d3557] hover:underline">Keep it</button>
+                    </div>
+                </div>
+            )}
             <ol className="grid grid-cols-4 gap-1" aria-label="Trip progress">
                 {STEPS.map((step, index) => (
                     <li key={step.key} className="text-center">

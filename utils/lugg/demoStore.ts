@@ -132,7 +132,7 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
             trip.updatedAt = now()
             return { ...trip }
         }),
-        listTripsToReconcile: (limit = 200) => view(state => state.trips.filter(trip => ['booking', 'booked', 'pending_payment'].includes(trip.status)).slice(0, limit)),
+        listTripsToReconcile: (limit = 200) => view(state => state.trips.filter(trip => ['booking', 'booked', 'pending_payment', 'cancelling'].includes(trip.status)).slice(0, limit)),
 
         claimWebhookEvent: eventId => mutate(state => {
             if (state.webhookEvents.includes(eventId)) return false

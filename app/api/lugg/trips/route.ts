@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { mobileCheckoutReturnUrl } from '@/utils/mobileCheckoutReturnUrl'
 import { adminTrip, publicTrip } from '@/utils/lugg/store'
-import { authenticateCaller, customerIdFor, errorResponse, getLuggRuntime, luggAvailable, notAvailable, siteUrl } from '@/utils/lugg/runtime'
+import { authenticateCaller, customerIdFor, errorResponse, getLuggRuntime, luggAvailable, notAvailable, siteUrl, tripForCaller } from '@/utils/lugg/runtime'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
         if (orderId) {
             const trip = await runtime.store.findTripByOrderId(orderId)
             if (!trip || (trip.userId !== caller!.userId && !caller!.isAdmin)) return NextResponse.json({ trip: null })
-            return NextResponse.json({ trip: caller!.isAdmin ? adminTrip(trip) : publicTrip(trip) })
+            return NextResponse.json({ trip: tripForCaller(trip, caller!, runtime.config) })
         }
         const trips = await runtime.store.listTrips(100)
         return NextResponse.json({ trips: trips.map(adminTrip) })

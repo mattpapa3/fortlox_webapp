@@ -71,7 +71,7 @@ export function createSupabaseLuggStore(db: SupabaseClient): LuggStore {
                 .eq('id', id).not('notices_sent', 'cs', `{${notice}}`).select('*').maybeSingle())
         },
         async listTripsToReconcile(limit = 200) {
-            const { data, error } = await db.from('lugg_trips').select('*').in('status', ['booking', 'booked', 'pending_payment'])
+            const { data, error } = await db.from('lugg_trips').select('*').in('status', ['booking', 'booked', 'pending_payment', 'cancelling'])
                 .order('updated_at', { ascending: true }).limit(limit)
             if (error) throw new Error(error.message)
             return (data ?? []).map(rowToTrip)

@@ -31,7 +31,7 @@ create table if not exists public.lugg_trips (
     window_id text not null,
     window_start timestamptz not null,
     window_end timestamptz not null,
-    status text not null check (status in ('pending_payment', 'booking', 'booked', 'completed', 'cancelled', 'failed')),
+    status text not null check (status in ('pending_payment', 'booking', 'booked', 'cancelling', 'completed', 'cancelled', 'failed')),
     failure_reason text,
     payment_status text not null default 'none'
         check (payment_status in ('none', 'pending', 'authorized', 'captured', 'released', 'refunded', 'capture_failed')),

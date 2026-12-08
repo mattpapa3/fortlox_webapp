@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { adminTrip, publicTrip, type LuggTrip } from '@/utils/lugg/store'
+import type { LuggTrip } from '@/utils/lugg/store'
 import { TripError } from '@/utils/lugg/service'
-import { authenticateCaller, errorResponse, getLuggRuntime, luggAvailable, notAvailable, type Caller } from '@/utils/lugg/runtime'
+import { authenticateCaller, errorResponse, getLuggRuntime, luggAvailable, notAvailable, tripForCaller, type Caller } from '@/utils/lugg/runtime'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,7 +9,7 @@ const SYNC_MIN_INTERVAL_MS = 4000
 const lastSync = new Map<string, number>()
 
 function view(trip: LuggTrip, caller: Caller) {
-    return caller.isAdmin ? adminTrip(trip) : publicTrip(trip)
+    return tripForCaller(trip, caller)
 }
 
 async function load(request: Request, id: string, adminOnly = false) {

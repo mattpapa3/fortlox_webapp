@@ -70,11 +70,11 @@ export default function LuggAdminPanel({ tripId, orderId, demoRole = null, initi
                 <dt className="text-[#5f665f]">Lugg booking</dt><dd className="truncate">{trip.confirmationCode ?? '—'} {trip.dispatchState ? `(${trip.dispatchState})` : ''}</dd>
                 <dt className="text-[#5f665f]">Messages sent</dt><dd>{trip.noticesSent?.length ? trip.noticesSent.join(', ').replace(/_/g, ' ') : 'none yet'}</dd>
             </dl>
-            {trip.proofPhotoUrls.length > 0 && (
+            {(trip.proofPhotoUrls ?? []).length > 0 && (
                 <div>
                     <div className="text-sm text-[#5f665f] mb-1">Lugg proof photos</div>
                     <div className="flex gap-2 overflow-x-auto">
-                        {trip.proofPhotoUrls.map(url => (
+                        {(trip.proofPhotoUrls ?? []).map(url => (
                             // eslint-disable-next-line @next/next/no-img-element
                             <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt="Proof" className="h-20 w-20 object-cover rounded border border-[#d9dfda]" /></a>
                         ))}

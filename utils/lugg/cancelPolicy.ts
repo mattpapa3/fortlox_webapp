@@ -49,3 +49,17 @@ export function cancelPolicy(
 
     return { canCancelOnline, refundable, refundCutoffAt, amountCents, text }
 }
+
+/**
+ * The cancellation line on "Review and pay", before the trip exists. Same rule and cutoff as
+ * cancelPolicy() so what the customer is told when booking matches what happens on cancel.
+ */
+export function bookingCancelNote(
+    choice: { windowStart: string, priceCents: number, coveredByAddOn: boolean },
+    { now = new Date(), freeCancelHours = 24, timeZone = 'America/New_York' }: { now?: Date, freeCancelHours?: number, timeZone?: string } = {},
+): string {
+    const policy = cancelPolicy({ status: 'booked', phase: 'scheduled', windowStart: choice.windowStart, priceCents: choice.priceCents, coveredByAddOn: choice.coveredByAddOn, paymentStatus: 'captured' }, { now, freeCancelHours, timeZone })
+    if (policy.amountCents === 0) return 'Free to cancel any time before your crew is on the way.'
+    if (!policy.refundable) return `This time is less than ${freeCancelHours} hours away, so it can't be refunded if you cancel.`
+    return `Free cancellation until ${formatCutoff(policy.refundCutoffAt, timeZone)}. You can't cancel once your crew is on the way.`
+}

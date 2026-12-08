@@ -11,11 +11,17 @@ export type LuggFare = {
     adjustments?: { kind: string, amount: number, name?: string }[]
 }
 
+/** Lugg geocodes every stop; coordinates are [longitude, latitude]. */
+export type LuggLocation = { name?: string, coordinates?: [number, number] | null }
+
 export type LuggQuote = {
     id: string
     product: string
     travel_distance?: number
+    /** Seconds, warehouse to customer. */
     travel_duration?: number
+    origin?: LuggLocation
+    destination?: LuggLocation
     fare_estimate: LuggFare[]
 }
 
@@ -47,6 +53,10 @@ export type LuggCrew = {
     phone_number?: string | null
     vehicle_type?: string
     rating?: number
+    /** Live crew position (sent with booking.crew_location_changed, up to every 10 seconds). Shape not yet confirmed by Lugg. */
+    location?: [number, number] | { coordinates?: [number, number], latitude?: number, longitude?: number, lat?: number, lng?: number } | null
+    location_recorded_at?: string | null
+    heading?: number | null
     members?: { first_name?: string, avatar_url?: string }[]
 }
 

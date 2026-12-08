@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { cancelPolicy } from './cancelPolicy'
+import { bookingCancelNote, cancelPolicy } from './cancelPolicy'
 import { LuggApiError, customerMessageForLuggError, type LuggClient } from './client'
 import type { LuggConfig } from './config'
-import { noticeForPhase, summarizeBooking, type BookingSummary, type TripNotice } from './bookingState'
+import { noticeForPhase, pointFromLngLat, summarizeBooking, type BookingSummary, type CrewLocation, type TripNotice } from './bookingState'
 import type { TripNotifier } from './notifier'
 import type { PaymentGateway } from './payments'
 import { customerPriceCents, fareRange } from './pricing'
@@ -11,9 +11,9 @@ import { isWithinWorkingHours, offerableWindows, orderSlotFromWindow, type Offer
 import { newTripDefaults, type LuggStore, type LuggTrip } from './store'
 import {
     arrivalRefFor, boxesToLuggItems, buildStops, directionForOrderType, normalizeAddress,
-    type LuggOrderType, type TripAddress,
+    type LuggOrderType, type TripAddress, type TripDirection,
 } from './trip'
-import type { LuggBooking } from './types'
+import type { LuggBooking, LuggQuote } from './types'
 
 export type LuggServiceDeps = {
     store: LuggStore
@@ -44,6 +44,23 @@ const OUR_CANCEL = 'Cancelled by Fort Lox'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const MIN_LEAD_MINUTES = 120
+const RATING_TAGS = ['On time', 'Careful with boxes', 'Friendly', 'Easy to book']
+
+/** Where each stop is on the map, read from Lugg's quote (customer stop depends on direction). */
+function mapPointsFrom(quote: LuggQuote, direction: TripDirection) {
+    const origin = pointFromLngLat(quote.origin?.coordinates)
+    const destination = pointFromLngLat(quote.destination?.coordinates)
+    const [customerPoint, warehousePoint] = direction === 'to_storage' ? [origin, destination] : [destination, origin]
+    const driveMinutes = typeof quote.travel_duration === 'number' && quote.travel_duration >= 0 ? Math.max(1, Math.round(quote.travel_duration / 60)) : null
+    return { customerPoint, warehousePoint, driveMinutes }
+}
+
+/** Keeps the newest crew position: a snapshot without one (or with an older one) does not wipe a fresher fix. */
+export function newerCrewLocation(stored: CrewLocation | null | undefined, incoming: CrewLocation | null, samePhase: boolean): CrewLocation | null {
+    if (!incoming) return samePhase ? stored ?? null : null
+    if (stored?.recordedAt && incoming.recordedAt && Date.parse(incoming.recordedAt) < Date.parse(stored.recordedAt)) return stored
+    return incoming
+}
 const BOOKING_HORIZON_DAYS = 21
 
 export function createLuggService(deps: LuggServiceDeps) {
@@ -73,6 +90,46 @@ export function createLuggService(deps: LuggServiceDeps) {
         return { boxIds: unique, boxes }
     }
 
+    // ---------------------------------------------------------------- boxes (for the "which boxes" step)
+    /** The customer's boxes with what each can be booked for right now. */
+    async function boxesFor(userId: string) {
+        const boxes = await store.listCustomerBoxes(userId)
+        const ids = boxes.map(box => box.box_id)
+        const openSince = new Date(now().getTime() - 40 * 60000).toISOString()
+        const busy = new Set([...await store.boxesInActiveOrders(userId, ids), ...await store.boxesInOpenTrips(userId, ids, openSince)])
+        return boxes.map(box => ({
+            id: box.box_id, label: box.customer_name || `${box.size} box`, size: box.size, status: box.status, busy: busy.has(box.box_id),
+            canPickUp: ELIGIBLE_BOX_STATUS['Fort Lox Retrieval'].includes(box.status),
+            canDeliver: ELIGIBLE_BOX_STATUS['Customer Retrieval'].includes(box.status),
+        }))
+    }
+
+    // ---------------------------------------------------------------- locate (address check + map pin)
+    /**
+     * Checks the address with Lugg (geocode and service area) before the customer picks boxes,
+     * and returns map points and the drive time. No price, no booking, nothing stored.
+     */
+    async function locate(input: { userId: string, orderType: unknown, address: unknown }) {
+        if (input.orderType !== 'Fort Lox Retrieval' && input.orderType !== 'Customer Retrieval') throw new TripError('Choose pickup or delivery.')
+        let address: TripAddress
+        try { address = normalizeAddress(input.address as Partial<TripAddress>) } catch (error) { throw new TripError((error as Error).message) }
+        if (!await store.getCustomer(input.userId)) throw new TripError('Customer not found.', 404)
+        const direction = directionForOrderType(input.orderType)
+        try {
+            // One medium box stands in for the real boxes, which are chosen on the next step.
+            const batch = await lugg.batchQuote(buildStops(direction, address, { address: config.warehouseAddress, instructions: config.warehouseInstructions }), boxesToLuggItems([{ size: 'Medium' }]))
+            const chosen = batch.data.find(candidate => candidate.id === batch.recommended) ?? batch.data[0]
+            if (!chosen) throw new TripError('Delivery is not available for this address right now.', 409)
+            const points = mapPointsFrom(chosen, direction)
+            if (!points.customerPoint) throw new TripError('We could not find that address. Please check the street, city, state and ZIP.')
+            return { address, ...points }
+        } catch (error) {
+            if (error instanceof TripError) throw error
+            console.error('[lugg] locate failed', describeError(error))
+            throw new TripError(customerMessageForLuggError(error), error instanceof LuggApiError && error.status < 500 ? 409 : 502)
+        }
+    }
+
     // ---------------------------------------------------------------- quote
     async function quote(input: { userId: string, orderType: unknown, boxIds: unknown, address: unknown }) {
         if (input.orderType !== 'Fort Lox Retrieval' && input.orderType !== 'Customer Retrieval') throw new TripError('Choose pickup or delivery.')
@@ -86,6 +143,7 @@ export function createLuggService(deps: LuggServiceDeps) {
         const direction = directionForOrderType(orderType)
         const arrivalRef = arrivalRefFor(direction)
         let quoteId: string, product: string, fare: ReturnType<typeof fareRange>, windows: OfferedWindow[]
+        let map: ReturnType<typeof mapPointsFrom>
         try {
             const batch = await lugg.batchQuote(buildStops(direction, address, { address: config.warehouseAddress, instructions: config.warehouseInstructions }), boxesToLuggItems(boxes))
             const chosen = batch.data.find(candidate => candidate.id === batch.recommended) ?? batch.data[0]
@@ -93,6 +151,7 @@ export function createLuggService(deps: LuggServiceDeps) {
             quoteId = chosen.id
             product = chosen.product
             fare = fareRange(chosen.fare_estimate)
+            map = mapPointsFrom(chosen, direction)
             const today = now()
             const through = new Date(today.getTime() + BOOKING_HORIZON_DAYS * 86400000)
             const schedule = await lugg.schedule(quoteId, arrivalRef, today.toISOString().slice(0, 10), through.toISOString().slice(0, 10))
@@ -108,9 +167,12 @@ export function createLuggService(deps: LuggServiceDeps) {
         const priceCents = coveredByAddOn ? 0 : customerPriceCents([{ total: fare.highCents }], config)
         const quoteToken = signQuote({
             userId: input.userId, orderType, boxIds, address, quoteId, product, fareLowCents: fare.lowCents, fareHighCents: fare.highCents,
-            priceCents, coveredByAddOn, arrivalRef, windows: windows.map(({ id, startAt, endAt }) => ({ id, startAt, endAt })),
+            priceCents, coveredByAddOn, arrivalRef, windows: windows.map(({ id, startAt, endAt }) => ({ id, startAt, endAt })), map,
         }, config.quoteSigningSecret, now().getTime())
-        return { quoteToken, priceCents, coveredByAddOn, product, boxCount: boxIds.length, windows }
+        const freeCancelHours = config.freeCancelHours ?? 24
+        // Each window carries its cancel line for the review screen (same rule as the refund).
+        const withNotes = windows.map(w => ({ ...w, cancelNote: bookingCancelNote({ windowStart: w.startAt, priceCents, coveredByAddOn }, { now: now(), freeCancelHours, timeZone: config.hours.timeZone }) }))
+        return { quoteToken, priceCents, coveredByAddOn, product, boxCount: boxIds.length, windows: withNotes, ...map, freeCancelHours }
     }
 
     // ---------------------------------------------------------------- start (create trip + payment hold)
@@ -136,6 +198,8 @@ export function createLuggService(deps: LuggServiceDeps) {
             fareLowCents: claims.fareLowCents, fareHighCents: claims.fareHighCents, priceCents: claims.priceCents,
             coveredByAddOn: claims.coveredByAddOn, arrivalRef: claims.arrivalRef, windowId: window.id,
             windowStart: window.startAt, windowEnd: window.endAt, createdAt: timestamp, updatedAt: timestamp,
+            customerPoint: claims.map?.customerPoint ?? null, warehousePoint: claims.map?.warehousePoint ?? null,
+            driveMinutes: claims.map?.driveMinutes ?? null,
         })
 
         if (trip.coveredByAddOn) return { trip: await finalize(trip.id), checkoutUrl: null }
@@ -335,7 +399,8 @@ export function createLuggService(deps: LuggServiceDeps) {
         const stale = summary.progress < trip.progress
         if (stale) return { applied: false, tripId: trip.id, reason: 'stale' }
 
-        const written = await store.updateTripIfNewer(trip.id, { luggBookingId: booking.id, luggHid: booking.hid ?? trip.luggHid, ...summaryPatch(summary) }, summary.progress)
+        const crewLocation = newerCrewLocation(trip.crewLocation, summary.crewLocation, summary.phase === trip.phase)
+        const written = await store.updateTripIfNewer(trip.id, { luggBookingId: booking.id, luggHid: booking.hid ?? trip.luggHid, ...summaryPatch(summary), crewLocation }, summary.progress)
         if (!written) return { applied: false, tripId: trip.id, reason: 'stale' } // a newer snapshot landed first
         let current = written
         // Still mid-finalize (or failed): record Lugg's view but leave orders and payment alone.
@@ -489,7 +554,23 @@ export function createLuggService(deps: LuggServiceDeps) {
         return result
     }
 
-    return { quote, start, finalize, applyBooking, sync, cancelForOrder, markReviewed, expireCheckout, abandonCheckout, reconcile }
+    // ---------------------------------------------------------------- rating (after completion)
+    /** Customer rates the crew once, after the trip is completed. Low ratings alert staff. */
+    async function rate(tripId: string, userId: string, input: { stars: unknown, tags?: unknown }) {
+        const stars = input.stars
+        if (typeof stars !== 'number' || !Number.isInteger(stars) || stars < 1 || stars > 5) throw new TripError('Please choose 1 to 5 stars.')
+        const tags = Array.isArray(input.tags) ? [...new Set(input.tags.filter((tag): tag is string => typeof tag === 'string' && RATING_TAGS.includes(tag)))] : []
+        const trip = await store.getTrip(tripId)
+        if (!trip || trip.userId !== userId) throw new TripError('Trip not found.', 404)
+        if (trip.status !== 'completed') throw new TripError('You can rate your crew once the trip is done.', 409)
+        if (trip.rating) throw new TripError('Thanks, you already rated this trip.', 409)
+        const rated = await store.updateTrip(trip.id, { rating: stars, ratingTags: tags, ratedAt: now().toISOString() }, ['completed'])
+        if (!rated) throw new TripError('You can rate your crew once the trip is done.', 409)
+        if (stars <= 2) await notifier.staff('Low crew rating', `Trip ${rated.id} (order ${rated.orderId}): ${stars} star${stars === 1 ? '' : 's'}. Follow up with the customer.`, rated)
+        return rated
+    }
+
+    return { boxesFor, locate, quote, start, finalize, applyBooking, sync, cancelForOrder, markReviewed, expireCheckout, abandonCheckout, reconcile, rate }
 }
 
 export type LuggService = ReturnType<typeof createLuggService>
@@ -498,7 +579,7 @@ function summaryPatch(summary: BookingSummary): Partial<LuggTrip> {
     return {
         luggState: summary.luggState, dispatchState: summary.dispatchState, phase: summary.phase, progress: summary.progress,
         crewName: summary.crewName, crewPhone: summary.crewPhone, crewEta: summary.crewEta, vehicleType: summary.vehicleType,
-        finalFareCents: summary.finalFareCents, proofPhotoUrls: summary.proofPhotoUrls,
+        finalFareCents: summary.finalFareCents, proofPhotoUrls: summary.proofPhotoUrls, crewLocation: summary.crewLocation,
     }
 }
 

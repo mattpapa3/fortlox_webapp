@@ -1,5 +1,5 @@
 import type { TripDirection } from './trip'
-import type { LuggBooking, LuggDispatchState } from './types'
+import type { LuggBooking, LuggCrew, LuggDispatchState } from './types'
 
 // Turns a Lugg booking snapshot (from a webhook or a GET /bookings/{id} poll) into what
 // Fort Lox cares about. Webhooks can arrive out of order, so every snapshot gets a
@@ -16,6 +16,29 @@ export type TripPhase = 'scheduled' | 'crew_assigned' | 'on_the_way' | 'arrived'
 /** Customer-facing moments that get a Fort Lox notification (at most once each per trip). */
 export type TripNotice = 'booked' | 'crew_assigned' | 'on_the_way' | 'completed' | 'cancelled_by_partner'
 
+export type GeoPoint = { lat: number, lng: number }
+export type CrewLocation = GeoPoint & { heading: number | null, recordedAt: string | null }
+
+const validPoint = (lat: unknown, lng: unknown): GeoPoint | null =>
+    typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)
+        ? { lat, lng } : null
+
+/** Lugg sends [longitude, latitude] pairs (GeoJSON order). */
+export function pointFromLngLat(value: unknown): GeoPoint | null {
+    return Array.isArray(value) && value.length >= 2 ? validPoint(value[1], value[0]) : null
+}
+
+/** Reads the crew position whatever shape Lugg uses ([lng, lat], {coordinates}, {latitude, longitude} or {lat, lng}). */
+export function crewLocationFrom(crew: LuggCrew | null | undefined): CrewLocation | null {
+    const raw = crew?.location
+    if (!raw) return null
+    const point = Array.isArray(raw) ? pointFromLngLat(raw)
+        : pointFromLngLat(raw.coordinates) ?? validPoint(raw.latitude ?? raw.lat, raw.longitude ?? raw.lng)
+    if (!point) return null
+    const heading = typeof crew?.heading === 'number' && Number.isFinite(crew.heading) ? crew.heading : null
+    return { ...point, heading, recordedAt: crew?.location_recorded_at ?? null }
+}
+
 export type BookingSummary = {
     luggState: LuggBooking['state']
     dispatchState: LuggDispatchState | null
@@ -25,6 +48,7 @@ export type BookingSummary = {
     crewName: string | null
     crewPhone: string | null
     crewEta: string | null
+    crewLocation: CrewLocation | null
     vehicleType: string | null
     finalFareCents: number | null
     proofPhotoUrls: string[]
@@ -68,6 +92,7 @@ export function summarizeBooking(booking: LuggBooking, direction: TripDirection)
         crewName: members.length ? members.join(' & ') : null,
         crewPhone: booking.crew?.phone_number ?? null,
         crewEta: booking.crew?.eta ?? null,
+        crewLocation: crewLocationFrom(booking.crew),
         vehicleType: booking.crew?.vehicle_type ?? null,
         finalFareCents: Number.isInteger(booking.fare?.total) ? booking.fare!.total : null,
         proofPhotoUrls: [...proof],

@@ -30,14 +30,21 @@ export async function POST(request: Request) {
     }
 }
 
-// GET ?orderId=... -> the trip for that order (owner or admin). GET with no params -> recent trips (admin).
+// GET ?orderId=... -> the trip for that order (owner or admin). GET ?mine=1 -> the caller's own recent trips.
+// GET with no params -> recent trips (admin).
 export async function GET(request: Request) {
     if (!luggAvailable()) return notAvailable()
     try {
         const runtime = getLuggRuntime()
-        const orderId = new URL(request.url).searchParams.get('orderId')
-        const { caller, error } = await authenticateCaller(request, runtime, !orderId)
+        const params = new URL(request.url).searchParams
+        const orderId = params.get('orderId')
+        const mine = params.get('mine') === '1'
+        const { caller, error } = await authenticateCaller(request, runtime, !orderId && !mine)
         if (error) return error
+        if (mine) {
+            const trips = await runtime.store.listTripsForUser(customerIdFor(caller!, null), 10)
+            return NextResponse.json({ trips: trips.map(trip => tripForCaller(trip, { ...caller!, isAdmin: false }, runtime.config)) })
+        }
         if (orderId) {
             const trip = await runtime.store.findTripByOrderId(orderId)
             if (!trip || (trip.userId !== caller!.userId && !caller!.isAdmin)) return NextResponse.json({ trip: null })

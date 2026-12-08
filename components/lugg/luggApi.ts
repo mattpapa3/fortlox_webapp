@@ -5,7 +5,9 @@
 
 export type DemoRole = 'customer' | 'admin' | null
 
-export type OfferedWindow = { id: string, startAt: string, endAt: string, label: string, date: string }
+export type OfferedWindow = { id: string, startAt: string, endAt: string, label: string, date: string, cancelNote?: string }
+
+export type GeoPoint = { lat: number, lng: number }
 
 export type QuoteResult = {
     quoteToken: string
@@ -14,7 +16,20 @@ export type QuoteResult = {
     product: string
     boxCount: number
     windows: OfferedWindow[]
+    customerPoint?: GeoPoint | null
+    warehousePoint?: GeoPoint | null
+    driveMinutes?: number | null
+    freeCancelHours?: number
 }
+
+export type LocateResult = {
+    address: { street: string, city: string, state: string, zip: string, unit?: string, instructions?: string }
+    customerPoint: GeoPoint | null
+    warehousePoint: GeoPoint | null
+    driveMinutes: number | null
+}
+
+export type CustomerBox = { id: string, label: string, size: string, status: string, busy: boolean, canPickUp: boolean, canDeliver: boolean }
 
 import type { CancelPolicy } from '@/utils/lugg/cancelPolicy'
 
@@ -24,6 +39,7 @@ export type PublicTrip = {
     orderType: string
     direction: 'to_storage' | 'to_customer'
     boxCount: number
+    boxIds: string[]
     address: { street: string, city: string, state: string, zip: string, unit?: string }
     product: string
     priceCents: number
@@ -41,13 +57,22 @@ export type PublicTrip = {
     crewPhone: string | null
     crewEta: string | null
     vehicleType: string | null
-    proofPhotoUrls: string[]
+    /** Crew position, only while they are on the way to or at the customer's door. */
+    crewLocation: (GeoPoint & { heading: number | null, recordedAt: string | null }) | null
+    /** Our own URLs for the crew's proof photos (served through /api/lugg/trips/{id}/photo). */
+    proofPhotos: string[]
+    customerPoint: GeoPoint | null
+    warehousePoint: GeoPoint | null
+    driveMinutes: number | null
+    rating: number | null
+    ratingTags: string[]
     updatedAt: string
     // admin-only
     userId?: string
     fareLowCents?: number
     fareHighCents?: number
     finalFareCents?: number | null
+    proofPhotoUrls?: string[]
     luggBookingId?: string | null
     dispatchState?: string | null
     needsReview?: boolean

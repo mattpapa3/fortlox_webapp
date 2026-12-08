@@ -839,3 +839,166 @@ describe('M1: Fort Lox cancel vs Lugg booking.cancelled webhook', () => {
         assert.ok(h.calls.staff.includes('Lugg cancel did not finish'));
     });
 });
+
+// ------------------------------------------------------------------ design A: map, live crew, rating
+describe('design A: map points, live crew location, rating', () => {
+    const HOME = [-80.0993, 26.2504], WAREHOUSE = [-80.1327, 26.2131];
+    const quoteWithPoints = (h) => {
+        h.fakeLugg.batchQuote = async (stops) => {
+            h.lastStops = stops;
+            const customerFirst = !stops[0].location.startsWith('1331');
+            return { data: [{ id: 'q-lite', product: 'lite', travel_duration: 780, origin: { coordinates: customerFirst ? HOME : WAREHOUSE }, destination: { coordinates: customerFirst ? WAREHOUSE : HOME }, fare_estimate: [{ total: 5486 }, { total: 7196 }] }], recommended: 'q-lite' };
+        };
+    };
+
+    test('crew location: every shape Lugg may use, and junk is ignored', () => {
+        const { crewLocationFrom, pointFromLngLat } = load(lugg('bookingState'));
+        assert.deepEqual(pointFromLngLat([-80.1, 26.2]), { lat: 26.2, lng: -80.1 });
+        assert.equal(pointFromLngLat([0, 0]), null);
+        assert.equal(pointFromLngLat([200, 26]), null);
+        assert.equal(pointFromLngLat('x'), null);
+        assert.deepEqual(crewLocationFrom({ location: [-80.1, 26.2], heading: 90, location_recorded_at: 't' }), { lat: 26.2, lng: -80.1, heading: 90, recordedAt: 't' });
+        assert.deepEqual(crewLocationFrom({ location: { latitude: 26.2, longitude: -80.1 } }), { lat: 26.2, lng: -80.1, heading: null, recordedAt: null });
+        assert.deepEqual(crewLocationFrom({ location: { coordinates: [-80.1, 26.2] } }).lat, 26.2);
+        assert.equal(crewLocationFrom({ location: null }), null);
+        assert.equal(crewLocationFrom(null), null);
+    });
+
+    test('newer crew location wins; an older or missing fix does not wipe a fresher one', () => {
+        const { newerCrewLocation } = load(lugg('service'));
+        const a = { lat: 1, lng: 1, heading: null, recordedAt: '2026-12-08T15:00:10Z' };
+        const older = { lat: 2, lng: 2, heading: null, recordedAt: '2026-12-08T15:00:00Z' };
+        const newer = { lat: 3, lng: 3, heading: null, recordedAt: '2026-12-08T15:00:20Z' };
+        assert.equal(newerCrewLocation(a, older, true), a);
+        assert.equal(newerCrewLocation(a, newer, true), newer);
+        assert.equal(newerCrewLocation(a, null, true), a);
+        assert.equal(newerCrewLocation(a, null, false), null); // new phase without a fix: stop showing the old one
+    });
+
+    test('locate: checks the address with Lugg and returns map points and drive time, storing nothing', async () => {
+        const h = harness(); await h.setup(); quoteWithPoints(h);
+        const pickup = await h.service.locate({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', address: h.address });
+        assert.deepEqual(pickup.customerPoint, { lat: HOME[1], lng: HOME[0] });
+        assert.deepEqual(pickup.warehousePoint, { lat: WAREHOUSE[1], lng: WAREHOUSE[0] });
+        assert.equal(pickup.driveMinutes, 13);
+        const delivery = await h.service.locate({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Customer Retrieval', address: h.address });
+        assert.deepEqual(delivery.customerPoint, pickup.customerPoint); // customer is the destination on a delivery
+        assert.equal((await h.store.state()).trips.length, 0);
+        await assert.rejects(h.service.locate({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', address: { street: 'x' } }), /full address/);
+        h.fakeLugg.batchQuote = async () => { throw new h.LuggApiError('nope', 422, 'invalid_request_error', 'outside_service_area'); };
+        await assert.rejects(h.service.locate({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', address: h.address }), /outside our delivery area/);
+        h.fakeLugg.batchQuote = async () => ({ data: [{ id: 'q', product: 'lite', fare_estimate: [{ total: 1 }] }], recommended: 'q' });
+        await assert.rejects(h.service.locate({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', address: h.address }), /could not find that address/);
+    });
+
+    test('quote carries the map points in the signed token onto the trip', async () => {
+        const h = harness(); await h.setup(); quoteWithPoints(h);
+        const { q, started } = await h.book();
+        assert.equal(q.driveMinutes, 13);
+        assert.equal(q.freeCancelHours, 24);
+        assert.match(q.windows[0].cancelNote, /Free cancellation until Mon, Dec 7, 10:00 AM EST/); // w1 starts exactly 24h after the test clock
+        assert.deepEqual(started.trip.customerPoint, { lat: HOME[1], lng: HOME[0] });
+        assert.equal(started.trip.driveMinutes, 13);
+    });
+
+    test('live crew position is stored from webhooks and shown only while on the way or arrived', async () => {
+        const { publicTrip } = load(lugg('store'));
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        await h.service.finalize(started.trip.id);
+        await h.service.applyBooking({ id: 'bk1', state: 'dispatched', dispatch_state: 'origin_pending', crew: { members: [{ first_name: 'Marcus' }], location: [-80.12, 26.22], location_recorded_at: '2026-12-08T15:00:00Z' } });
+        let trip = await h.store.getTrip(started.trip.id);
+        assert.equal(trip.phase, 'crew_assigned');
+        assert.equal(publicTrip(trip).crewLocation, null); // not yet heading to the customer
+        // crew_location_changed snapshots arrive while driving (same progress level each time)
+        for (const [lng, at] of [[-80.11, '2026-12-08T15:01:00Z'], [-80.10, '2026-12-08T15:01:10Z']]) {
+            const r = await h.service.applyBooking({ id: 'bk1', state: 'dispatched', dispatch_state: 'origin_driving', crew: { members: [{ first_name: 'Marcus' }], heading: 45, location: [lng, 26.24], location_recorded_at: at, eta: '2026-12-08T15:10:00Z' } });
+            assert.equal(r.applied, true);
+        }
+        trip = await h.store.getTrip(started.trip.id);
+        assert.deepEqual(publicTrip(trip).crewLocation, { lat: 26.24, lng: -80.10, heading: 45, recordedAt: '2026-12-08T15:01:10Z' });
+        // An out-of-order older fix does not move the truck backwards.
+        await h.service.applyBooking({ id: 'bk1', state: 'dispatched', dispatch_state: 'origin_driving', crew: { members: [{ first_name: 'Marcus' }], location: [-80.13, 26.24], location_recorded_at: '2026-12-08T15:00:30Z' } });
+        assert.equal((await h.store.getTrip(started.trip.id)).crewLocation.lng, -80.10);
+        assert.equal(h.calls.notices.filter(n => n === 'on_the_way').length, 1); // location pings don't re-send notices
+        // Completed: location hidden, proof photos only through our own URL.
+        await h.service.applyBooking({ id: 'bk1', state: 'completed', dispatch_state: 'destination_done', dispatch: { events: [{ state: 'destination_done', route_position: 1, triggered_at: 'x', photo_urls: ['https://api-sandbox.lugg.com/sandbox/p.jpg'] }] } });
+        const done = publicTrip(await h.store.getTrip(started.trip.id));
+        assert.equal(done.crewLocation, null);
+        assert.deepEqual(done.proofPhotos, [`/api/lugg/trips/${started.trip.id}/photo?n=0`]);
+        assert.ok(!JSON.stringify(done).includes('lugg.com'));
+        assert.equal(done.proofPhotoUrls, undefined);
+    });
+
+    test('rating: once, only by the owner, only after completion; tags filtered; low ratings alert staff', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        await h.service.finalize(started.trip.id);
+        const id = started.trip.id;
+        await assert.rejects(h.service.rate(id, h.DEMO_CUSTOMER_ID, { stars: 5 }), /once the trip is done/);
+        await h.service.applyBooking({ id: 'bk1', state: 'completed', dispatch_state: 'destination_done' });
+        await assert.rejects(h.service.rate(id, 'someone-else', { stars: 5 }), /not found/);
+        await assert.rejects(h.service.rate(id, h.DEMO_CUSTOMER_ID, { stars: 6 }), /1 to 5/);
+        await assert.rejects(h.service.rate(id, h.DEMO_CUSTOMER_ID, { stars: 2.5 }), /1 to 5/);
+        const rated = await h.service.rate(id, h.DEMO_CUSTOMER_ID, { stars: 2, tags: ['On time', 'hacker', 'On time', 7] });
+        assert.equal(rated.rating, 2);
+        assert.deepEqual(rated.ratingTags, ['On time']);
+        assert.ok(h.calls.staff.includes('Low crew rating'));
+        await assert.rejects(h.service.rate(id, h.DEMO_CUSTOMER_ID, { stars: 5 }), /already rated/);
+    });
+
+    test('boxes list: eligibility per direction and boxes already in a request are marked busy', async () => {
+        const h = harness(); await h.setup();
+        await h.book(['demo-box-1']);
+        const boxes = await h.service.boxesFor(h.DEMO_CUSTOMER_ID);
+        const byId = Object.fromEntries(boxes.map(b => [b.id, b]));
+        assert.equal(byId['demo-box-1'].busy, true); // in an open checkout
+        assert.equal(byId['demo-box-2'].busy, false);
+        assert.equal(byId['demo-box-2'].canPickUp, true);
+        assert.equal(byId['demo-box-3'].canDeliver, true);
+        assert.equal(byId['demo-box-3'].canPickUp, false);
+        assert.equal(byId['demo-box-1'].label, 'Winter clothes');
+    });
+
+    test('review screen cancel line uses the same cutoff as the cancel rule', () => {
+        const { bookingCancelNote } = load(lugg('cancelPolicy'));
+        const windowStart = '2026-12-09T15:00:00Z'; // Wed 10:00 AM EST
+        assert.match(bookingCancelNote({ windowStart, priceCents: 8400, coveredByAddOn: false }, { now: new Date('2026-12-07T15:00:00Z') }), /Free cancellation until Tue, Dec 8, 10:00 AM EST/);
+        assert.match(bookingCancelNote({ windowStart, priceCents: 8400, coveredByAddOn: false }, { now: new Date('2026-12-08T16:00:00Z') }), /less than 24 hours away/);
+        assert.match(bookingCancelNote({ windowStart, priceCents: 0, coveredByAddOn: true }, { now: new Date('2026-12-08T16:00:00Z') }), /any time before your crew is on the way/);
+    });
+});
+
+// ------------------------------------------------------------------ map math (tile map without a library)
+describe('map math', () => {
+    const m = load(lugg('mapMath'));
+    test('project and unproject round-trip', () => {
+        const p = { lat: 26.2504, lng: -80.0993 };
+        const back = m.unproject(m.project(p));
+        assert.ok(Math.abs(back.lat - p.lat) < 1e-9 && Math.abs(back.lng - p.lng) < 1e-9);
+    });
+    test('fitView keeps both points inside the area the sheet leaves free', () => {
+        const a = { lat: 26.2504, lng: -80.0993 }, b = { lat: 26.2131, lng: -80.1327 };
+        const insets = { top: 110, right: 0, bottom: 500, left: 0 };
+        const view = m.fitView([a, b], 390, 844, insets);
+        for (const p of [a, b]) {
+            const s = m.toScreen(p, view, 390, 844);
+            assert.ok(s.x >= 0 && s.x <= 390, `x ${s.x}`);
+            assert.ok(s.y >= insets.top && s.y <= 844 - insets.bottom, `y ${s.y}`);
+        }
+        assert.equal(m.fitView([a], 390, 844, insets, { singleZoom: 15 }).zoom, 15);
+        assert.equal(m.fitView([], 390, 844, insets), null);
+    });
+    test('tiles cover the viewport and wrap around the date line', () => {
+        const tiles = m.visibleTiles({ center: { lat: 26.2, lng: -80.1 }, zoom: 13.4 }, 390, 844);
+        assert.ok(tiles.length > 0 && tiles.every(t => t.z === 14 && t.size <= 256 && t.size >= 128));
+        const minLeft = Math.min(...tiles.map(t => t.left)), maxRight = Math.max(...tiles.map(t => t.left + t.size));
+        assert.ok(minLeft <= 0 && maxRight >= 390);
+        assert.ok(m.visibleTiles({ center: { lat: 0, lng: 179.99 }, zoom: 3 }, 800, 400).every(t => t.x >= 0 && t.x < 8));
+        assert.equal(m.tileUrl('https://{s}.t/{z}/{x}/{y}{r}.png', { z: 1, x: 2, y: 3 }, true), 'https://b.t/1/2/3@2x.png');
+    });
+    test('bearing: north is 0, east is 90', () => {
+        assert.ok(Math.abs(m.bearing({ lat: 0, lng: 0 }, { lat: 1, lng: 0 })) < 1e-6);
+        assert.ok(Math.abs(m.bearing({ lat: 0, lng: 0 }, { lat: 0, lng: 1 }) - 90) < 1e-6);
+    });
+});

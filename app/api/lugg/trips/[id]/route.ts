@@ -46,7 +46,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
     }
 }
 
-// POST { action: 'confirm' | 'cancel' | 'review' | 'sync' }
+// POST { action: 'confirm' | 'abandon' | 'cancel' | 'review' | 'sync' | 'rate' }
 export async function POST(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
     if (!luggAvailable()) return notAvailable()
     try {
@@ -72,6 +72,10 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
                 by: caller.isAdmin ? 'staff' : 'customer',
             })
             return NextResponse.json({ trip: result ? view(result.trip, caller) : null, refunded: result?.refunded ?? false })
+        }
+        if (action === 'rate') {
+            const rated = await runtime.service.rate(trip.id, caller.userId, { stars: body?.stars, tags: body?.tags })
+            return NextResponse.json({ trip: view(rated, caller) })
         }
         if (action === 'review') {
             const reviewed = await runtime.service.markReviewed(trip.id)

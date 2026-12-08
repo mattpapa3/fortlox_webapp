@@ -54,6 +54,9 @@ function seed(): DemoState {
             { box_id: 'demo-box-2', user_id: DEMO_CUSTOMER_ID, size: 'Large', status: 'With Customer', customer_name: 'Camping gear' },
             { box_id: 'demo-box-3', user_id: DEMO_CUSTOMER_ID, size: 'Small', status: 'In Storage', customer_name: 'Documents' },
             { box_id: 'demo-box-4', user_id: DEMO_CUSTOMER_ID, size: 'Extra Large', status: 'In Storage', customer_name: 'Holiday decorations' },
+            { box_id: 'demo-box-5', user_id: DEMO_CUSTOMER_ID, size: 'Large', status: 'With Customer', customer_name: 'Kitchen extras' },
+            { box_id: 'demo-box-6', user_id: DEMO_CUSTOMER_ID, size: 'Small', status: 'With Customer', customer_name: 'Books' },
+            { box_id: 'demo-box-7', user_id: DEMO_CUSTOMER_ID, size: 'Medium', status: 'In Storage', customer_name: 'Summer clothes' },
         ],
         orders: [], trips: [], webhookEvents: [], messages: [],
     }
@@ -112,6 +115,7 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
         findTripByBookingId: bookingId => view(state => state.trips.find(trip => trip.luggBookingId === bookingId) ?? null),
         findTripByOrderId: orderId => view(state => state.trips.find(trip => trip.orderId === orderId) ?? null),
         listTrips: (limit = 50) => view(state => state.trips.slice(0, limit)),
+        listTripsForUser: (userId, limit = 20) => view(state => state.trips.filter(trip => trip.userId === userId).slice(0, limit)),
         updateTrip: (id, patch, onlyIfStatus?: TripStatus[]) => mutate(state => {
             const trip = state.trips.find(candidate => candidate.id === id)
             if (!trip || (onlyIfStatus && !onlyIfStatus.includes(trip.status))) return null
@@ -142,6 +146,7 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
         releaseWebhookEvent: eventId => mutate(state => { state.webhookEvents = state.webhookEvents.filter(id => id !== eventId) }),
 
         getCustomer: userId => view(state => state.customer.userId === userId ? state.customer : null),
+        listCustomerBoxes: userId => view(state => state.boxes.filter(box => box.user_id === userId).map(box => ({ box_id: box.box_id, size: box.size, status: box.status, customer_name: box.customer_name }))),
         getCustomerBoxes: (userId, boxIds) => view(state => state.boxes.filter(box => box.user_id === userId && boxIds.includes(box.box_id))),
         boxesInActiveOrders: (userId, boxIds) => view(state => state.orders
             .filter(order => order.user_id === userId && ACTIVE_ORDER(order))

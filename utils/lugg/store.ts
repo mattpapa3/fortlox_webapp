@@ -1,4 +1,4 @@
-import type { BookingSummary, TripNotice, TripPhase } from './bookingState'
+import type { BookingSummary, CrewLocation, GeoPoint, TripNotice, TripPhase } from './bookingState'
 import type { LuggOrderType, TripAddress, TripDirection } from './trip'
 
 export type TripStatus =
@@ -44,9 +44,20 @@ export type LuggTrip = {
     crewName: string | null
     crewPhone: string | null
     crewEta: string | null
+    /** Last crew position Lugg reported (null until the crew shares it). */
+    crewLocation: CrewLocation | null
     vehicleType: string | null
     finalFareCents: number | null
     proofPhotoUrls: string[]
+    /** Geocoded by Lugg at quote time, for the map. */
+    customerPoint: GeoPoint | null
+    warehousePoint: GeoPoint | null
+    /** Lugg's drive time between the two stops, in minutes. */
+    driveMinutes: number | null
+    /** Customer's 1-5 star rating of the crew, after completion. */
+    rating: number | null
+    ratingTags: string[]
+    ratedAt: string | null
     noticesSent: TripNotice[]
     needsReview: boolean
     reviewReason: string | null
@@ -84,6 +95,8 @@ export interface LuggStore {
     findTripByBookingId(bookingId: string): Promise<LuggTrip | null>
     findTripByOrderId(orderId: string): Promise<LuggTrip | null>
     listTrips(limit?: number): Promise<LuggTrip[]>
+    /** A customer's own trips, newest first. */
+    listTripsForUser(userId: string, limit?: number): Promise<LuggTrip[]>
     /** Compare-and-set: applies only when the trip's status is one of `onlyIfStatus` (if given). */
     updateTrip(id: string, patch: Partial<LuggTrip>, onlyIfStatus?: TripStatus[]): Promise<LuggTrip | null>
     /** Applies a Lugg snapshot only if it is not older than what is stored (progress <= given). */
@@ -98,6 +111,8 @@ export interface LuggStore {
     // Customer data (read)
     getCustomer(userId: string): Promise<CustomerProfile | null>
     getCustomerBoxes(userId: string, boxIds: string[]): Promise<StoredBox[]>
+    /** All of a customer's boxes (read only), for the "which boxes" step. */
+    listCustomerBoxes(userId: string): Promise<StoredBox[]>
     boxesInActiveOrders(userId: string, boxIds: string[]): Promise<string[]>
     /** Boxes already in another trip, created since `sinceIso`, that is still being paid for or booked. */
     boxesInOpenTrips(userId: string, boxIds: string[], sinceIso: string, excludeTripId?: string): Promise<string[]>
@@ -114,13 +129,23 @@ export interface LuggStore {
 export function newTripDefaults(): Pick<LuggTrip,
     'orderId' | 'status' | 'failureReason' | 'paymentStatus' | 'stripeSessionId' | 'paymentIntentId' | 'luggBookingId' | 'luggHid' |
     'luggState' | 'dispatchState' | 'phase' | 'progress' | 'crewName' | 'crewPhone' | 'crewEta' | 'vehicleType' | 'finalFareCents' |
-    'proofPhotoUrls' | 'noticesSent' | 'needsReview' | 'reviewReason' | 'recurringPlanId'> {
+    'proofPhotoUrls' | 'noticesSent' | 'needsReview' | 'reviewReason' | 'recurringPlanId' | 'crewLocation' | 'rating' | 'ratingTags' | 'ratedAt' |
+    'customerPoint' | 'warehousePoint' | 'driveMinutes'> {
     return {
         orderId: null, status: 'pending_payment', failureReason: null, paymentStatus: 'none', stripeSessionId: null, paymentIntentId: null,
         luggBookingId: null, luggHid: null, luggState: null, dispatchState: null, phase: null, progress: -1, crewName: null, crewPhone: null,
         crewEta: null, vehicleType: null, finalFareCents: null, proofPhotoUrls: [], noticesSent: [], needsReview: false, reviewReason: null,
-        recurringPlanId: null,
+        recurringPlanId: null, crewLocation: null, rating: null, ratingTags: [], ratedAt: null,
+        customerPoint: null, warehousePoint: null, driveMinutes: null,
     }
+}
+
+/** The crew's position is shown only while they are heading to, or at, the customer's door. */
+const LIVE_LOCATION_PHASES = ['on_the_way', 'arrived']
+
+/** Proof photos go through our own server, so the browser never sees the partner's URLs. */
+export function proofPhotoPath(tripId: string, index: number) {
+    return `/api/lugg/trips/${encodeURIComponent(tripId)}/photo?n=${index}`
 }
 
 /** What the browser/app may see. Never includes payment intent ids or Lugg's tracking URL. */
@@ -131,6 +156,7 @@ export function publicTrip(trip: LuggTrip) {
         orderType: trip.orderType,
         direction: trip.direction,
         boxCount: trip.boxIds.length,
+        boxIds: trip.boxIds,
         address: trip.address,
         product: trip.product,
         priceCents: trip.priceCents,
@@ -145,8 +171,14 @@ export function publicTrip(trip: LuggTrip) {
         crewName: trip.crewName,
         crewPhone: trip.crewPhone,
         crewEta: trip.crewEta,
+        crewLocation: trip.status === 'booked' && LIVE_LOCATION_PHASES.includes(trip.phase ?? '') ? trip.crewLocation ?? null : null,
         vehicleType: trip.vehicleType,
-        proofPhotoUrls: trip.proofPhotoUrls,
+        proofPhotos: (trip.proofPhotoUrls ?? []).map((_, index) => proofPhotoPath(trip.id, index)),
+        customerPoint: trip.customerPoint ?? null,
+        warehousePoint: trip.warehousePoint ?? null,
+        driveMinutes: trip.driveMinutes ?? null,
+        rating: trip.rating ?? null,
+        ratingTags: trip.ratingTags ?? [],
         updatedAt: trip.updatedAt,
     }
 }
@@ -159,6 +191,7 @@ export function adminTrip(trip: LuggTrip) {
         fareLowCents: trip.fareLowCents,
         fareHighCents: trip.fareHighCents,
         finalFareCents: trip.finalFareCents,
+        proofPhotoUrls: trip.proofPhotoUrls,
         luggBookingId: trip.luggBookingId,
         luggState: trip.luggState,
         dispatchState: trip.dispatchState,

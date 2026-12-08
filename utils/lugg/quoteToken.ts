@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import type { GeoPoint } from './bookingState'
 import type { OfferedWindow } from './schedule'
 import type { LuggOrderType, TripAddress } from './trip'
 
@@ -19,6 +20,8 @@ export type QuoteClaims = {
     coveredByAddOn: boolean
     arrivalRef: 'origin' | 'destination'
     windows: Pick<OfferedWindow, 'id' | 'startAt' | 'endAt'>[]
+    /** Map points and drive time from the same Lugg quote (optional: older tokens lack it). */
+    map?: { customerPoint: GeoPoint | null, warehousePoint: GeoPoint | null, driveMinutes: number | null }
     expiresAt: number
 }
 

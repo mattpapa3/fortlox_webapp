@@ -15,6 +15,8 @@ const COLUMNS: Record<keyof LuggTrip, string> = {
     progress: 'progress', crewName: 'crew_name', crewPhone: 'crew_phone', crewEta: 'crew_eta', vehicleType: 'vehicle_type',
     finalFareCents: 'final_fare_cents', proofPhotoUrls: 'proof_photo_urls', noticesSent: 'notices_sent', needsReview: 'needs_review',
     reviewReason: 'review_reason', recurringPlanId: 'recurring_plan_id', createdAt: 'created_at', updatedAt: 'updated_at',
+    crewLocation: 'crew_location', customerPoint: 'customer_point', warehousePoint: 'warehouse_point', driveMinutes: 'drive_minutes',
+    rating: 'rating', ratingTags: 'rating_tags', ratedAt: 'rated_at',
 }
 
 export function tripToRow(trip: Partial<LuggTrip>) {
@@ -31,6 +33,7 @@ export function rowToTrip(row: Record<string, unknown>): LuggTrip {
     for (const [key, column] of Object.entries(COLUMNS)) trip[key] = row[column]
     trip.proofPhotoUrls = trip.proofPhotoUrls ?? []
     trip.noticesSent = trip.noticesSent ?? []
+    trip.ratingTags = trip.ratingTags ?? []
     return trip as LuggTrip
 }
 
@@ -51,6 +54,11 @@ export function createSupabaseLuggStore(db: SupabaseClient): LuggStore {
         findTripByOrderId: orderId => one(db.from('lugg_trips').select('*').eq('order_id', orderId).maybeSingle()),
         async listTrips(limit = 50) {
             const { data, error } = await db.from('lugg_trips').select('*').order('created_at', { ascending: false }).limit(limit)
+            if (error) throw new Error(error.message)
+            return (data ?? []).map(rowToTrip)
+        },
+        async listTripsForUser(userId, limit = 20) {
+            const { data, error } = await db.from('lugg_trips').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)
             if (error) throw new Error(error.message)
             return (data ?? []).map(rowToTrip)
         },
@@ -99,6 +107,11 @@ export function createSupabaseLuggStore(db: SupabaseClient): LuggStore {
                 stripeCustomerId: subscription?.stripe_customer_id ?? null,
                 hasDeliveryAddOn: subscription?.delivery_add_on === true && subscription?.status === 'Active',
             }
+        },
+        async listCustomerBoxes(userId) {
+            const { data, error } = await db.from('boxes').select('box_id, size, status, customer_name').eq('user_id', userId).order('box_id').limit(200)
+            if (error) throw new Error(error.message)
+            return data ?? []
         },
         async getCustomerBoxes(userId, boxIds) {
             if (!boxIds.length) return []

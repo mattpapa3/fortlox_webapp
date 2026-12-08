@@ -52,6 +52,15 @@ create table if not exists public.lugg_trips (
     notices_sent text[] not null default '{}',
     needs_review boolean not null default false,
     review_reason text,
+    -- Map and live tracking (design A). Points are {lat, lng} as geocoded by Lugg.
+    customer_point jsonb,
+    warehouse_point jsonb,
+    drive_minutes integer check (drive_minutes is null or drive_minutes >= 0),
+    crew_location jsonb,
+    -- Customer's rating of the crew after completion.
+    rating smallint check (rating is null or rating between 1 and 5),
+    rating_tags text[] not null default '{}',
+    rated_at timestamptz,
     -- Hook for the later recurring bin-pickup phase (plans table not created yet).
     recurring_plan_id uuid,
     created_at timestamptz not null default now(),

@@ -128,9 +128,9 @@ export default function LuggTripStatus({ tripId, orderId, demoRole = null, compa
                     {eta ? <> · Arriving around <b>{eta}</b></> : null}
                 </div>
             )}
-            {trip.status === 'completed' && trip.proofPhotoUrls.length > 0 && !compact && (
+            {trip.status === 'completed' && trip.proofPhotos.length > 0 && !compact && (
                 <div className="flex gap-2 overflow-x-auto">
-                    {trip.proofPhotoUrls.slice(0, 4).map(url => (
+                    {trip.proofPhotos.slice(0, 4).map(url => (
                         // eslint-disable-next-line @next/next/no-img-element
                         <a key={url} href={url} target="_blank" rel="noreferrer"><img src={url} alt="Completion photo" className="h-20 w-20 object-cover rounded border border-[#d9dfda]" /></a>
                     ))}

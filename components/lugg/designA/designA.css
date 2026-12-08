@@ -1,0 +1,267 @@
+/* Fort Lox pickup and delivery, design A "Clean" (source of truth: fort-lox-lugg/design/src/prototype.src.html).
+   Brand tokens match app/globals.css. Everything is scoped under .fla so it cannot leak into the rest of the site. */
+.fla {
+  --fl-navy: #233f8b; --fl-gold: #eab308; --fl-ink: #111111; --fl-muted: #5f665f; --fl-line: #d9dfda; --fl-soft: #f5f7f2; --fl-soft-blue: #eef8fb;
+  --surface: #ffffff; --surface-2: #f5f7f2; --surface-3: #eef1ec; --ink: #111111; --muted: #5f665f; --line: #e3e7e2;
+  --primary: #233f8b; --primary-ink: #ffffff; --primary-soft: #eef2fb; --accent: #eab308;
+  --chip: #eef8fb; --chip-ink: #233f8b; --sheet-shadow: 0 -10px 40px rgba(7, 27, 18, .14); --float: #ffffff; --float-ink: #111111;
+  --radius-sheet: 28px; --radius-card: 18px;
+  position: fixed; inset: 0; overflow: hidden; background: var(--surface); color: var(--ink);
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased; letter-spacing: 0;
+}
+.fla *, .fla *::before, .fla *::after { box-sizing: border-box; letter-spacing: 0 }
+.fla button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; padding: 0 }
+.fla button:disabled { cursor: default }
+.fla input { font: inherit }
+.fla h1, .fla h2, .fla h3 { color: var(--fl-ink); font-family: inherit; letter-spacing: 0 }
+.fla a { color: inherit }
+.fla :focus-visible { outline: 2px solid var(--fl-navy); outline-offset: 2px }
+
+/* ---------- web header (desktop) ---------- */
+.fla .webhead { display: none }
+.fla .app { position: absolute; inset: 0 }
+
+/* ---------- map ---------- */
+.fla .map { position: absolute; inset: 0; overflow: hidden; background: #f1f2ee; touch-action: none; cursor: grab; user-select: none }
+.fla .map.dragging { cursor: grabbing }
+.fla .map img.tile { filter: saturate(.55) brightness(1.04) contrast(.96); position: absolute; max-width: none; pointer-events: none; user-select: none; -webkit-user-drag: none }
+.fla .map svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible }
+.fla .map .mk { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform }
+.fla .map .attr { position: absolute; right: 6px; bottom: 4px; font-size: 10px; color: #5f665f; background: rgba(255, 255, 255, .78); padding: 1px 6px; border-radius: 6px; z-index: 5; pointer-events: auto }
+.fla .map .attr a { text-decoration: none }
+.fla .pin { position: absolute; transform: translate(-50%, -100%) }
+.fla .pin-label { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); background: #111111; color: #fff; font-weight: 700; font-size: 13px; padding: 7px 14px; border-radius: 999px; white-space: nowrap }
+.fla .pin-label::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #111111; border-bottom: 0 }
+.fla .wh { position: absolute; transform: translate(-50%, -50%); width: 46px; height: 46px; border-radius: 50%; background: #fff; border: 3px solid var(--fl-navy); display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0, 0, 0, .16) }
+.fla .wh img { width: 30px; height: auto }
+.fla .truck { position: absolute; transform: translate(-50%, -50%) }
+.fla .truck .pulse { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; background: rgba(35, 63, 139, .14); animation: fla-ring 2.2s infinite }
+@keyframes fla-ring { 0% { transform: scale(.6); opacity: 1 } 100% { transform: scale(1.2); opacity: 0 } }
+
+/* ---------- floating bar over the map ---------- */
+.fla .floatbar { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: center; z-index: 20; pointer-events: none }
+.fla .fbtn { pointer-events: auto; width: 46px; height: 46px; border-radius: 50%; background: var(--float); color: var(--float-ink); display: grid; place-items: center; box-shadow: 0 6px 20px rgba(0, 0, 0, .16); flex: none }
+.fla .logo-pill { pointer-events: auto; background: #fff; border-radius: 999px; height: 46px; padding: 0 14px; display: flex; align-items: center; box-shadow: 0 6px 20px rgba(0, 0, 0, .16) }
+.fla .logo-pill img { height: 30px; width: auto }
+.fla .eta-pill { pointer-events: auto; background: var(--float); color: var(--float-ink); border-radius: 999px; height: 46px; padding: 0 18px; display: flex; align-items: center; gap: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .16); font-weight: 700; font-size: 14.5px }
+.fla .eta-pill b { font-weight: 800 }
+.fla .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #22a35a; animation: fla-pulse 1.6s infinite }
+@keyframes fla-pulse { 0% { box-shadow: 0 0 0 0 rgba(34, 163, 90, .55) } 70% { box-shadow: 0 0 0 9px rgba(34, 163, 90, 0) } 100% { box-shadow: 0 0 0 0 rgba(34, 163, 90, 0) } }
+
+/* ---------- bottom sheet ---------- */
+.fla .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--sheet-shadow); z-index: 30; display: flex; flex-direction: column; max-height: calc(100% - 110px); transition: max-height .45s cubic-bezier(.2, .8, .2, 1) }
+.fla .sheet.full { max-height: 100%; height: 100%; border-radius: 0; box-shadow: none }
+.fla .sheet.mid { max-height: 64% }
+.fla .grabber { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 9px auto 0; flex: none }
+.fla .sheet-body { overflow: auto; padding: 14px 20px 8px; flex: 1; scrollbar-width: none; overscroll-behavior: contain }
+.fla .sheet-body:last-child { padding-bottom: max(28px, env(safe-area-inset-bottom)) }
+.fla .sheet-body::-webkit-scrollbar { display: none }
+.fla .sheet-foot { padding: 12px 20px max(24px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--surface); flex: none }
+.fla .screen-in { animation: fla-in .38s cubic-bezier(.2, .8, .2, 1) }
+@keyframes fla-in { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+
+.fla .h-title { font-size: 26px; line-height: 1.12; font-weight: 800; margin: 6px 0 4px; color: var(--fl-ink) }
+.fla .h-sub { font-size: 15px; color: var(--muted); margin: 0 0 16px; line-height: 1.4 }
+.fla .eyebrow { font-size: 12.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; margin: 18px 0 8px }
+.fla .err { background: #fdecec; color: #9b1c1c; border-radius: 14px; padding: 10px 14px; font-size: 14px; margin: 0 0 12px; line-height: 1.4 }
+.fla .info { background: var(--fl-soft-blue); color: var(--fl-navy); border-radius: 14px; padding: 10px 14px; font-size: 14px; margin: 0 0 12px; line-height: 1.4 }
+
+.fla .cta { width: 100%; height: 56px; border-radius: 999px; background: var(--primary); color: var(--primary-ink); font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 12px 26px rgba(35, 63, 139, .24); transition: transform .12s, filter .15s, opacity .15s }
+.fla .cta:active { transform: scale(.98) }
+.fla .cta:hover { filter: brightness(1.06) }
+.fla .cta:disabled { opacity: .45; box-shadow: none; filter: none; transform: none }
+.fla .cta.ghost { background: transparent; color: var(--ink); box-shadow: none; border: 1.5px solid var(--line); height: 50px; font-size: 15.5px }
+.fla .cta.danger { background: #b42318; box-shadow: none }
+.fla .foot-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 14px; color: var(--muted) }
+.fla .foot-row b { color: var(--ink); font-weight: 700 }
+.fla .btn-spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, .35); border-top-color: #fff; animation: fla-spin .8s linear infinite }
+
+/* trip type toggle */
+.fla .seg2 { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 4px; margin: 2px 0 8px }
+.fla .seg2 button { padding: 8px 18px; border-radius: 999px; font-weight: 700; font-size: 14.5px; color: var(--muted) }
+.fla .seg2 button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .14) }
+
+/* address */
+.fla .field { display: flex; align-items: center; gap: 12px; background: var(--surface-2); border-radius: 16px; padding: 0 14px; height: 56px; border: 1.5px solid transparent }
+.fla .field:focus-within, .fla .field.focus { border-color: var(--primary); background: var(--surface) }
+.fla .field input { border: 0; background: transparent; outline: 0; flex: 1; font-size: 16px; color: var(--ink); font-weight: 600; min-width: 0 }
+.fla .field input::placeholder { color: var(--muted); font-weight: 500 }
+.fla .field .ic { color: var(--primary); flex: none; display: grid }
+.fla .field.small { height: 50px; margin-top: 8px }
+.fla .field.small input { font-weight: 500; font-size: 15px }
+.fla .place { display: flex; gap: 14px; align-items: center; padding: 13px 2px; border-bottom: 1px solid var(--line); width: 100%; text-align: left }
+.fla .place:last-child { border-bottom: 0 }
+.fla .place .pi { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; color: var(--ink); flex: none }
+.fla .place .pt b { display: block; font-size: 15px; font-weight: 700 }
+.fla .place .pt small { display: block; font-size: 13px; color: var(--muted); margin-top: 1px }
+.fla .place .chk { margin-left: auto; color: var(--primary); display: grid }
+
+/* boxes */
+.fla .rowhead { display: flex; justify-content: space-between; align-items: baseline }
+.fla .linkbtn { color: var(--fl-navy); font-weight: 700; font-size: 14.5px }
+.fla .box-row { display: flex; gap: 14px; align-items: center; padding: 10px; border-radius: 18px; border: 1.5px solid var(--line); margin-bottom: 10px; background: var(--surface); width: 100%; text-align: left; transition: border-color .15s, background .15s }
+.fla .box-row.on { border-color: var(--primary); background: var(--primary-soft) }
+.fla .box-row:disabled { opacity: .5 }
+.fla .box-img { width: 72px; height: 72px; border-radius: 14px; background: var(--surface-2); display: grid; place-items: center; flex: none; overflow: hidden }
+.fla .box-img img { width: 84%; height: auto }
+.fla .box-row b { display: block; font-size: 16px; font-weight: 800 }
+.fla .box-row small { display: block; font-size: 13px; color: var(--muted); margin-top: 2px }
+.fla .tick { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; flex: none; color: transparent; transition: all .15s }
+.fla .box-row.on .tick { background: var(--primary); border-color: var(--primary); color: var(--primary-ink) }
+.fla .empty { background: var(--surface-2); border-radius: 16px; padding: 16px; color: var(--muted); font-size: 14px; line-height: 1.45 }
+
+/* time windows */
+.fla .days { display: flex; gap: 8px; overflow: auto; margin: 0 -20px 14px; padding: 2px 20px; scrollbar-width: none }
+.fla .days::-webkit-scrollbar { display: none }
+.fla .day { flex: none; width: 62px; padding: 9px 0; border-radius: 16px; border: 1.5px solid var(--line); text-align: center }
+.fla .day small { display: block; font-size: 12px; color: var(--muted); font-weight: 600 }
+.fla .day b { display: block; font-size: 19px; font-weight: 800; margin-top: 1px }
+.fla .day.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink) }
+.fla .day.on small { color: inherit; opacity: .8 }
+.fla .win { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 14px; border-radius: var(--radius-card); border: 1.5px solid transparent; margin-bottom: 6px; transition: background .15s, border-color .15s }
+.fla .win:hover { background: var(--surface-2) }
+.fla .win.on { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; background: var(--surface) }
+.fla .win .wi { width: 48px; height: 48px; border-radius: 14px; background: var(--surface-2); display: grid; place-items: center; flex: none; color: var(--ink) }
+.fla .win.on .wi { background: var(--primary-soft); color: var(--fl-navy) }
+.fla .win .wt b { display: block; font-size: 16.5px; font-weight: 800 }
+.fla .win .wt small { display: block; font-size: 13px; color: var(--muted); margin-top: 2px }
+.fla .win .wp { margin-left: auto; text-align: right }
+.fla .win .wp b { display: block; font-size: 17px; font-weight: 800 }
+.fla .win .wp small { display: block; font-size: 12px; color: var(--muted) }
+.fla .badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #111; margin-top: 4px }
+.fla .vehicle { display: flex; align-items: center; gap: 12px; background: var(--surface-2); border-radius: 16px; padding: 12px 14px; margin: 0 0 14px; font-size: 14px }
+.fla .vehicle b { font-weight: 800 }
+.fla .vehicle small { display: block; color: var(--muted); font-size: 12.5px }
+
+/* review and pay */
+.fla .summary { border-radius: 20px; background: var(--surface-2); padding: 6px 16px; margin-bottom: 16px }
+.fla .srow { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line) }
+.fla .srow:last-child { border-bottom: 0 }
+.fla .srow .si { color: var(--muted); flex: none; display: grid }
+.fla .srow b { display: block; font-size: 15px; font-weight: 700 }
+.fla .srow small { display: block; font-size: 13px; color: var(--muted) }
+.fla .srow .edit { margin-left: auto; font-size: 13.5px; font-weight: 700; color: var(--fl-navy) }
+.fla .price-line { display: flex; justify-content: space-between; font-size: 15px; padding: 5px 0; color: var(--muted) }
+.fla .price-line.total { color: var(--ink); font-weight: 800; font-size: 18px; padding-top: 10px; margin-top: 6px; border-top: 1px solid var(--line) }
+.fla .wallet-btn { width: 100%; height: 56px; border-radius: 14px; background: #000; color: #fff; font-size: 20px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 4px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", var(--font-inter), sans-serif }
+.fla .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 16px 0 10px }
+.fla .or::before, .fla .or::after { content: ""; flex: 1; height: 1px; background: var(--line) }
+.fla .paym { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 16px; border: 1.5px solid var(--line); margin-bottom: 8px; width: 100%; text-align: left }
+.fla .paym.on { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset }
+.fla .paym b { font-size: 15px; font-weight: 700; display: block }
+.fla .paym small { font-size: 12.5px; color: var(--muted); display: block }
+.fla .radio { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); flex: none }
+.fla .paym.on .radio { border: 7px solid var(--primary) }
+.fla .cardic { width: 46px; height: 30px; border-radius: 6px; background: var(--fl-navy); color: #fff; display: grid; place-items: center; flex: none }
+.fla .notice { display: flex; gap: 10px; font-size: 13px; color: var(--muted); line-height: 1.45; margin: 14px 0 4px }
+.fla .notice svg { flex: none; margin-top: 1px; color: var(--fl-navy) }
+.fla .back-row { display: flex; align-items: center; gap: 10px; margin: max(16px, env(safe-area-inset-top)) 0 2px }
+.fla .back-row .fbtn { box-shadow: none; background: var(--surface-2) }
+
+/* overlay */
+.fla .overlay { position: absolute; inset: 0; z-index: 80; background: var(--surface); display: grid; place-items: center; text-align: center; padding: 30px; animation: fla-fade .25s }
+@keyframes fla-fade { from { opacity: 0 } to { opacity: 1 } }
+.fla .spinner { width: 64px; height: 64px; border-radius: 50%; border: 5px solid var(--surface-3); border-top-color: var(--primary); animation: fla-spin .9s linear infinite; margin: 0 auto 22px }
+@keyframes fla-spin { to { transform: rotate(360deg) } }
+.fla .bigcheck { width: 84px; height: 84px; border-radius: 50%; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; margin: 0 auto 22px; animation: fla-pop .45s cubic-bezier(.2, 1.4, .4, 1) }
+@keyframes fla-pop { from { transform: scale(.4); opacity: 0 } to { transform: none; opacity: 1 } }
+
+/* tracking */
+.fla .track-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px }
+.fla .track-head .t { font-size: 24px; font-weight: 800; line-height: 1.15; margin: 4px 0 2px }
+.fla .track-head .s { font-size: 14.5px; color: var(--muted) }
+.fla .eta-big { text-align: right; flex: none }
+.fla .eta-big b { font-size: 40px; line-height: 1; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums }
+.fla .eta-big small { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-top: 2px }
+.fla .prog { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 18px 0 6px }
+.fla .prog i { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; position: relative }
+.fla .prog i.done { background: var(--primary) }
+.fla .prog i.now::after { content: ""; position: absolute; inset: 0; background: var(--primary); transform-origin: left; animation: fla-fill 1.8s ease-in-out infinite }
+@keyframes fla-fill { 0% { transform: scaleX(0); opacity: 1 } 80% { transform: scaleX(1); opacity: 1 } 100% { transform: scaleX(1); opacity: 0 } }
+.fla .prog-l { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; font-size: 12.5px; color: var(--muted); font-weight: 600 }
+.fla .prog-l span.on { color: var(--ink); font-weight: 800 }
+.fla .crew { display: flex; gap: 14px; align-items: center; margin: 18px 0 6px; padding: 14px; border-radius: 20px; background: var(--surface-2) }
+.fla .crew .av { width: 54px; height: 54px; border-radius: 50%; background: var(--fl-navy); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 22px; flex: none; position: relative }
+.fla .crew .av.live::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 16px; height: 16px; border-radius: 50%; background: #22a35a; border: 3px solid var(--surface-2) }
+.fla .crew .av.wait { background: var(--surface-3); color: var(--muted) }
+.fla .crew b { display: block; font-size: 17px; font-weight: 800 }
+.fla .crew small { display: block; font-size: 13px; color: var(--muted); margin-top: 1px }
+.fla .crew .acts { margin-left: auto; display: flex; gap: 8px }
+.fla .round { width: 44px; height: 44px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; color: var(--ink); box-shadow: 0 1px 0 var(--line) }
+.fla .detail-list { margin-top: 10px }
+.fla .dl { display: flex; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 14.5px }
+.fla .dl:last-child { border-bottom: 0 }
+.fla .dl span { color: var(--muted) }
+.fla .dl b { font-weight: 700; text-align: right }
+.fla .cancel-note { font-size: 13px; color: var(--muted); text-align: center; margin: 14px 0 0; line-height: 1.5 }
+.fla .cancel-note button { color: var(--fl-navy); font-weight: 700 }
+.fla .cancel-note a { font-weight: 700; text-decoration: none; color: var(--ink); white-space: nowrap }
+.fla .confirm { background: var(--surface-2); border-radius: 18px; padding: 14px 16px; margin-top: 14px; font-size: 14px; line-height: 1.45 }
+.fla .confirm .row { display: flex; gap: 8px; margin-top: 12px }
+.fla .confirm .row .cta { height: 46px; font-size: 15px }
+
+/* completed */
+.fla .done-page { position: absolute; inset: 0; overflow: auto; background: var(--surface); padding: max(16px, env(safe-area-inset-top)) 20px 30px; scrollbar-width: none }
+.fla .done-page::-webkit-scrollbar { display: none }
+.fla .done-hero { display: flex; gap: 14px; align-items: center; margin: 14px 0 14px }
+.fla .done-hero .ck { width: 52px; height: 52px; border-radius: 50%; background: var(--primary); color: var(--primary-ink); display: grid; place-items: center; flex: none }
+.fla .done-hero h2 { margin: 0; font-size: 25px; font-weight: 800; line-height: 1.15 }
+.fla .done-hero p { margin: 3px 0 0; color: var(--muted); font-size: 14.5px }
+.fla .proof { border-radius: 22px; overflow: hidden; position: relative; background: #222; aspect-ratio: 16 / 10 }
+.fla .proof img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; display: block }
+.fla .proof .cap { position: absolute; left: 12px; bottom: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.fla .proof .cap span { background: rgba(17, 17, 17, .62); color: #fff; font-size: 12.5px; font-weight: 600; padding: 6px 10px; border-radius: 999px; backdrop-filter: blur(6px) }
+.fla .inv-row { display: flex; gap: 12px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line) }
+.fla .inv-row:last-child { border-bottom: 0 }
+.fla .inv-row .box-img { width: 46px; height: 46px; border-radius: 12px }
+.fla .inv-row b { display: block; font-size: 15px; font-weight: 700 }
+.fla .inv-row small { display: block; font-size: 12.5px; color: var(--muted) }
+.fla .chip { margin-left: auto; font-size: 12.5px; font-weight: 800; padding: 6px 11px; border-radius: 999px; background: var(--chip); color: var(--chip-ink); display: inline-flex; gap: 6px; align-items: center; flex: none }
+.fla .chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--fl-gold) }
+.fla .rate { margin-top: 14px; padding: 16px 18px; border-radius: 22px; background: var(--surface-2); text-align: center }
+.fla .rate h3 { margin: 0 0 4px; font-size: 18px; font-weight: 800 }
+.fla .rate p { margin: 0 0 12px; font-size: 13.5px; color: var(--muted) }
+.fla .stars { display: flex; justify-content: center; gap: 6px; margin-bottom: 12px }
+.fla .stars button { width: 46px; height: 46px; display: grid; place-items: center; color: var(--line); transition: transform .12s }
+.fla .stars button.on { color: var(--fl-gold) }
+.fla .stars button:active { transform: scale(.88) }
+.fla .tags { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 14px }
+.fla .tag { border: 1.5px solid var(--line); border-radius: 999px; padding: 8px 13px; font-size: 13.5px; font-weight: 600; background: var(--surface) }
+.fla .tag.on { border-color: var(--primary); background: var(--primary-soft); color: var(--ink) }
+
+/* demo toggle (local demo only) */
+.fla .demo-fab { position: absolute; z-index: 90; right: 16px; top: calc(max(16px, env(safe-area-inset-top)) + 58px); background: #111; color: #fff; border-radius: 999px; font-size: 12px; font-weight: 800; padding: 7px 12px; opacity: .78; box-shadow: 0 4px 14px rgba(0, 0, 0, .2) }
+.fla .demo-fab:hover { opacity: 1 }
+.fla:has(.done-page) .demo-fab, .fla:has(.sheet.full) .demo-fab { top: calc(max(16px, env(safe-area-inset-top)) + 9px) }
+.fla .demo-panel { position: absolute; z-index: 95; right: 12px; bottom: 12px; top: 12px; width: min(360px, calc(100% - 24px)); background: #fff; border-radius: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, .3); display: flex; flex-direction: column; font-size: 13px; overflow: hidden }
+.fla .demo-panel header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line) }
+.fla .demo-panel header b { font-size: 14px }
+.fla .demo-panel .body { padding: 12px 16px 16px; overflow: auto; display: grid; gap: 12px; align-content: start }
+.fla .demo-panel .muted { color: var(--muted); line-height: 1.45 }
+.fla .demo-panel .dbtn { border: 1.5px solid var(--line); border-radius: 12px; padding: 9px 12px; font-weight: 700; text-align: center; display: block; text-decoration: none }
+.fla .demo-panel .msg { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 12px; line-height: 1.4 }
+.fla .demo-panel .msg em { font-style: normal; font-weight: 800; text-transform: uppercase; font-size: 10.5px; color: var(--muted) }
+
+/* ---------- desktop: website layout (header + floating card over the map) ---------- */
+@media (min-width: 900px) {
+  .fla .webhead { position: absolute; top: 0; left: 0; right: 0; height: 68px; background: #fff; border-bottom: 1px solid var(--fl-line); display: flex; align-items: center; padding: 0 28px; z-index: 40; gap: 28px }
+  .fla .webhead img { height: 44px; width: auto }
+  .fla .webhead nav { display: flex; gap: 22px; font-weight: 700; font-size: 14.5px; color: var(--fl-navy) }
+  .fla .webhead nav a { text-decoration: none }
+  .fla .webhead .r { margin-left: auto; display: flex; gap: 10px; align-items: center }
+  .fla .pillbtn { border-radius: 999px; font-weight: 800; font-size: 14px; padding: 10px 16px; display: inline-flex; gap: 8px; align-items: center; text-decoration: none }
+  .fla .pillbtn.navy { background: var(--fl-navy); color: #fff; box-shadow: 0 12px 26px rgba(35, 63, 139, .26) }
+  .fla .avatar-sm { width: 38px; height: 38px; border-radius: 50%; background: var(--fl-soft-blue); color: var(--fl-navy); display: grid; place-items: center; font-weight: 800; font-size: 14px }
+  .fla .app { top: 68px }
+  .fla .floatbar { top: 20px; left: 470px; right: 24px }
+  .fla .floatbar .logo-pill { visibility: hidden }
+  .fla .sheet, .fla .sheet.full, .fla .sheet.mid { left: 24px; top: 24px; bottom: auto; right: auto; width: 420px; height: auto; border-radius: 22px; max-height: calc(100% - 48px); box-shadow: 0 16px 50px rgba(7, 27, 18, .18) }
+  .fla .grabber { display: none }
+  .fla .sheet-body:last-child { padding-bottom: 20px }
+  .fla .sheet-foot { padding-bottom: 18px; border-radius: 0 0 22px 22px }
+  .fla .back-row { margin-top: 4px }
+  .fla .done-page { padding: 36px calc(50% - 300px) 40px }
+  .fla .demo-fab, .fla:has(.done-page) .demo-fab, .fla:has(.sheet.full) .demo-fab { top: auto; bottom: 28px; right: 24px }
+}
+@media (prefers-reduced-motion: reduce) { .fla * { animation: none !important; transition: none !important } }

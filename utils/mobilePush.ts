@@ -32,6 +32,16 @@ async function sendEvent(db: SupabaseClient, key: string, devices: Device[], tit
     if (errors.length) console.error('Mobile push attempt failed', { key, errors })
 }
 
+/** Push to every registered device of the given users. Never throws. */
+export async function notifyUsers(db: SupabaseClient, userIds: string[], key: string, title: string, body: string, data: Record<string, string>) {
+    try {
+        if (!userIds.length) return
+        const { data: devices, error } = await db.from('mobile_push_devices').select('token, user_id').in('user_id', userIds)
+        if (error) throw error
+        await sendEvent(db, key, devices ?? [], title, body, data)
+    } catch (error) { console.error('Mobile push failed', { key, error }) }
+}
+
 export async function notifyAdminsOfAppointment(db: SupabaseClient, orderId: string) {
     try {
         const { data: admins, error: adminError } = await db.from('profiles').select('user_id').eq('role', 'Admin')

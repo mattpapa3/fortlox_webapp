@@ -1,0 +1,429 @@
+import { randomUUID } from 'node:crypto'
+import { LuggApiError, customerMessageForLuggError, type LuggClient } from './client'
+import type { LuggConfig } from './config'
+import { noticeForPhase, summarizeBooking, type BookingSummary, type TripNotice } from './bookingState'
+import type { TripNotifier } from './notifier'
+import type { PaymentGateway } from './payments'
+import { customerPriceCents, fareRange } from './pricing'
+import { signQuote, verifyQuote, type QuoteClaims } from './quoteToken'
+import { isWithinWorkingHours, offerableWindows, orderSlotFromWindow, type OfferedWindow } from './schedule'
+import { newTripDefaults, type LuggStore, type LuggTrip } from './store'
+import {
+    arrivalRefFor, boxesToLuggItems, buildStops, directionForOrderType, normalizeAddress,
+    type LuggOrderType, type TripAddress,
+} from './trip'
+import type { LuggBooking } from './types'
+
+export type LuggServiceDeps = {
+    store: LuggStore
+    lugg: LuggClient
+    payments: PaymentGateway
+    notifier: TripNotifier
+    config: LuggConfig
+    now?: () => Date
+    newId?: () => string
+    /** Shown to Lugg in booking metadata so sandbox/demo bookings are recognisable. */
+    environment?: string
+}
+
+/** A problem the customer can fix or should be told about (HTTP 4xx). */
+export class TripError extends Error {
+    constructor(message: string, readonly status = 400) {
+        super(message)
+        this.name = 'TripError'
+    }
+}
+
+const ELIGIBLE_BOX_STATUS: Record<LuggOrderType, string> = {
+    'Fort Lox Retrieval': 'With Customer', // pick boxes up from the customer
+    'Customer Retrieval': 'In Storage',    // bring stored boxes back
+}
+
+const MIN_LEAD_MINUTES = 120
+const BOOKING_HORIZON_DAYS = 21
+const FREE_CANCEL_HOURS_DEFAULT = 24
+
+export function createLuggService(deps: LuggServiceDeps) {
+    const { store, lugg, payments, notifier, config } = deps
+    const now = deps.now ?? (() => new Date())
+    const newId = deps.newId ?? randomUUID
+    const environment = deps.environment ?? (config.isSandbox ? 'sandbox' : 'production')
+
+    async function checkBoxes(userId: string, orderType: LuggOrderType, boxIds: unknown, excludeTripId?: string) {
+        if (!Array.isArray(boxIds) || !boxIds.length || boxIds.some(id => typeof id !== 'string' || !id)) {
+            throw new TripError('Please select at least one box.')
+        }
+        const unique = [...new Set(boxIds as string[])]
+        if (unique.length > 40) throw new TripError('Please book at most 40 boxes per trip.')
+        const boxes = await store.getCustomerBoxes(userId, unique)
+        if (boxes.length !== unique.length) throw new TripError('The selected boxes do not belong to this customer.', 403)
+        const wrong = boxes.filter(box => box.status !== ELIGIBLE_BOX_STATUS[orderType])
+        if (wrong.length) {
+            throw new TripError(orderType === 'Fort Lox Retrieval'
+                ? 'Only boxes you have at home can be picked up.'
+                : 'Only boxes in storage can be delivered.', 409)
+        }
+        if ((await store.boxesInActiveOrders(userId, unique)).length) throw new TripError('One or more of these boxes already has a scheduled request.', 409)
+        // Checkout sessions live ~31 minutes; anything older than 40 is abandoned.
+        const openSince = new Date(now().getTime() - 40 * 60000).toISOString()
+        if ((await store.boxesInOpenTrips(userId, unique, openSince, excludeTripId)).length) throw new TripError('One or more of these boxes is already being booked. Please finish or wait a few minutes.', 409)
+        return { boxIds: unique, boxes }
+    }
+
+    // ---------------------------------------------------------------- quote
+    async function quote(input: { userId: string, orderType: unknown, boxIds: unknown, address: unknown }) {
+        if (input.orderType !== 'Fort Lox Retrieval' && input.orderType !== 'Customer Retrieval') throw new TripError('Choose pickup or delivery.')
+        const orderType = input.orderType
+        let address: TripAddress
+        try { address = normalizeAddress(input.address as Partial<TripAddress>) } catch (error) { throw new TripError((error as Error).message) }
+        const { boxIds, boxes } = await checkBoxes(input.userId, orderType, input.boxIds)
+        const customer = await store.getCustomer(input.userId)
+        if (!customer) throw new TripError('Customer not found.', 404)
+
+        const direction = directionForOrderType(orderType)
+        const arrivalRef = arrivalRefFor(direction)
+        let quoteId: string, product: string, fare: ReturnType<typeof fareRange>, windows: OfferedWindow[]
+        try {
+            const batch = await lugg.batchQuote(buildStops(direction, address, { address: config.warehouseAddress, instructions: config.warehouseInstructions }), boxesToLuggItems(boxes))
+            const chosen = batch.data.find(candidate => candidate.id === batch.recommended) ?? batch.data[0]
+            if (!chosen) throw new TripError('Delivery is not available for this request right now.', 409)
+            quoteId = chosen.id
+            product = chosen.product
+            fare = fareRange(chosen.fare_estimate)
+            const today = now()
+            const through = new Date(today.getTime() + BOOKING_HORIZON_DAYS * 86400000)
+            const schedule = await lugg.schedule(quoteId, arrivalRef, today.toISOString().slice(0, 10), through.toISOString().slice(0, 10))
+            windows = offerableWindows(schedule.arrival_windows ?? [], config.hours, today, MIN_LEAD_MINUTES)
+        } catch (error) {
+            if (error instanceof TripError) throw error
+            console.error('[lugg] quote failed', describeError(error))
+            throw new TripError(customerMessageForLuggError(error), error instanceof LuggApiError && error.status < 500 ? 409 : 502)
+        }
+        if (!windows.length) throw new TripError('No delivery times are available in the next few weeks. Please try again later.', 409)
+
+        const coveredByAddOn = customer.hasDeliveryAddOn
+        const priceCents = coveredByAddOn ? 0 : customerPriceCents([{ total: fare.highCents }], config)
+        const quoteToken = signQuote({
+            userId: input.userId, orderType, boxIds, address, quoteId, product, fareLowCents: fare.lowCents, fareHighCents: fare.highCents,
+            priceCents, coveredByAddOn, arrivalRef, windows: windows.map(({ id, startAt, endAt }) => ({ id, startAt, endAt })),
+        }, config.quoteSigningSecret, now().getTime())
+        return { quoteToken, priceCents, coveredByAddOn, product, boxCount: boxIds.length, windows }
+    }
+
+    // ---------------------------------------------------------------- start (create trip + payment hold)
+    async function start(input: { userId: string, quoteToken: unknown, windowId: unknown, successUrl: (tripId: string) => string, cancelUrl: (tripId: string) => string }) {
+        let claims: QuoteClaims
+        try { claims = verifyQuote(input.quoteToken, config.quoteSigningSecret, now().getTime()) } catch (error) { throw new TripError((error as Error).message, 409) }
+        if (claims.userId !== input.userId) throw new TripError('This quote belongs to a different customer.', 403)
+        const window = claims.windows.find(candidate => candidate.id === input.windowId)
+        if (!window) throw new TripError('Please choose one of the offered times.')
+        assertWindowStillBookable(window.startAt, window.endAt)
+        await checkBoxes(input.userId, claims.orderType, claims.boxIds)
+
+        const customer = await store.getCustomer(input.userId)
+        if (!customer) throw new TripError('Customer not found.', 404)
+        // The add-on can be dropped between quote and booking; never book free in that case.
+        if (claims.coveredByAddOn && !customer.hasDeliveryAddOn) throw new TripError('Your delivery add-on is no longer active. Please get a new quote.', 409)
+
+        const timestamp = now().toISOString()
+        const trip = await store.createTrip({
+            ...newTripDefaults(),
+            id: newId(), userId: input.userId, orderType: claims.orderType, direction: directionForOrderType(claims.orderType),
+            boxIds: claims.boxIds, address: claims.address, product: claims.product, quoteId: claims.quoteId,
+            fareLowCents: claims.fareLowCents, fareHighCents: claims.fareHighCents, priceCents: claims.priceCents,
+            coveredByAddOn: claims.coveredByAddOn, arrivalRef: claims.arrivalRef, windowId: window.id,
+            windowStart: window.startAt, windowEnd: window.endAt, createdAt: timestamp, updatedAt: timestamp,
+        })
+
+        if (trip.coveredByAddOn) return { trip: await finalize(trip.id), checkoutUrl: null }
+
+        try {
+            const checkout = await payments.createHoldCheckout({
+                tripId: trip.id, amountCents: trip.priceCents,
+                description: `${trip.direction === 'to_storage' ? 'Pickup' : 'Delivery'} of ${trip.boxIds.length} Fort Lox storage box${trip.boxIds.length === 1 ? '' : 'es'}`,
+                stripeCustomerId: customer.stripeCustomerId, customerEmail: customer.email,
+                successUrl: input.successUrl(trip.id), cancelUrl: input.cancelUrl(trip.id),
+            })
+            const updated = await store.updateTrip(trip.id, { stripeSessionId: checkout.sessionId, paymentStatus: 'pending' }, ['pending_payment'])
+            return { trip: updated ?? trip, checkoutUrl: checkout.url }
+        } catch (error) {
+            console.error('[lugg] checkout creation failed', describeError(error))
+            await store.updateTrip(trip.id, { status: 'failed', failureReason: 'Payment could not be started.' }, ['pending_payment'])
+            throw new TripError('We could not start the payment. Please try again.', 502)
+        }
+    }
+
+    function assertWindowStillBookable(startAt: string, endAt: string) {
+        if (Date.parse(startAt) < now().getTime() + 30 * 60000) throw new TripError('That time is too soon now. Please choose another time.', 409)
+        if (!isWithinWorkingHours({ start_at: startAt, end_at: endAt }, config.hours)) throw new TripError('That time is outside our working hours.', 409)
+    }
+
+    // ---------------------------------------------------------------- finalize (payment authorized → book Lugg → order → capture)
+    /** Idempotent. Called from the checkout return page, the Stripe webhook and (add-on) directly. */
+    async function finalize(tripId: string): Promise<LuggTrip> {
+        const trip = await store.getTrip(tripId)
+        if (!trip) throw new TripError('Trip not found.', 404)
+        if (trip.status !== 'pending_payment') return trip
+
+        let paymentIntentId: string | null = null
+        if (!trip.coveredByAddOn) {
+            if (!trip.stripeSessionId) return trip
+            const hold = await payments.getSessionHold(trip.stripeSessionId)
+            if (hold.tripId !== trip.id || hold.amountCents !== trip.priceCents || (hold.currency && hold.currency !== 'usd')) {
+                console.error('[lugg] payment does not match trip', { tripId, hold: { ...hold, paymentIntentId: undefined } })
+                await store.updateTrip(trip.id, { needsReview: true, reviewReason: 'Payment amount or reference did not match this trip.' })
+                throw new TripError('Payment could not be verified. Our team has been notified.', 409)
+            }
+            if (hold.intentStatus === 'canceled') {
+                return (await store.updateTrip(trip.id, { status: 'failed', failureReason: 'Payment was cancelled.', paymentStatus: 'released' }, ['pending_payment'])) ?? trip
+            }
+            if (hold.intentStatus !== 'requires_capture' || !hold.paymentIntentId) return trip // not paid yet
+            paymentIntentId = hold.paymentIntentId
+        }
+
+        // Exactly one caller wins this claim; everyone else sees 'booking' and returns.
+        const claimed = await store.updateTrip(trip.id, {
+            status: 'booking', paymentIntentId, paymentStatus: trip.coveredByAddOn ? 'none' : 'authorized',
+        }, ['pending_payment'])
+        if (!claimed) return (await store.getTrip(trip.id))!
+
+        const customer = await store.getCustomer(claimed.userId)
+        const fail = async (reason: string, notify: boolean) => {
+            let paymentStatus = claimed.paymentStatus
+            if (paymentIntentId) {
+                try { await payments.release(paymentIntentId, `lugg-release/${claimed.id}`); paymentStatus = 'released' } catch (error) {
+                    console.error('[lugg] releasing hold failed', describeError(error))
+                }
+            }
+            const failed = await store.updateTrip(claimed.id, {
+                status: 'failed', failureReason: reason, paymentStatus,
+                ...(paymentStatus !== 'released' && paymentIntentId ? { needsReview: true, reviewReason: 'Card hold could not be released automatically.' } : {}),
+            })
+            if (notify && failed) await notifier.customer('booking_failed', failed, customer)
+            return failed ?? claimed
+        }
+
+        try {
+            assertWindowStillBookable(claimed.windowStart, claimed.windowEnd)
+            const box = await store.boxesInActiveOrders(claimed.userId, claimed.boxIds)
+            if (box.length) return await fail('These boxes were scheduled in another request.', true)
+        } catch (error) {
+            if (error instanceof TripError) return await fail(error.message, true)
+            throw error
+        }
+
+        // 1. Book Lugg.
+        let booking: LuggBooking
+        try {
+            booking = await createBooking(claimed, customer)
+        } catch (error) {
+            if (error instanceof LuggApiError) {
+                console.error('[lugg] booking refused', describeError(error))
+                return await fail(customerMessageForLuggError(error), true)
+            }
+            // Network error/timeout: Lugg may or may not have created the booking. Keep the
+            // hold, flag for staff instead of risking a double booking or a lost one.
+            console.error('[lugg] booking outcome unknown', describeError(error))
+            const flagged = await store.updateTrip(claimed.id, { needsReview: true, reviewReason: 'Lugg booking outcome unknown (network error). Check Lugg before retrying.' })
+            await notifier.staff('Lugg booking needs attention', `Trip ${claimed.id}: the Lugg booking request failed with a network error. The card hold is still in place.`, flagged ?? claimed)
+            return flagged ?? claimed
+        }
+        const summary = summarizeBooking(booking, claimed.direction)
+        await store.updateTrip(claimed.id, { luggBookingId: booking.id, luggHid: booking.hid ?? null, ...summaryPatch(summary) })
+
+        // 2. Create the Fort Lox order (shows on the existing calendar/dashboards).
+        let orderId: string
+        try {
+            const slot = orderSlotFromWindow(claimed.windowStart, config.hours.timeZone)
+            orderId = await store.createOrder({
+                userId: claimed.userId, orderType: claimed.orderType, boxIds: claimed.boxIds, address: claimed.address,
+                scheduledDate: slot.scheduled_date, scheduledTime: slot.scheduled_time,
+            })
+        } catch (error) {
+            console.error('[lugg] order creation failed after booking', describeError(error))
+            await cancelLuggQuietly(booking.id)
+            return await fail('We could not save your request. You were not charged.', true)
+        }
+
+        // 3. Capture the payment now that a crew is booked.
+        let paymentStatus: LuggTrip['paymentStatus'] = 'none'
+        if (paymentIntentId) {
+            try {
+                await payments.capture(paymentIntentId, `lugg-capture/${claimed.id}`)
+                paymentStatus = 'captured'
+            } catch (error) {
+                console.error('[lugg] capture failed', describeError(error))
+                await cancelLuggQuietly(booking.id)
+                await store.setOrderStatus(orderId, 'Cancelled', ['Scheduled'])
+                await store.updateTrip(claimed.id, { orderId, paymentStatus: 'capture_failed' })
+                return await fail('Your card could not be charged, so the booking was cancelled.', true)
+            }
+        }
+
+        const booked = (await store.updateTrip(claimed.id, { status: 'booked', orderId, paymentStatus }))!
+        await sendNotice(booked, 'booked', customer)
+        return (await store.getTrip(booked.id)) ?? booked
+    }
+
+    async function createBooking(trip: LuggTrip, customer: Awaited<ReturnType<LuggStore['getCustomer']>>) {
+        const common = {
+            arrival_window_ref: trip.arrivalRef,
+            customer_notifications_enabled: false,
+            description: `Fort Lox Storage ${trip.direction === 'to_storage' ? 'pickup to storage' : 'delivery from storage'}: ${trip.boxIds.length} sealed storage box${trip.boxIds.length === 1 ? '' : 'es'}.`,
+            order_number: trip.id,
+            metadata: { fortlox_trip_id: trip.id, fortlox_env: environment, fortlox_order_type: trip.orderType },
+            ...(customer && (customer.email || customer.phone) ? {
+                customer: {
+                    ...(customer.name ? { name: customer.name } : {}),
+                    ...(customer.email ? { email: customer.email } : {}),
+                    ...(customer.phone && /^\+[1-9]\d{7,14}$/.test(customer.phone) ? { phone_number: customer.phone } : {}),
+                },
+            } : {}),
+            ...(config.simulateCrew ? { test_specifications: { mode: 'auto' } } : {}),
+        }
+        try {
+            return await lugg.createBooking({ quote_id: trip.quoteId, arrival_window_id: trip.windowId, ...common })
+        } catch (error) {
+            // Quotes go stale; rebook the same route/vehicle/time without the quote.
+            const staleQuote = error instanceof LuggApiError && (error.status === 404 || error.param === 'quote_id')
+            if (!staleQuote) throw error
+            return lugg.createBooking({
+                stops: buildStops(trip.direction, trip.address, { address: config.warehouseAddress, instructions: config.warehouseInstructions }),
+                product: trip.product, arrival_window_from: trip.windowStart, arrival_window_to: trip.windowEnd, ...common,
+            })
+        }
+    }
+
+    async function cancelLuggQuietly(bookingId: string) {
+        try { await lugg.cancelBooking(bookingId, 'other') } catch (error) { console.error('[lugg] cancel after failure did not succeed', describeError(error)) }
+    }
+
+    async function sendNotice(trip: LuggTrip, notice: TripNotice, customer?: Awaited<ReturnType<LuggStore['getCustomer']>>) {
+        if (trip.noticesSent.includes(notice)) return
+        const updated = await store.updateTrip(trip.id, { noticesSent: [...trip.noticesSent, notice] })
+        await notifier.customer(notice, updated ?? trip, customer ?? await store.getCustomer(trip.userId))
+    }
+
+    // ---------------------------------------------------------------- booking updates (webhooks + polling)
+    async function applyBooking(booking: LuggBooking): Promise<{ applied: boolean, tripId: string | null, reason?: string }> {
+        if (!booking?.id) return { applied: false, tripId: null, reason: 'no booking' }
+        let trip = await store.findTripByBookingId(booking.id)
+        if (!trip) {
+            // A webhook can beat us saving the booking id; match on our own reference.
+            const ref = typeof booking.metadata?.fortlox_trip_id === 'string' ? booking.metadata.fortlox_trip_id : booking.order_number
+            const candidate = ref ? await store.getTrip(ref) : null
+            if (candidate && (!candidate.luggBookingId || candidate.luggBookingId === booking.id)) trip = candidate
+        }
+        if (!trip) return { applied: false, tripId: null, reason: 'unknown booking' }
+
+        const summary = summarizeBooking(booking, trip.direction)
+        const stale = summary.progress < trip.progress
+        if (stale) return { applied: false, tripId: trip.id, reason: 'stale' }
+
+        let current = (await store.updateTrip(trip.id, { luggBookingId: booking.id, luggHid: booking.hid ?? trip.luggHid, ...summaryPatch(summary) })) ?? trip
+        // Still mid-finalize (or failed): record Lugg's view but leave orders and payment alone.
+        if (!['booked', 'completed', 'cancelled'].includes(current.status) || !current.orderId) return { applied: true, tripId: current.id, reason: 'not booked yet' }
+
+        if (summary.orderInTransit && current.status === 'booked') {
+            await store.setOrderStatus(current.orderId!, 'In Transit', ['Scheduled', 'Ready'])
+        }
+
+        if (summary.phase === 'completed' && current.status === 'booked') {
+            try {
+                await store.completeOrderWithPartnerProof(current.orderId!, summary.proofPhotoUrls)
+            } catch (error) {
+                console.error('[lugg] auto-complete failed', describeError(error))
+                await store.flagOrderForReview(current.orderId!, `Lugg completed the job but Fort Lox could not complete the order: ${(error as Error).message}`)
+            }
+            const overCost = summary.finalFareCents !== null && !current.coveredByAddOn && summary.finalFareCents > current.priceCents
+            const reason = `Completed by Lugg (${summary.proofPhotoUrls.length} proof photo${summary.proofPhotoUrls.length === 1 ? '' : 's'}). Check photos and box locations.`
+                + (overCost ? ` Lugg's final fare (${summary.finalFareCents! / 100} USD) exceeded the customer price.` : '')
+            current = (await store.updateTrip(current.id, { status: 'completed', needsReview: true, reviewReason: reason })) ?? current
+            await store.flagOrderForReview(current.orderId!, reason)
+            await notifier.staff('Lugg job completed, review needed', `${reason} Order ${current.orderId}.`, current)
+        }
+
+        if (summary.phase === 'cancelled' && current.status === 'booked') {
+            const reason = `Lugg cancelled the booking (${summary.cancellationType ?? 'no reason given'}). Contact the customer to reschedule; decide on refund.`
+            current = (await store.updateTrip(current.id, { status: 'cancelled', needsReview: true, reviewReason: reason })) ?? current
+            await store.flagOrderForReview(current.orderId!, reason)
+            await notifier.staff('Lugg cancelled a booking', `${reason} Order ${current.orderId}.`, current)
+        }
+
+        const notice = noticeForPhase(summary.phase)
+        // A cancellation we asked for is not "cancelled by partner".
+        if (notice && !(notice === 'cancelled_by_partner' && current.failureReason === 'Cancelled by Fort Lox')) await sendNotice(current, notice)
+        return { applied: true, tripId: current.id }
+    }
+
+    async function sync(tripId: string) {
+        const trip = await store.getTrip(tripId)
+        if (!trip?.luggBookingId) return trip
+        await applyBooking(await lugg.getBooking(trip.luggBookingId))
+        return store.getTrip(tripId)
+    }
+
+    // ---------------------------------------------------------------- cancellation
+    /**
+     * Customer or staff cancels. Allowed until the crew is on the way. Refunds the trip in full
+     * when cancelled at least LUGG_FREE_CANCEL_HOURS before the window (default 24), otherwise
+     * keeps the charge (Fort Lox may still be billed by Lugg). Returns null if the order is not a Lugg trip.
+     */
+    async function cancelForOrder(orderId: string, { by, freeCancelHours = FREE_CANCEL_HOURS_DEFAULT }: { by: 'customer' | 'staff', freeCancelHours?: number }) {
+        const trip = await store.findTripByOrderId(orderId)
+        if (!trip) return null
+        if (trip.status !== 'booked') throw new TripError('This delivery can no longer be cancelled.', 409)
+        if (trip.phase && !['scheduled', 'crew_assigned'].includes(trip.phase)) throw new TripError('Your crew is already on the way, so this can no longer be cancelled online. Please call Fort Lox.', 409)
+        if (trip.luggBookingId) {
+            try { await lugg.cancelBooking(trip.luggBookingId, 'im_not_ready') } catch (error) {
+                console.error('[lugg] cancel refused', describeError(error))
+                throw new TripError('This delivery can no longer be cancelled online. Please call Fort Lox.', 409)
+            }
+        }
+        const hoursAhead = (Date.parse(trip.windowStart) - now().getTime()) / 3600000
+        const refundable = by === 'staff' || hoursAhead >= freeCancelHours
+        let paymentStatus = trip.paymentStatus
+        let reviewReason: string | null = null
+        if (refundable && trip.paymentStatus === 'captured' && trip.paymentIntentId) {
+            try { await payments.refund(trip.paymentIntentId, `lugg-refund/${trip.id}`); paymentStatus = 'refunded' } catch (error) {
+                console.error('[lugg] refund failed', describeError(error))
+                reviewReason = 'Cancelled, but the automatic refund failed. Refund manually in Stripe.'
+            }
+        }
+        await store.setOrderStatus(orderId, 'Cancelled', ['Scheduled', 'Ready', 'Waiting for Approval'])
+        const updated = await store.updateTrip(trip.id, {
+            status: 'cancelled', paymentStatus, failureReason: 'Cancelled by Fort Lox',
+            ...(reviewReason ? { needsReview: true, reviewReason } : {}),
+        })
+        return { trip: updated ?? trip, refunded: paymentStatus === 'refunded' }
+    }
+
+    async function markReviewed(tripId: string) {
+        const trip = await store.updateTrip(tripId, { needsReview: false, reviewReason: null })
+        if (trip?.orderId) await store.clearOrderReview(trip.orderId)
+        return trip
+    }
+
+    async function expireCheckout(tripId: string) {
+        return store.updateTrip(tripId, { status: 'failed', failureReason: 'Checkout expired before payment.', paymentStatus: 'released' }, ['pending_payment'])
+    }
+
+    return { quote, start, finalize, applyBooking, sync, cancelForOrder, markReviewed, expireCheckout }
+}
+
+export type LuggService = ReturnType<typeof createLuggService>
+
+function summaryPatch(summary: BookingSummary): Partial<LuggTrip> {
+    return {
+        luggState: summary.luggState, dispatchState: summary.dispatchState, phase: summary.phase, progress: summary.progress,
+        crewName: summary.crewName, crewPhone: summary.crewPhone, crewEta: summary.crewEta, vehicleType: summary.vehicleType,
+        finalFareCents: summary.finalFareCents, proofPhotoUrls: summary.proofPhotoUrls,
+    }
+}
+
+/** Log-safe error description (no tokens, no card data). */
+export function describeError(error: unknown) {
+    if (error instanceof LuggApiError) return { name: error.name, status: error.status, type: error.type, code: error.code, param: error.param, requestId: error.requestId, message: error.message }
+    if (error instanceof Error) return { name: error.name, message: error.message }
+    return { error: String(error) }
+}

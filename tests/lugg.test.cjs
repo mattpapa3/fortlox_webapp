@@ -1,0 +1,583 @@
+// Lugg integration tests. Same harness style as the other tests: transpile TS on the fly,
+// inject mocks. No network, no Supabase, no Stripe: everything external is faked.
+const { test, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const ts = require('typescript');
+const root = path.resolve(__dirname, '..');
+
+function loader(mocks = {}, env = {}) {
+    const cache = new Map();
+    const fakeProcess = { ...process, env };
+    function load(file) {
+        file = path.resolve(file);
+        if (cache.has(file)) return cache.get(file).exports;
+        const module = { exports: {} }; cache.set(file, module);
+        const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
+        new Function('require', 'module', 'exports', 'process', 'console', code)(name => {
+            if (Object.hasOwn(mocks, name)) return mocks[name];
+            if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name + '.ts'));
+            if (name.startsWith('@/')) return load(path.join(root, name.slice(2) + '.ts'));
+            return require(name);
+        }, module, module.exports, fakeProcess, { error() {}, info() {}, log() {}, warn() {} });
+        return module.exports;
+    }
+    return load;
+}
+const lugg = file => path.join(root, 'utils/lugg', file + '.ts');
+const load = loader();
+
+const HOURS = { timeZone: 'America/New_York', days: [1, 2, 3, 4, 5], startMinute: 540, endMinute: 1020 };
+
+// ------------------------------------------------------------------ pricing
+describe('pricing', () => {
+    const { customerPriceCents, fareRange } = load(lugg('pricing'));
+    test('uses the high end of the estimate plus markup, rounded up to a dollar', () => {
+        assert.equal(customerPriceCents([{ total: 5486 }, { total: 7196 }], { markupPercent: 20, minimumCents: 2500 }), 8700);
+        assert.equal(customerPriceCents([{ total: 10000 }], { markupPercent: 20, minimumCents: 2500 }), 12000);
+        assert.equal(customerPriceCents([{ total: 10001 }], { markupPercent: 0, minimumCents: 0 }), 10100);
+    });
+    test('never charges below the minimum', () => {
+        assert.equal(customerPriceCents([{ total: 900 }], { markupPercent: 20, minimumCents: 2500 }), 2500);
+    });
+    test('rejects missing or malformed estimates', () => {
+        assert.throws(() => fareRange([]));
+        assert.throws(() => fareRange(null));
+        assert.throws(() => fareRange([{ total: -5 }]));
+        assert.deepEqual(fareRange([{ total: 300 }, { total: 100 }]), { lowCents: 100, highCents: 300 });
+    });
+});
+
+// ------------------------------------------------------------------ schedule / working hours
+describe('working hours', () => {
+    const { isWithinWorkingHours, offerableWindows, orderSlotFromWindow } = load(lugg('schedule'));
+    const w = (start, end, extra = {}) => ({ id: start, available: true, ondemand: false, start_at: start, end_at: end, ...extra });
+    test('accepts weekday windows fully inside 9-5 Eastern, in standard and daylight time', () => {
+        assert.equal(isWithinWorkingHours(w('2026-12-08T09:00:00-05:00', '2026-12-08T10:00:00-05:00'), HOURS), true);
+        assert.equal(isWithinWorkingHours(w('2026-12-08T16:00:00-05:00', '2026-12-08T17:00:00-05:00'), HOURS), true);
+        assert.equal(isWithinWorkingHours(w('2026-07-07T13:00:00Z', '2026-07-07T14:00:00Z'), HOURS), true); // 9-10 EDT
+        assert.equal(isWithinWorkingHours(w('2026-07-07T12:00:00Z', '2026-07-07T13:00:00Z'), HOURS), false); // 8-9 EDT
+    });
+    test('rejects early, late, overlapping-close and weekend windows', () => {
+        assert.equal(isWithinWorkingHours(w('2026-12-08T08:00:00-05:00', '2026-12-08T09:00:00-05:00'), HOURS), false);
+        assert.equal(isWithinWorkingHours(w('2026-12-08T16:30:00-05:00', '2026-12-08T17:30:00-05:00'), HOURS), false);
+        assert.equal(isWithinWorkingHours(w('2026-12-12T10:00:00-05:00', '2026-12-12T11:00:00-05:00'), HOURS), false); // Saturday
+        assert.equal(isWithinWorkingHours(w('2026-12-13T10:00:00-05:00', '2026-12-13T11:00:00-05:00'), HOURS), false); // Sunday
+        assert.equal(isWithinWorkingHours({ start_at: null, end_at: null }, HOURS), false);
+        assert.equal(isWithinWorkingHours(w('2026-12-08T10:00:00-05:00', '2026-12-08T09:00:00-05:00'), HOURS), false);
+    });
+    test('offerable windows drop unavailable, on-demand, too-soon and out-of-hours slots, sorted', () => {
+        const now = new Date('2026-12-08T13:00:00Z'); // 8am ET Tuesday
+        const offered = offerableWindows([
+            w('2026-12-08T11:00:00-05:00', '2026-12-08T12:00:00-05:00'),
+            w('2026-12-08T09:00:00-05:00', '2026-12-08T10:00:00-05:00'), // inside 2h lead
+            w('2026-12-08T12:00:00-05:00', '2026-12-08T13:00:00-05:00', { available: false }),
+            w('2026-12-08T13:00:00-05:00', '2026-12-08T14:00:00-05:00', { ondemand: true }),
+            w('2026-12-08T10:00:00-05:00', '2026-12-08T11:00:00-05:00'),
+            w('2026-12-12T10:00:00-05:00', '2026-12-12T11:00:00-05:00'),
+        ], HOURS, now, 120);
+        assert.deepEqual(offered.map(o => o.startAt), ['2026-12-08T10:00:00-05:00', '2026-12-08T11:00:00-05:00']);
+        assert.match(offered[0].label, /Tue, Dec 8, 10 AM/);
+    });
+    test('order slot is the Eastern date and HH:MM start', () => {
+        assert.deepEqual(orderSlotFromWindow('2026-12-08T14:00:00Z', 'America/New_York'), { scheduled_date: '2026-12-08', scheduled_time: '09:00' });
+    });
+});
+
+// ------------------------------------------------------------------ trip helpers
+describe('trip helpers', () => {
+    const t = load(lugg('trip'));
+    test('direction and arrival anchor follow the customer stop', () => {
+        assert.equal(t.directionForOrderType('Fort Lox Retrieval'), 'to_storage');
+        assert.equal(t.directionForOrderType('Customer Retrieval'), 'to_customer');
+        assert.throws(() => t.directionForOrderType('Box Return'));
+        assert.equal(t.arrivalRefFor('to_storage'), 'origin');
+        assert.equal(t.arrivalRefFor('to_customer'), 'destination');
+    });
+    test('stops put the customer first for pickups and last for deliveries', () => {
+        const address = t.normalizeAddress({ street: ' 2000  NE 15th St ', city: 'Fort Lauderdale', state: 'fl', zip: '33304', unit: 'Apt 4' });
+        const wh = { address: 'WAREHOUSE', instructions: 'Unit 5-A' };
+        const pickup = t.buildStops('to_storage', address, wh);
+        assert.equal(pickup[0].location, '2000 NE 15th St, Fort Lauderdale, FL 33304');
+        assert.equal(pickup[0].address2, 'Apt 4');
+        assert.equal(pickup[1].location, 'WAREHOUSE');
+        assert.equal(t.buildStops('to_customer', address, wh)[0].location, 'WAREHOUSE');
+    });
+    test('address validation and box sizing', () => {
+        assert.throws(() => t.normalizeAddress({ street: 'x', city: 'y', state: 'FL', zip: 'abc' }), /ZIP/);
+        assert.throws(() => t.normalizeAddress({ street: '', city: 'y', state: 'FL', zip: '33304' }), /full address/);
+        assert.deepEqual(t.boxesToLuggItems([{ size: 'Small' }, { size: 'Extra Large' }]), [{ dimensions: [16, 12, 9], weight: 15 }, { dimensions: [38, 22, 16], weight: 50 }]);
+        assert.throws(() => t.boxesToLuggItems([]));
+        assert.throws(() => t.boxesToLuggItems([{ size: 'Huge' }]));
+    });
+});
+
+// ------------------------------------------------------------------ signed quotes
+describe('signed quotes', () => {
+    const { signQuote, verifyQuote } = load(lugg('quoteToken'));
+    const claims = { userId: 'u1', orderType: 'Fort Lox Retrieval', boxIds: ['b2', 'b1'], address: {}, quoteId: 'q', product: 'van', fareLowCents: 1, fareHighCents: 2, priceCents: 2500, coveredByAddOn: false, arrivalRef: 'origin', windows: [] };
+    test('round-trips and sorts box ids', () => {
+        const token = signQuote(claims, 'secret', 1000);
+        const back = verifyQuote(token, 'secret', 2000);
+        assert.deepEqual(back.boxIds, ['b1', 'b2']);
+        assert.equal(back.priceCents, 2500);
+    });
+    test('rejects tampering, wrong secret, expiry and junk', () => {
+        const token = signQuote(claims, 'secret', 1000);
+        const [body, sig] = token.split('.');
+        const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url')), priceCents: 1 })).toString('base64url');
+        assert.throws(() => verifyQuote(`${forged}.${sig}`, 'secret', 2000), /verified/);
+        assert.throws(() => verifyQuote(token, 'other', 2000), /verified/);
+        assert.throws(() => verifyQuote(token, 'secret', 1000 + 31 * 60000), /expired/);
+        assert.throws(() => verifyQuote('nope', 'secret'), /expired/);
+        assert.throws(() => verifyQuote(undefined, 'secret'));
+        assert.throws(() => signQuote(claims, ''));
+    });
+});
+
+// ------------------------------------------------------------------ webhook signatures
+describe('Svix webhook signatures', () => {
+    const { verifySvixSignature, signSvixPayload } = load(lugg('webhookSignature'));
+    const secret = 'whsec_' + Buffer.from('0123456789abcdef0123456789abcdef').toString('base64');
+    const headers = h => ({ get: name => h[name] ?? null });
+    const body = '{"id":"evt","type":"booking.completed"}';
+    const now = 1_800_000_000;
+    test('accepts a valid signature, including one among several', () => {
+        const sig = signSvixPayload(secret, 'msg_1', now, body);
+        assert.equal(verifySvixSignature(secret, headers({ 'svix-id': 'msg_1', 'svix-timestamp': String(now), 'svix-signature': `v1,${sig}` }), body, now).id, 'msg_1');
+        assert.ok(verifySvixSignature(secret, headers({ 'svix-id': 'msg_1', 'svix-timestamp': String(now), 'svix-signature': `v1,AAAA v1,${sig}` }), body, now));
+    });
+    test('rejects altered body, wrong id, stale timestamp, missing headers and empty secret', () => {
+        const sig = signSvixPayload(secret, 'msg_1', now, body);
+        const ok = { 'svix-id': 'msg_1', 'svix-timestamp': String(now), 'svix-signature': `v1,${sig}` };
+        assert.throws(() => verifySvixSignature(secret, headers(ok), body + ' ', now), /does not match/);
+        assert.throws(() => verifySvixSignature(secret, headers({ ...ok, 'svix-id': 'msg_2' }), body, now), /does not match/);
+        assert.throws(() => verifySvixSignature(secret, headers(ok), body, now + 301), /too old/);
+        assert.throws(() => verifySvixSignature(secret, headers({ ...ok, 'svix-signature': undefined }), body, now), /Missing/);
+        assert.throws(() => verifySvixSignature('', headers(ok), body, now), /not configured/);
+        assert.throws(() => verifySvixSignature(secret, headers({ ...ok, 'svix-signature': `v2,${sig}` }), body, now), /does not match/);
+    });
+});
+
+// ------------------------------------------------------------------ booking snapshots
+describe('booking state', () => {
+    const { summarizeBooking, noticeForPhase } = load(lugg('bookingState'));
+    const b = (state, dispatch_state, extra = {}) => ({ id: 'bk', state, dispatch_state, ...extra });
+    test('phases follow the customer stop for each direction', () => {
+        assert.equal(summarizeBooking(b('created', 'origin_pending'), 'to_storage').phase, 'scheduled');
+        assert.equal(summarizeBooking(b('dispatched', 'origin_pending'), 'to_storage').phase, 'crew_assigned');
+        assert.equal(summarizeBooking(b('dispatched', 'origin_driving'), 'to_storage').phase, 'on_the_way');
+        assert.equal(summarizeBooking(b('dispatched', 'origin_at'), 'to_storage').phase, 'arrived');
+        assert.equal(summarizeBooking(b('dispatched', 'destination_driving'), 'to_storage').phase, 'in_progress');
+        assert.equal(summarizeBooking(b('dispatched', 'origin_driving'), 'to_customer').phase, 'in_progress');
+        assert.equal(summarizeBooking(b('dispatched', 'destination_driving'), 'to_customer').phase, 'on_the_way');
+        assert.equal(summarizeBooking(b('completed', 'destination_done'), 'to_customer').phase, 'completed');
+        assert.equal(summarizeBooking(b('cancelled', 'origin_pending'), 'to_customer').phase, 'cancelled');
+    });
+    test('progress is monotonic and terminal states rank highest', () => {
+        const p = (s, d) => summarizeBooking(b(s, d), 'to_storage').progress;
+        assert.ok(p('created', 'origin_pending') < p('dispatched', 'origin_pending'));
+        assert.ok(p('dispatched', 'origin_driving') < p('dispatched', 'destination_at'));
+        assert.ok(p('dispatched', 'destination_done') < p('completed', 'destination_done'));
+        assert.equal(p('cancelled', 'origin_pending'), p('completed', 'destination_done'));
+    });
+    test('collects proof photos, crew, final fare and in-transit flag', () => {
+        const s = summarizeBooking(b('completed', 'destination_done', {
+            crew: { members: [{ first_name: 'Ana' }, { first_name: 'Bo' }], phone_number: '+1555', eta: null, vehicle_type: 'van' },
+            fare: { total: 5500 },
+            dispatch: { events: [{ state: 'origin_done', route_position: 0, triggered_at: 'x', photo_urls: ['p1'] }, { state: 'destination_done', route_position: 1, triggered_at: 'y', photo_urls: ['p2', 'p1'] }] },
+        }), 'to_storage');
+        assert.deepEqual(s.proofPhotoUrls, ['p1', 'p2']);
+        assert.equal(s.crewName, 'Ana & Bo');
+        assert.equal(s.finalFareCents, 5500);
+        assert.equal(summarizeBooking(b('dispatched', 'origin_pending'), 'to_storage').orderInTransit, false);
+        assert.equal(summarizeBooking(b('dispatched', 'origin_driving'), 'to_storage').orderInTransit, true);
+        assert.equal(noticeForPhase('arrived'), null);
+        assert.equal(noticeForPhase('cancelled'), 'cancelled_by_partner');
+    });
+});
+
+// ------------------------------------------------------------------ config guards
+describe('config', () => {
+    const { isDemoMode, getLuggConfig, isDeliveryEnabled } = load(lugg('config'));
+    const demo = { LUGG_DEMO_MODE: 'true', LUGG_API_URL: 'https://api-sandbox.lugg.com', STRIPE_SECRET_KEY: 'sk_test_x', NODE_ENV: 'development' };
+    test('demo mode can never turn on in production, on Vercel, with production Lugg or live Stripe', () => {
+        assert.equal(isDemoMode(demo), true);
+        assert.equal(isDemoMode({ ...demo, NODE_ENV: 'production' }), false);
+        assert.equal(isDemoMode({ ...demo, VERCEL: '1' }), false);
+        assert.equal(isDemoMode({ ...demo, VERCEL_ENV: 'preview' }), false);
+        assert.equal(isDemoMode({ ...demo, LUGG_API_URL: 'https://api.lugg.com' }), false);
+        assert.equal(isDemoMode({ ...demo, STRIPE_SECRET_KEY: 'sk_live_x' }), false);
+        assert.equal(isDemoMode({ ...demo, LUGG_DEMO_MODE: 'false' }), false);
+    });
+    test('defaults match the decisions and bad settings fail loudly', () => {
+        const c = getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 's' });
+        assert.equal(c.markupPercent, 20);
+        assert.equal(c.minimumCents, 2500);
+        assert.deepEqual(c.hours, HOURS);
+        assert.equal(c.isSandbox, true);
+        assert.equal(c.simulateCrew, true);
+        assert.match(c.warehouseAddress, /1331 S\. Dixie Hwy/);
+        assert.throws(() => getLuggConfig({}), /not configured/);
+        assert.throws(() => getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 's', LUGG_API_URL: 'https://evil.example.com' }), /lugg\.com/);
+        assert.throws(() => getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 's', LUGG_MARKUP_PERCENT: 'lots' }), /Invalid/);
+        assert.throws(() => getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 's', LUGG_API_URL: 'https://api.lugg.com' }), /SIGNING_SECRET/);
+        const prod = getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 's', LUGG_API_URL: 'https://api.lugg.com', LUGG_QUOTE_SIGNING_SECRET: 'k' });
+        assert.equal(prod.simulateCrew, false); // never send test_specifications to production
+        assert.equal(isDeliveryEnabled({}), false);
+        assert.equal(isDeliveryEnabled({ FORTLOX_DELIVERY_ENABLED: 'true' }), true);
+    });
+});
+
+// ------------------------------------------------------------------ API client
+describe('Lugg client', () => {
+    const { createLuggClient, clearLuggTokenCache, LuggApiError, customerMessageForLuggError } = load(lugg('client'));
+    const config = { apiUrl: 'https://api-sandbox.lugg.com', clientId: 'id', clientSecret: 'secret' };
+    const res = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers });
+    test('caches the token, sends version header, retries once on 401', async () => {
+        clearLuggTokenCache();
+        const calls = [];
+        let bookingCalls = 0;
+        const fetch = async (url, init) => {
+            calls.push({ url, init });
+            if (url.endsWith('/oauth/token')) return res(200, { access_token: `tok${calls.length}` });
+            bookingCalls++;
+            return bookingCalls === 1 ? res(401, { type: 'authentication_error' }) : res(200, { id: 'bk', state: 'created' });
+        };
+        const client = createLuggClient(config, fetch);
+        assert.equal((await client.getBooking('bk')).id, 'bk');
+        assert.equal(calls.filter(c => c.url.endsWith('/oauth/token')).length, 2);
+        assert.equal(calls[1].init.headers.Accept, 'application/vnd.lugg+json; version=2');
+        await client.getBooking('bk');
+        assert.equal(calls.filter(c => c.url.endsWith('/oauth/token')).length, 2, 'token reused');
+    });
+    test('turns API errors into typed errors with customer-safe messages', async () => {
+        clearLuggTokenCache();
+        const fetch = async url => url.endsWith('/oauth/token') ? res(200, { access_token: 't' })
+            : res(422, { type: 'invalid_request_error', code: 'outside_service_area', param: 'stops[0].location', message: 'raw', request_id: 'r' }, { 'retry-after': '3' });
+        const error = await createLuggClient(config, fetch).batchQuote([], []).catch(e => e);
+        assert.ok(error instanceof LuggApiError);
+        assert.equal(error.code, 'outside_service_area');
+        assert.equal(error.retryAfterSeconds, 3);
+        assert.match(customerMessageForLuggError(error), /outside our delivery area/);
+        assert.match(customerMessageForLuggError(new LuggApiError('x', 422, null, null, 'arrival_window_id')), /just taken/);
+        assert.match(customerMessageForLuggError(new Error('socket')), /could not reach/);
+    });
+    test('authentication failure is reported without leaking the secret', async () => {
+        clearLuggTokenCache();
+        const error = await createLuggClient(config, async () => res(401, { type: 'authentication_error' })).getBooking('x').catch(e => e);
+        assert.equal(error.status, 401);
+        assert.ok(!String(error.message).includes('secret'));
+    });
+});
+
+// ------------------------------------------------------------------ service (end to end with fakes)
+function harness({ addOn = false, now = new Date('2026-12-07T15:00:00Z') } = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lugg-test-'));
+    const { createDemoStore, DEMO_CUSTOMER_ID } = load(lugg('demoStore'));
+    const { createLuggService, TripError } = load(lugg('service'));
+    const { LuggApiError } = load(lugg('client'));
+    const store = createDemoStore(path.join(dir, 'store.json'));
+    const calls = { bookings: [], cancels: [], captures: [], releases: [], refunds: [], notices: [], staff: [], checkouts: [] };
+    let bookingSeq = 0;
+    const fakeLugg = {
+        batchQuote: async () => ({ data: [{ id: 'q-lite', product: 'lite', fare_estimate: [{ total: 5486 }, { total: 7196 }] }], recommended: 'q-lite' }),
+        schedule: async () => ({ arrival_windows: [
+            { id: 'w1', available: true, ondemand: false, start_at: '2026-12-08T10:00:00-05:00', end_at: '2026-12-08T11:00:00-05:00' },
+            { id: 'w-sat', available: true, ondemand: false, start_at: '2026-12-12T10:00:00-05:00', end_at: '2026-12-12T11:00:00-05:00' },
+        ] }),
+        createBooking: async body => {
+            calls.bookings.push(body);
+            if (fakeLugg.failNext) { const f = fakeLugg.failNext; fakeLugg.failNext = null; throw f; }
+            return { id: `bk${++bookingSeq}`, hid: `HID${bookingSeq}`, state: 'created', dispatch_state: 'origin_pending', share_url: 'https://lugg.com/track/secret' };
+        },
+        getBooking: async id => ({ id, state: 'created' }),
+        cancelBooking: async id => { calls.cancels.push(id); if (fakeLugg.cancelFails) throw new LuggApiError('no', 409); return { id, state: 'cancelled' }; },
+        failNext: null, cancelFails: false,
+    };
+    const hold = { intentStatus: 'requires_capture', amountOverride: null };
+    const payments = {
+        createHoldCheckout: async input => { calls.checkouts.push(input); return { sessionId: `cs_${input.tripId}`, url: 'https://checkout.stripe.test/x' }; },
+        getSessionHold: async sessionId => ({ tripId: sessionId.slice(3), paymentIntentId: 'pi_1', intentStatus: hold.intentStatus, amountCents: hold.amountOverride ?? 8700, currency: 'usd' }),
+        capture: async (id, key) => { calls.captures.push(key); if (payments.captureFails) throw new Error('card declined'); },
+        release: async (id, key) => { calls.releases.push(key); },
+        refund: async (id, key) => { calls.refunds.push(key); },
+        expireSession: async () => {},
+        captureFails: false,
+    };
+    const notifier = {
+        customer: async (kind, trip) => { calls.notices.push(kind); },
+        staff: async subject => { calls.staff.push(subject); },
+    };
+    const config = load(lugg('config')).getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 'secret' });
+    let clock = now;
+    let ids = 0;
+    const service = createLuggService({ store, lugg: fakeLugg, payments, notifier, config, now: () => clock, newId: () => `trip-${++ids}` });
+    const setup = async () => { if (addOn) await store.setAddOn(true); };
+    const address = { street: '2000 NE 15th St', city: 'Fort Lauderdale', state: 'FL', zip: '33304' };
+    const urls = { successUrl: id => `https://site/ok?trip=${id}`, cancelUrl: id => `https://site/no?trip=${id}` };
+    const book = async (boxIds = ['demo-box-1'], orderType = 'Fort Lox Retrieval') => {
+        const q = await service.quote({ userId: DEMO_CUSTOMER_ID, orderType, boxIds, address });
+        return { q, started: await service.start({ userId: DEMO_CUSTOMER_ID, quoteToken: q.quoteToken, windowId: q.windows[0].id, ...urls }) };
+    };
+    return { store, service, calls, fakeLugg, payments, hold, setup, book, address, urls, TripError, LuggApiError, DEMO_CUSTOMER_ID, setClock: d => { clock = d; } };
+}
+
+describe('Lugg service', () => {
+    test('quote: live price with markup, only working-hour windows, signed token', async () => {
+        const h = harness(); await h.setup();
+        const q = await h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', boxIds: ['demo-box-1'], address: h.address });
+        assert.equal(q.priceCents, 8700);
+        assert.equal(q.coveredByAddOn, false);
+        assert.deepEqual(q.windows.map(w => w.id), ['w1']); // Saturday dropped
+        assert.ok(q.quoteToken.includes('.'));
+    });
+    test('quote: refuses boxes that are not eligible, not owned, or bad addresses', async () => {
+        const h = harness(); await h.setup();
+        const q = input => h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', address: h.address, ...input });
+        await assert.rejects(q({ boxIds: ['demo-box-3'] }), /at home/); // in storage, cannot be picked up
+        await assert.rejects(q({ boxIds: ['someone-elses'] }), /do not belong/);
+        await assert.rejects(q({ boxIds: [] }), /at least one/);
+        await assert.rejects(q({ boxIds: ['demo-box-1'], address: { ...h.address, zip: 'x' } }), /ZIP/);
+        await assert.rejects(q({ boxIds: ['demo-box-1'], orderType: 'Box Return' }), /pickup or delivery/);
+    });
+    test('paid trip: card hold -> Lugg booking -> order -> capture -> notice', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        assert.equal(started.trip.status, 'pending_payment');
+        assert.equal(started.checkoutUrl, 'https://checkout.stripe.test/x');
+        assert.equal(h.calls.checkouts[0].amountCents, 8700);
+
+        h.hold.intentStatus = 'requires_payment_method';
+        assert.equal((await h.service.finalize(started.trip.id)).status, 'pending_payment', 'not paid yet: nothing happens');
+        assert.equal(h.calls.bookings.length, 0);
+
+        h.hold.intentStatus = 'requires_capture';
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'booked');
+        assert.equal(trip.paymentStatus, 'captured');
+        assert.equal(trip.luggHid, 'HID1');
+        const body = h.calls.bookings[0];
+        assert.equal(body.customer_notifications_enabled, false);
+        assert.deepEqual(body.test_specifications, { mode: 'auto' });
+        assert.equal(body.quote_id, 'q-lite');
+        assert.equal(body.arrival_window_id, 'w1');
+        assert.equal(body.arrival_window_ref, 'origin');
+        assert.equal(body.metadata.fortlox_trip_id, trip.id);
+        assert.deepEqual(h.calls.captures, [`lugg-capture/${trip.id}`]);
+        assert.deepEqual(h.calls.notices, ['booked']);
+        const state = await h.store.state();
+        assert.equal(state.orders[0].status, 'Scheduled');
+        assert.equal(state.orders[0].scheduled_time, '10:00');
+        assert.ok(!JSON.stringify(load(lugg('store')).publicTrip(trip)).includes('lugg.com/track'), 'share_url never exposed');
+        assert.ok(!('paymentIntentId' in load(lugg('store')).publicTrip(trip)));
+    });
+    test('finalize is idempotent under concurrent calls (webhook + return page)', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const [a, b, c] = await Promise.all([h.service.finalize(started.trip.id), h.service.finalize(started.trip.id), h.service.finalize(started.trip.id)]);
+        assert.equal(h.calls.bookings.length, 1);
+        assert.equal(h.calls.captures.length, 1);
+        assert.ok([a, b, c].some(t => t.status === 'booked'));
+        assert.equal((await h.store.state()).orders.length, 1);
+        await h.service.finalize(started.trip.id);
+        assert.equal(h.calls.bookings.length, 1);
+    });
+    test('Lugg refuses: hold released, trip failed, customer told, no order', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.fakeLugg.failNext = new h.LuggApiError('gone', 422, 'invalid_request_error', null, 'arrival_window_id');
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'failed');
+        assert.equal(trip.paymentStatus, 'released');
+        assert.match(trip.failureReason, /just taken/);
+        assert.equal(h.calls.releases.length, 1);
+        assert.equal(h.calls.captures.length, 0);
+        assert.deepEqual(h.calls.notices, ['booking_failed']);
+        assert.equal((await h.store.state()).orders.length, 0);
+    });
+    test('stale quote falls back to booking the same route, vehicle and time', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.fakeLugg.failNext = new h.LuggApiError('Quote not found', 404);
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'booked');
+        assert.equal(h.calls.bookings.length, 2);
+        assert.equal(h.calls.bookings[1].product, 'lite');
+        assert.equal(h.calls.bookings[1].arrival_window_from, '2026-12-08T10:00:00-05:00');
+        assert.equal(h.calls.bookings[1].stops.length, 2);
+        assert.equal(h.calls.bookings[1].customer_notifications_enabled, false);
+    });
+    test('capture failure cancels the Lugg job and the order', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.payments.captureFails = true;
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'failed');
+        assert.deepEqual(h.calls.cancels, ['bk1']);
+        assert.equal((await h.store.state()).orders[0].status, 'Cancelled');
+    });
+    test('network error while booking keeps the hold and flags staff (no double booking)', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.fakeLugg.failNext = new TypeError('fetch failed');
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'booking');
+        assert.equal(trip.needsReview, true);
+        assert.equal(h.calls.releases.length, 0);
+        assert.deepEqual(h.calls.staff, ['Lugg booking needs attention']);
+        await h.service.finalize(started.trip.id);
+        assert.equal(h.calls.bookings.length, 1, 'no automatic retry');
+    });
+    test('payment that does not match the trip is refused and flagged', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.hold.amountOverride = 100;
+        await assert.rejects(h.service.finalize(started.trip.id), /could not be verified/);
+        assert.equal(h.calls.bookings.length, 0);
+        assert.equal((await h.store.getTrip(started.trip.id)).needsReview, true);
+    });
+    test('start: tampered, foreign or out-of-list quotes and double-booking are refused', async () => {
+        const h = harness(); await h.setup();
+        const q = await h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', boxIds: ['demo-box-1'], address: h.address });
+        await assert.rejects(h.service.start({ userId: 'someone-else', quoteToken: q.quoteToken, windowId: 'w1', ...h.urls }), /different customer/);
+        await assert.rejects(h.service.start({ userId: h.DEMO_CUSTOMER_ID, quoteToken: q.quoteToken, windowId: 'w-sat', ...h.urls }), /offered times/);
+        await assert.rejects(h.service.start({ userId: h.DEMO_CUSTOMER_ID, quoteToken: q.quoteToken.slice(0, -2) + 'xx', windowId: 'w1', ...h.urls }), /verified/);
+        await h.service.start({ userId: h.DEMO_CUSTOMER_ID, quoteToken: q.quoteToken, windowId: 'w1', ...h.urls });
+        await assert.rejects(h.service.start({ userId: h.DEMO_CUSTOMER_ID, quoteToken: q.quoteToken, windowId: 'w1', ...h.urls }), /already being booked/);
+    });
+    test('add-on customers are booked immediately without payment; losing the add-on blocks free booking', async () => {
+        const h = harness({ addOn: true }); await h.setup();
+        const q = await h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', boxIds: ['demo-box-1'], address: h.address });
+        assert.equal(q.priceCents, 0);
+        await h.store.setAddOn(false);
+        await assert.rejects(h.service.start({ userId: h.DEMO_CUSTOMER_ID, quoteToken: q.quoteToken, windowId: 'w1', ...h.urls }), /no longer active/);
+        await h.store.setAddOn(true);
+        const { trip, checkoutUrl } = await h.service.start({ userId: h.DEMO_CUSTOMER_ID, quoteToken: q.quoteToken, windowId: 'w1', ...h.urls });
+        assert.equal(checkoutUrl, null);
+        assert.equal(trip.status, 'booked');
+        assert.equal(h.calls.checkouts.length, 0);
+        assert.equal(h.calls.captures.length, 0);
+    });
+    test('webhook/poll updates: in transit, completion with Lugg proof, review flag, notices once', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        const snap = (state, dispatch_state, extra = {}) => ({ id: 'bk1', state, dispatch_state, ...extra });
+        await h.service.applyBooking(snap('dispatched', 'origin_pending', { crew: { members: [{ first_name: 'Ana' }] } }));
+        await h.service.applyBooking(snap('dispatched', 'origin_driving'));
+        let state = await h.store.state();
+        assert.equal(state.orders[0].status, 'In Transit');
+        // An older event arriving late is ignored.
+        const stale = await h.service.applyBooking(snap('dispatched', 'origin_pending'));
+        assert.equal(stale.reason, 'stale');
+        await h.service.applyBooking(snap('completed', 'destination_done', { fare: { total: 9000 }, dispatch: { events: [{ state: 'destination_done', route_position: 1, triggered_at: 'x', photo_urls: ['https://proof/1.jpg'] }] } }));
+        await h.service.applyBooking(snap('completed', 'destination_done'));
+        state = await h.store.state();
+        assert.equal(state.orders[0].status, 'Completed');
+        assert.equal(state.orders[0].needs_review, true);
+        assert.equal(state.orders[0].image_url, 'https://proof/1.jpg');
+        assert.equal(state.boxes.find(b => b.box_id === 'demo-box-1').status, 'In Storage');
+        const trip = await h.store.getTrip(booked.id);
+        assert.equal(trip.status, 'completed');
+        assert.match(trip.reviewReason, /exceeded the customer price/); // Lugg 90.00 > charged 87.00
+        assert.deepEqual(h.calls.notices, ['booked', 'crew_assigned', 'on_the_way', 'completed']);
+        assert.deepEqual(h.calls.staff, ['Lugg job completed, review needed']);
+    });
+    test('unknown bookings are ignored; an early webhook is matched by our trip reference', async () => {
+        const h = harness(); await h.setup();
+        assert.equal((await h.service.applyBooking({ id: 'nope', state: 'created' })).reason, 'unknown booking');
+        const { started } = await h.book();
+        const early = await h.service.applyBooking({ id: 'bk-early', state: 'created', metadata: { fortlox_trip_id: started.trip.id } });
+        assert.equal(early.tripId, started.trip.id);
+        assert.equal(early.reason, 'not booked yet'); // order/payment untouched until finalize runs
+    });
+    test('Lugg cancelling a booked trip flags staff and tells the customer', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        await h.service.finalize(started.trip.id);
+        await h.service.applyBooking({ id: 'bk1', state: 'cancelled', cancellation_type: 'unfulfilled' });
+        const trip = await h.store.getTrip(started.trip.id);
+        assert.equal(trip.status, 'cancelled');
+        assert.match(trip.reviewReason, /unfulfilled/);
+        assert.ok(h.calls.notices.includes('cancelled_by_partner'));
+        assert.equal((await h.store.state()).orders[0].needs_review, true);
+    });
+    test('customer cancel: refunded >24h ahead, kept inside 24h, blocked once the crew is on the way', async () => {
+        const h = harness(); await h.setup();
+        const first = await h.book(['demo-box-1']);
+        const booked = await h.service.finalize(first.started.trip.id);
+        // Clock 15:00Z Dec 7, window 15:00Z Dec 8: exactly 24h away, inside a 25h cutoff.
+        const result = await h.service.cancelForOrder(booked.orderId, { by: 'customer', freeCancelHours: 25 });
+        assert.equal(result.refunded, false, 'inside the cutoff: no refund');
+        assert.equal(result.trip.status, 'cancelled');
+        assert.equal((await h.store.state()).orders.find(o => o.order_id === booked.orderId).status, 'Cancelled');
+        // Lugg echoes our own cancellation: no "partner cancelled" notice.
+        await h.service.applyBooking({ id: 'bk1', state: 'cancelled' });
+        assert.ok(!h.calls.notices.includes('cancelled_by_partner'));
+
+        const second = await h.book(['demo-box-2']);
+        const booked2 = await h.service.finalize(second.started.trip.id);
+        const early = await h.service.cancelForOrder(booked2.orderId, { by: 'customer', freeCancelHours: 12 });
+        assert.equal(early.refunded, true);
+        assert.equal(h.calls.refunds.length, 1);
+
+        assert.equal(await h.service.cancelForOrder('not-a-lugg-order', { by: 'customer' }), null);
+    });
+    test('cancel is refused when the crew is on the way or Lugg refuses', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        await h.service.applyBooking({ id: 'bk1', state: 'dispatched', dispatch_state: 'origin_driving' });
+        await assert.rejects(h.service.cancelForOrder(booked.orderId, { by: 'customer' }), /already on the way/);
+        const h2 = harness(); await h2.setup();
+        const b2 = await h2.book();
+        const booked2 = await h2.service.finalize(b2.started.trip.id);
+        h2.fakeLugg.cancelFails = true;
+        await assert.rejects(h2.service.cancelForOrder(booked2.orderId, { by: 'customer' }), /call Fort Lox/);
+        assert.equal(h2.calls.refunds.length, 0);
+    });
+    test('payment that takes too long (window now too close) is released, not booked', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.setClock(new Date('2026-12-08T14:45:00Z')); // 9:45 ET, window starts 10:00
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'failed');
+        assert.equal(h.calls.bookings.length, 0);
+        assert.equal(h.calls.releases.length, 1);
+    });
+});
+
+// ------------------------------------------------------------------ changes to existing code
+describe('existing flows stay safe', () => {
+    test('missed-appointment cron never cancels Lugg trips', () => {
+        const helpers = loader()(path.join(root, 'utils/missedAppointments.ts'));
+        const now = new Date('2026-10-23T13:30:00Z');
+        const order = { order_id: 'a', user_id: 'c', type: 'Fort Lox Retrieval', status: 'Scheduled', transport_method: 'Fort Lox', scheduled_date: '2026-10-23', scheduled_time: '09:00:00' };
+        assert.equal(helpers.isMissedAppointment(order, now), true);
+        assert.equal(helpers.isMissedAppointment({ ...order, fulfillment_provider: 'lugg' }, now), false);
+    });
+    test('completeOrder: Lugg proof replaces the photo check only for Lugg orders with partner proof', async () => {
+        const updates = [];
+        const make = order => ({ from(table) {
+            const q = { _table: table, select() { return q; }, eq() { return q; }, in() { return q; }, delete() { return q; },
+                update(patch) { updates.push({ table, patch }); return q; },
+                single: async () => ({ data: order, error: null }),
+                then(resolve) { resolve(table === 'order_boxes' ? { data: [{ boxes: { box_id: 'b1' } }], error: null } : { error: null }); },
+            };
+            return q;
+        } });
+        const { completeOrder, canCompleteOrder } = loader()(path.join(root, 'utils/completeOrder.ts'));
+        const lugg = { order_id: 'o', user_id: 'u', type: 'Fort Lox Retrieval', status: 'Scheduled', transport_method: 'Fort Lox', fulfillment_provider: 'lugg', image_url: null };
+        await completeOrder(make(lugg), 'o', undefined, { partnerProofPhotoUrls: ['https://proof'] });
+        assert.deepEqual(updates.find(u => u.table === 'boxes').patch, { status: 'In Storage' });
+        assert.equal(updates.find(u => u.table === 'orders').patch.image_url, 'https://proof');
+        // Without partner proof, or for a non-Lugg order, the old rules still apply.
+        await assert.rejects(completeOrder(make({ ...lugg, status: 'In Transit' }), 'o'), /delivery photo/);
+        await assert.rejects(completeOrder(make({ ...lugg, fulfillment_provider: null }), 'o', undefined, { partnerProofPhotoUrls: [] }), /not ready/);
+        assert.equal(canCompleteOrder({ status: 'Scheduled', transport_method: 'Fort Lox' }), false);
+        assert.equal(canCompleteOrder({ status: 'Scheduled', transport_method: 'Fort Lox' }, true), true);
+    });
+});

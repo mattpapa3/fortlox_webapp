@@ -7,6 +7,7 @@ import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto';
 import { validateBoxCounts } from '@/utils/boxPricing'
 import { findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
+import { getLuggRuntime, luggAvailable } from '@/utils/lugg/runtime'
 
 export const dynamic = 'force-dynamic';
 
@@ -118,6 +119,16 @@ export async function POST(request: Request) {
             } catch (err) {
                 console.error("Error updating order status after cancellation payment:", err);
                 return NextResponse.json({ error: 'Failed to update order status' }, { status: 500 });
+            }
+        } else if (session.metadata?.type === 'lugg_trip') {
+            // Card hold placed: book the Lugg crew, then capture (see utils/lugg/service.ts).
+            try {
+                if (session.metadata.trip_id && luggAvailable()) await getLuggRuntime().service.finalize(session.metadata.trip_id)
+            } catch (err) {
+                console.error('Lugg trip finalization failed:', err)
+                // Let Stripe retry: forget this event id (finalize is idempotent).
+                await supabaseAdmin.from('processed_webhooks').delete().eq('id', event.id)
+                return NextResponse.json({ error: 'Lugg trip finalization failed' }, { status: 500 })
             }
         } else if (session.metadata?.type === 'delivery_fee') {
             const metadata = session.metadata;
@@ -448,6 +459,12 @@ export async function POST(request: Request) {
                 }
                 await notifyAppointment(supabaseAdmin, orderId)
             }
+        }
+    }
+    else if (event.type === 'checkout.session.expired') {
+        const session = event.data.object as Stripe.Checkout.Session
+        if (session.metadata?.type === 'lugg_trip' && session.metadata.trip_id && luggAvailable()) {
+            try { await getLuggRuntime().service.expireCheckout(session.metadata.trip_id) } catch (err) { console.error('Lugg checkout expiry failed:', err) }
         }
     }
     else if (event.type === 'invoice.payment_failed') {

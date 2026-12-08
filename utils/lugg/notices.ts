@@ -1,0 +1,74 @@
+import type { TripNotice } from './bookingState'
+import type { LuggTrip } from './store'
+import { formatWindowLabel } from './schedule'
+import { formatUsd } from './pricing'
+
+// Fort Lox-branded copy for every trip moment. Lugg's own texts/emails are switched off
+// (customer_notifications_enabled: false) and its tracking link is never shown.
+
+export type CustomerNoticeKind = TripNotice | 'booking_failed'
+
+export type NoticeCopy = { subject: string, text: string, pushTitle: string, pushBody: string, sms: string }
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!))
+
+export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 'America/New_York'): NoticeCopy {
+    const what = trip.direction === 'to_storage' ? 'pickup' : 'delivery'
+    const boxes = `${trip.boxIds.length} box${trip.boxIds.length === 1 ? '' : 'es'}`
+    const when = formatWindowLabel(trip.windowStart, trip.windowEnd, timeZone)
+    const crew = trip.crewName ? `${trip.crewName}, your delivery crew,` : 'Your delivery crew'
+    const eta = trip.crewEta ? ` (about ${new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(trip.crewEta))})` : ''
+    switch (kind) {
+        case 'booked': {
+            const paid = trip.coveredByAddOn ? 'Covered by your delivery add-on.' : `Charged: ${formatUsd(trip.priceCents)}.`
+            return {
+                subject: `Your Fort Lox ${what} is booked`,
+                text: `Your ${what} of ${boxes} is booked for ${when}. ${paid} We'll message you when your crew is assigned and on the way.`,
+                pushTitle: `Fort Lox ${what} booked`, pushBody: `${when}. We'll let you know when your crew is on the way.`,
+                sms: `Fort Lox: your ${what} is booked for ${when}.`,
+            }
+        }
+        case 'crew_assigned':
+            return {
+                subject: `A crew is assigned to your Fort Lox ${what}`,
+                text: `${crew} will handle your ${what} on ${when}. They may call or text you from a masked number on the day.`,
+                pushTitle: 'Crew assigned', pushBody: `${crew} will handle your ${what} on ${when}.`,
+                sms: `Fort Lox: a crew is assigned to your ${what} (${when}). They may call from a masked number.`,
+            }
+        case 'on_the_way':
+            return {
+                subject: `Your Fort Lox crew is on the way`,
+                text: `${crew} is on the way for your ${what}${eta}. Please have your ${boxes} ready.`,
+                pushTitle: 'Crew on the way', pushBody: `${crew} is on the way${eta}.`,
+                sms: `Fort Lox: your crew is on the way${eta}.`,
+            }
+        case 'completed':
+            return {
+                subject: trip.direction === 'to_storage' ? 'Your boxes are safely in Fort Lox storage' : 'Your Fort Lox boxes were delivered',
+                text: trip.direction === 'to_storage'
+                    ? `Your ${boxes} were picked up and are on their way into storage. You can see them in your Fort Lox account.`
+                    : `Your ${boxes} were delivered. Thanks for using Fort Lox!`,
+                pushTitle: trip.direction === 'to_storage' ? 'Pickup complete' : 'Delivery complete',
+                pushBody: trip.direction === 'to_storage' ? `Your ${boxes} are headed into storage.` : `Your ${boxes} were delivered.`,
+                sms: trip.direction === 'to_storage' ? `Fort Lox: your ${boxes} were picked up.` : `Fort Lox: your ${boxes} were delivered.`,
+            }
+        case 'cancelled_by_partner':
+            return {
+                subject: `We need to reschedule your Fort Lox ${what}`,
+                text: `Our crew could not complete your ${what} for ${when}. The Fort Lox team will contact you shortly to reschedule.`,
+                pushTitle: `${what[0].toUpperCase() + what.slice(1)} needs rescheduling`, pushBody: 'The Fort Lox team will contact you shortly.',
+                sms: `Fort Lox: we need to reschedule your ${what}. Our team will contact you shortly.`,
+            }
+        case 'booking_failed':
+            return {
+                subject: `We couldn't book your Fort Lox ${what}`,
+                text: `We couldn't confirm a crew for ${when}, so your card was not charged. Please choose another time in your Fort Lox account.`,
+                pushTitle: 'Please pick another time', pushBody: 'We could not confirm that time. Your card was not charged.',
+                sms: `Fort Lox: we couldn't confirm your ${what} time. You were not charged. Please pick another time.`,
+            }
+    }
+}
+
+export function noticeHtml(copy: NoticeCopy) {
+    return `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#111"><h2 style="color:#1d3557">${escapeHtml(copy.subject)}</h2><p>${escapeHtml(copy.text)}</p><p style="color:#5f665f;font-size:13px">Fort Lox Storage · 1331 S. Dixie Hwy, Unit 5-A, Pompano Beach, FL</p></div>`
+}

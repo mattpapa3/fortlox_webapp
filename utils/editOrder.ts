@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from './activeOrderBoxes'
 import { mobileCheckoutReturnUrl } from './mobileCheckoutReturnUrl'
+import { isDeliveryEnabled } from './lugg/config'
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -14,8 +15,15 @@ export async function editOrder(body: any, trustedWebhook = false) {
         const { orderId, logistics, selectedBoxes, returnUrl } = body
         const isWebhook = trustedWebhook
 
-        const { data: currentOrder, error: lookupError } = await supabaseAdmin.from('orders').select('status, user_id').eq('order_id', orderId).single()
+        const { data: currentOrder, error: lookupError } = await supabaseAdmin.from('orders').select('*').eq('order_id', orderId).single()
         if (lookupError || !currentOrder) return NextResponse.json({ error: 'Request not found.' }, { status: 404 })
+        // Lugg trips are priced and booked with the crew; changing them here would desync Lugg.
+        if (currentOrder.fulfillment_provider === 'lugg') {
+            return NextResponse.json({ error: 'To change a Fort Lox delivery, cancel it and book a new time.' }, { status: 409 })
+        }
+        if (isDeliveryEnabled() && logistics?.transportMethod === 'Fort Lox' && currentOrder.transport_method !== 'Fort Lox') {
+            return NextResponse.json({ error: 'To switch to Fort Lox delivery, cancel this request and book delivery instead.' }, { status: 409 })
+        }
         const userId = currentOrder.user_id
         if (['Completed', 'Cancelled', 'In Transit', 'Delivered', 'Stored'].includes(currentOrder.status)) {
             return NextResponse.json({ error: 'This request can no longer be edited. Please refresh your dashboard.' }, { status: 409 })

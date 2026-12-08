@@ -8,6 +8,11 @@ import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import schedulingStyles from '@/components/MobileScheduling.module.css'
+import LuggTripPlanner from '@/components/lugg/LuggTripPlanner'
+import LuggTripStatus from '@/components/lugg/LuggTripStatus'
+
+// Fort Lox delivery/pickup powered by Lugg. Off = today's self-service-only behaviour.
+const DELIVERY_ENABLED = process.env.NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED === 'true'
 
 const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -47,7 +52,14 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
     // Logistics State
     // Delivery temporarily paused: const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
-    const [transportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    // Trip the customer just paid for (Stripe returns to /dashboard?lugg_trip=...). Read after mount to avoid a hydration mismatch.
+    const [returnedTripId, setReturnedTripId] = useState<string | null>(null)
+    useEffect(() => {
+        if (!DELIVERY_ENABLED) return
+        const timer = setTimeout(() => setReturnedTripId(new URLSearchParams(window.location.search).get('lugg_trip')), 0)
+        return () => clearTimeout(timer)
+    }, [])
     const [scheduledDate, setScheduledDate] = useState('')
     const [scheduledTime, setScheduledTime] = useState('')
     const [street, setStreet] = useState('')
@@ -183,6 +195,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
     const handleRequestSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
+        // Lugg trips are booked by the planner's own buttons, never by the legacy form submit.
+        if (DELIVERY_ENABLED && transportMethod === 'Fort Lox') return
         if (selectedBoxes.length === 0) return setRequestError("Please select at least one box.")
 
         if (isTimeSlotPast(scheduledDate, scheduledTime)) {
@@ -508,6 +522,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
                     {/* Section 2: Active Requests */}
                     <section>
                         <h2 className="!text-xl font-bold text-[#111111] mb-6">Active Requests</h2>
+                        {DELIVERY_ENABLED && returnedTripId && (
+                            <div className="mb-6">
+                                <LuggTripStatus tripId={returnedTripId} onChange={trip => { if (trip.status === 'booked') fetchCustomerData(false) }} />
+                            </div>
+                        )}
                         {activeOrders.length === 0 ? (
                             <p className="text-[#5f665f] italic">No active deliveries or pickups at this time.</p>
                         ) : (
@@ -554,6 +573,12 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                         <span className="text-[#5f665f] font-bold">{order.type === 'Fort Lox Retrieval' || order.type === 'Box Return' ? 'Drop Off Time:' : 'Pick Up Time:'}</span>) : (
                                                         <span className="text-[#5f665f] font-bold">Delivery Time:</span>)}
                                                     <span className="font-semibold text-[#111111] text-right">{formatTime(order.scheduled_time)}</span>
+                                                </div>
+                                            )}
+
+                                            {DELIVERY_ENABLED && order.fulfillment_provider === 'lugg' && (
+                                                <div onClick={event => event.stopPropagation()}>
+                                                    <LuggTripStatus orderId={order.order_id} compact />
                                                 </div>
                                             )}
                                         </div>
@@ -708,6 +733,28 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </label>
                                     </div>
                                     */}
+                                    {DELIVERY_ENABLED && (
+                                        <div className="flex gap-4">
+                                            <label className="flex items-center gap-2">
+                                                <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => { setTransportMethod('Fort Lox'); setRequestError(null) }} />
+                                                {requestType === 'Fort Lox Retrieval' ? 'Fort Lox Pick Up' : 'Fort Lox Delivery'}
+                                            </label>
+                                            <label className="flex items-center gap-2">
+                                                <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => { setTransportMethod('Customer'); setRequestError(null) }} />
+                                                {requestType === 'Fort Lox Retrieval' ? 'Self Drop' : 'Self Pick Up'}
+                                            </label>
+                                        </div>
+                                    )}
+                                    {DELIVERY_ENABLED && transportMethod === 'Fort Lox' && (requestType === 'Fort Lox Retrieval' || requestType === 'Customer Retrieval') && (
+                                        <LuggTripPlanner
+                                            key={`${requestType}:${selectedBoxes.join(',')}`}
+                                            orderType={requestType}
+                                            boxIds={selectedBoxes}
+                                            userId={user.id}
+                                            initialAddress={{ street, city, state, zip }}
+                                            onBooked={() => window.location.reload()}
+                                        />
+                                    )}
                                     {transportMethod === 'Customer' && (
                                         <div className="bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
                                             <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
@@ -716,6 +763,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
 
+                                    {transportMethod === 'Customer' && (<>
                                     <div className={`flex gap-4 ${schedulingStyles.dateTimeRow} ${schedulingStyles.requestDateTime}`}>
                                         <label htmlFor="request-appointment-date" className={schedulingStyles.mobileLabel}>{requestType === 'Fort Lox Retrieval' ? 'Drop Off Date' : 'Pick Up Date'}</label>
                                         <input id="request-appointment-date" aria-label={requestType === 'Fort Lox Retrieval' ? 'Drop Off Date' : 'Pick Up Date'} type="date" min={getEasternClock().date} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
@@ -728,6 +776,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </select>
                                     </div>
                                     <p className={schedulingStyles.notice} id="appointment-scheduledTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice(requestType === 'Fort Lox Retrieval' ? 'drop off' : 'pick up')}</p>
+                                    </>)}
 
 
                                     {/* Delivery temporarily paused. Uncomment to restore.
@@ -770,9 +819,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
 
+                                    {transportMethod === 'Customer' && (
                                     <button type="submit" disabled={isSubmitting} className={`w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-4 ${schedulingStyles.submitButton}`}>
                                         {isSubmitting ? 'Submitting...' : 'Submit Request'}
                                     </button>
+                                    )}
                                 </div>
                             )}
                         </form>

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type Stripe from 'stripe'
 import { getEasternClock } from './time'
+import { isDeliveryEnabled } from './lugg/config'
 import { notifyMissedAppointment } from './appointmentEmails'
 import { getAppointmentDetails, type AppointmentOrder } from './appointmentEmailTemplates'
 import { BOX_SIZES, countBoxesBySize } from './boxSizes'
@@ -8,14 +9,19 @@ import { buildBoxItemUpdates, getBoxPriceItems } from './boxPricing'
 
 type Order = AppointmentOrder & { order_id: string; user_id: string; status: string }
 
+// fulfillment_provider exists only after the Lugg migration, which ships with the delivery flag.
+const ORDER_COLUMNS = (): string => 'order_id, user_id, type, transport_method, scheduled_date, scheduled_time, status' + (isDeliveryEnabled() ? ', fulfillment_provider' : '')
+
 export function withinMissedAppointmentHours(now: Date) {
     const { time } = getEasternClock(now)
     const minute = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
     return minute >= 570 && minute <= 1020 // 9:30 AM through 5:00 PM Eastern, including the final minute.
 }
 
-export function isMissedAppointment(order: Order, now: Date) {
+export function isMissedAppointment(order: Order & { fulfillment_provider?: string | null }, now: Date) {
     if (['Cancelled', 'Completed'].includes(order.status)) return false
+    // Lugg trips run on Lugg's schedule and webhooks; a late crew must not auto-cancel a paid trip.
+    if (order.fulfillment_provider === 'lugg') return false
     try { getAppointmentDetails(order) } catch { return false }
     const eastern = getEasternClock(now)
     const start = Date.parse(`${order.scheduled_date}T${order.scheduled_time.slice(0, 5)}:00Z`)
@@ -51,13 +57,14 @@ export async function cancelMissedAppointments(supabase: SupabaseClient, stripe:
     let cursor: string | undefined
     while (true) {
         let query = supabase.from('orders')
-            .select('order_id, user_id, type, transport_method, scheduled_date, scheduled_time, status')
+            .select(ORDER_COLUMNS())
             .not('status', 'in', '(Cancelled,Completed)').lte('scheduled_date', eastern.date)
             .order('order_id').limit(100)
         if (cursor) query = query.gt('order_id', cursor)
-        const { data: orders, error } = await query
+        const { data, error } = await query
         if (error) throw error
-        for (const order of (orders ?? []) as Order[]) {
+        const orders = (data ?? []) as unknown as (Order & { fulfillment_provider?: string | null })[]
+        for (const order of orders) {
             if (Date.now() >= deadline) return { ...summary, deferred: true }
             if (!isMissedAppointment(order, now)) continue
             const cancelledAt = new Date().toISOString()
@@ -84,7 +91,7 @@ export async function cancelMissedAppointments(supabase: SupabaseClient, stripe:
             summary.cancelled++
             if (await notifyMissedAppointment(supabase, order)) summary.notified++
         }
-        if (!orders || orders.length < 100) break
+        if (orders.length < 100) break
         cursor = orders[orders.length - 1].order_id
     }
     return summary

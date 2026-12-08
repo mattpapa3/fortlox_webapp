@@ -1,0 +1,85 @@
+import type { TripDirection } from './trip'
+import type { LuggBooking, LuggDispatchState } from './types'
+
+// Turns a Lugg booking snapshot (from a webhook or a GET /bookings/{id} poll) into what
+// Fort Lox cares about. Webhooks can arrive out of order, so every snapshot gets a
+// monotonic progress number and older snapshots are ignored.
+
+const DISPATCH_ORDER: LuggDispatchState[] = [
+    'origin_pending', 'origin_driving', 'origin_at', 'origin_done',
+    'stop_pending', 'stop_driving', 'stop_at', 'stop_done',
+    'destination_pending', 'destination_driving', 'destination_at', 'destination_done',
+]
+
+export type TripPhase = 'scheduled' | 'crew_assigned' | 'on_the_way' | 'arrived' | 'in_progress' | 'completed' | 'cancelled'
+
+/** Customer-facing moments that get a Fort Lox notification (at most once each per trip). */
+export type TripNotice = 'booked' | 'crew_assigned' | 'on_the_way' | 'completed' | 'cancelled_by_partner'
+
+export type BookingSummary = {
+    luggState: LuggBooking['state']
+    dispatchState: LuggDispatchState | null
+    cancellationType: string | null
+    phase: TripPhase
+    progress: number
+    crewName: string | null
+    crewPhone: string | null
+    crewEta: string | null
+    vehicleType: string | null
+    finalFareCents: number | null
+    proofPhotoUrls: string[]
+    /** Order should move to In Transit (crew is driving / has the boxes). */
+    orderInTransit: boolean
+}
+
+export function dispatchIndex(state: string | null | undefined) {
+    const index = DISPATCH_ORDER.indexOf(state as LuggDispatchState)
+    return index < 0 ? 0 : index
+}
+
+export function summarizeBooking(booking: LuggBooking, direction: TripDirection): BookingSummary {
+    const dispatchState = booking.dispatch_state ?? booking.dispatch?.state ?? null
+    const index = dispatchIndex(dispatchState)
+    const customerStop = direction === 'to_storage' ? 'origin' : 'destination'
+    let phase: TripPhase
+    let progress: number
+    if (booking.state === 'completed') {
+        phase = 'completed'; progress = 10_000
+    } else if (booking.state === 'cancelled') {
+        phase = 'cancelled'; progress = 10_000
+    } else if (booking.state === 'dispatched') {
+        progress = 1000 + index
+        if (dispatchState === `${customerStop}_driving`) phase = 'on_the_way'
+        else if (dispatchState === `${customerStop}_at`) phase = 'arrived'
+        else if (index === 0) phase = 'crew_assigned'
+        else phase = 'in_progress'
+    } else {
+        phase = 'scheduled'; progress = 0
+    }
+    const members = booking.crew?.members?.map(member => member.first_name).filter(Boolean) ?? []
+    const proof = new Set<string>()
+    for (const event of booking.dispatch?.events ?? []) for (const url of event.photo_urls ?? []) proof.add(url)
+    return {
+        luggState: booking.state,
+        dispatchState,
+        cancellationType: booking.cancellation_type ?? null,
+        phase,
+        progress,
+        crewName: members.length ? members.join(' & ') : null,
+        crewPhone: booking.crew?.phone_number ?? null,
+        crewEta: booking.crew?.eta ?? null,
+        vehicleType: booking.crew?.vehicle_type ?? null,
+        finalFareCents: Number.isInteger(booking.fare?.total) ? booking.fare!.total : null,
+        proofPhotoUrls: [...proof],
+        orderInTransit: booking.state === 'dispatched' && index >= dispatchIndex('origin_driving'),
+    }
+}
+
+/** Which notice (if any) this phase should trigger. */
+export function noticeForPhase(phase: TripPhase): TripNotice | null {
+    if (phase === 'crew_assigned') return 'crew_assigned'
+    if (phase === 'on_the_way') return 'on_the_way'
+    if (phase === 'completed') return 'completed'
+    if (phase === 'cancelled') return 'cancelled_by_partner'
+    return null
+}

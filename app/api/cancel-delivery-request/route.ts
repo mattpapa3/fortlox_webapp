@@ -42,9 +42,10 @@ export async function POST(request: Request) {
             try {
                 const result = await getLuggRuntime().service.cancelForOrder(orderId, {
                     by: await isAdmin(supabaseAdmin, auth.user!) ? 'staff' : 'customer',
-                    freeCancelHours: Number(process.env.LUGG_FREE_CANCEL_HOURS || 24),
                 })
                 if (result) return NextResponse.json({ success: true, refunded: result.refunded })
+                // A Lugg order with no linked trip is an inconsistency; never fall back to the legacy fee path.
+                return NextResponse.json({ error: 'Please contact Fort Lox to cancel this delivery.' }, { status: 409 })
             } catch (error) {
                 if (error instanceof TripError) return NextResponse.json({ error: error.message }, { status: error.status })
                 throw error

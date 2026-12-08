@@ -59,6 +59,23 @@ export function createSupabaseLuggStore(db: SupabaseClient): LuggStore {
             if (onlyIfStatus) query = query.in('status', onlyIfStatus)
             return one(query.select('*').maybeSingle())
         },
+        updateTripIfNewer(id, patch, progress) {
+            return one(db.from('lugg_trips').update({ ...tripToRow(patch), updated_at: new Date().toISOString() })
+                .eq('id', id).lte('progress', progress).select('*').maybeSingle())
+        },
+        async claimNotice(id, notice) {
+            const current = await one(db.from('lugg_trips').select('*').eq('id', id).maybeSingle())
+            if (!current || current.noticesSent.includes(notice)) return null
+            // Only matches while the notice is still absent, so two callers cannot both claim it.
+            return one(db.from('lugg_trips').update({ notices_sent: [...current.noticesSent, notice], updated_at: new Date().toISOString() })
+                .eq('id', id).not('notices_sent', 'cs', `{${notice}}`).select('*').maybeSingle())
+        },
+        async listTripsToReconcile(limit = 200) {
+            const { data, error } = await db.from('lugg_trips').select('*').in('status', ['booking', 'booked', 'pending_payment'])
+                .order('updated_at', { ascending: true }).limit(limit)
+            if (error) throw new Error(error.message)
+            return (data ?? []).map(rowToTrip)
+        },
         async claimWebhookEvent(eventId) {
             const { error } = await db.from('lugg_webhook_events').insert({ id: eventId })
             if (error?.code === '23505') return false

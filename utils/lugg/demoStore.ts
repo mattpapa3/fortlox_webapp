@@ -61,7 +61,7 @@ function seed(): DemoState {
 
 const ACTIVE_ORDER = (order: DemoOrder) => !['Completed', 'Cancelled'].includes(order.status)
 
-export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 'store.json')) {
+export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 'store.json'), clock: () => Date = () => new Date()) {
     let queue: Promise<unknown> = Promise.resolve()
 
     async function read(): Promise<DemoState> {
@@ -93,7 +93,7 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
     }
 
     const view = <T>(fn: (state: DemoState) => T) => queue.then(async () => fn(await read()))
-    const now = () => new Date().toISOString()
+    const now = () => clock().toISOString()
 
     const store: LuggStore & {
         state(): Promise<DemoState>
@@ -118,6 +118,21 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
             Object.assign(trip, patch, { updatedAt: now() })
             return { ...trip }
         }),
+
+        updateTripIfNewer: (id, patch, progress) => mutate(state => {
+            const trip = state.trips.find(candidate => candidate.id === id)
+            if (!trip || trip.progress > progress) return null
+            Object.assign(trip, patch, { updatedAt: now() })
+            return { ...trip }
+        }),
+        claimNotice: (id, notice) => mutate(state => {
+            const trip = state.trips.find(candidate => candidate.id === id)
+            if (!trip || trip.noticesSent.includes(notice)) return null
+            trip.noticesSent = [...trip.noticesSent, notice]
+            trip.updatedAt = now()
+            return { ...trip }
+        }),
+        listTripsToReconcile: (limit = 200) => view(state => state.trips.filter(trip => ['booking', 'booked', 'pending_payment'].includes(trip.status)).slice(0, limit)),
 
         claimWebhookEvent: eventId => mutate(state => {
             if (state.webhookEvents.includes(eventId)) return false

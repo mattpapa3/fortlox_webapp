@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import LuggTripPlanner from '@/components/lugg/LuggTripPlanner'
 import LuggTripStatus from '@/components/lugg/LuggTripStatus'
 import type { PublicTrip } from '@/components/lugg/luggApi'
+import { abandonReturnedCheckout } from '@/components/lugg/luggApi'
 
 type DemoBox = { box_id: string, size: string, status: string, customer_name: string }
 type DemoMessage = { at: string, channel: string, audience: string, to: string, subject: string, body: string }
@@ -46,7 +47,10 @@ export default function LuggDemoClient() {
             refresh()
             const params = new URLSearchParams(window.location.search)
             if (params.get('lugg_checkout') === 'success') setNotice('Payment authorized. Booking your crew now — your card is charged only once Lugg confirms.')
-            if (params.get('lugg_checkout') === 'cancelled') setNotice('Checkout cancelled. Nothing was charged.')
+            if (params.get('lugg_checkout') === 'cancelled') {
+                setNotice('Checkout cancelled. Nothing was charged.')
+                abandonReturnedCheckout('customer').then(refresh)
+            }
         }, 0)
         const timer = setInterval(refresh, 4000)
         return () => { clearTimeout(first); clearInterval(timer) }

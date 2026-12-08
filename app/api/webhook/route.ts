@@ -8,6 +8,7 @@ import { randomUUID } from 'crypto';
 import { validateBoxCounts } from '@/utils/boxPricing'
 import { findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 import { getLuggRuntime, luggAvailable } from '@/utils/lugg/runtime'
+import { TripError } from '@/utils/lugg/service'
 
 export const dynamic = 'force-dynamic';
 
@@ -126,6 +127,8 @@ export async function POST(request: Request) {
                 if (session.metadata.trip_id && luggAvailable()) await getLuggRuntime().service.finalize(session.metadata.trip_id)
             } catch (err) {
                 console.error('Lugg trip finalization failed:', err)
+                // Business-rule refusal (e.g. amount mismatch): already flagged for staff, retrying won't help.
+                if (err instanceof TripError) return NextResponse.json({ received: true, flagged: true })
                 // Let Stripe retry: forget this event id (finalize is idempotent).
                 await supabaseAdmin.from('processed_webhooks').delete().eq('id', event.id)
                 return NextResponse.json({ error: 'Lugg trip finalization failed' }, { status: 500 })

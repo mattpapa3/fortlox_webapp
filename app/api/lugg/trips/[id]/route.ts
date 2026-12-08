@@ -59,6 +59,10 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
         if (action === 'confirm') {
             return NextResponse.json({ trip: view(await runtime.service.finalize(trip.id), caller) })
         }
+        if (action === 'abandon') {
+            // Customer left checkout: expire the session and free the boxes (books it if it was paid after all).
+            return NextResponse.json({ trip: view((await runtime.service.abandonCheckout(trip.id)) ?? trip, caller) })
+        }
         if (action === 'sync') {
             return NextResponse.json({ trip: view((await runtime.service.sync(trip.id)) ?? trip, caller) })
         }
@@ -66,7 +70,6 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
             if (!trip.orderId) throw new TripError('This trip has no booked order to cancel.', 409)
             const result = await runtime.service.cancelForOrder(trip.orderId, {
                 by: caller.isAdmin ? 'staff' : 'customer',
-                freeCancelHours: Number(process.env.LUGG_FREE_CANCEL_HOURS || 24),
             })
             return NextResponse.json({ trip: result ? view(result.trip, caller) : null, refunded: result?.refunded ?? false })
         }

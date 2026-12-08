@@ -21,6 +21,7 @@ export type LuggConfig = {
     warehouseInstructions: string
     markupPercent: number
     minimumCents: number
+    freeCancelHours: number
     hours: WorkingHours
     isSandbox: boolean
     /** Sandbox-only: ask Lugg to simulate a crew (test_specifications.mode = auto). */
@@ -65,6 +66,14 @@ export function isSandboxUrl(url: string) {
     }
 }
 
+/**
+ * True once the Lugg migration is applied (orders.fulfillment_provider exists). Stays true even if
+ * delivery is switched off later, so existing Lugg orders keep their protections.
+ */
+export function isLuggSchemaReady(env: Env = process.env) {
+    return env.LUGG_MIGRATION_APPLIED === 'true' || isDeliveryEnabled(env)
+}
+
 /** True when Fort Lox delivery/pickup (powered by Lugg) is switched on. Off = today's behaviour. */
 export function isDeliveryEnabled(env: Env = process.env) {
     return env.FORTLOX_DELIVERY_ENABLED === 'true'
@@ -107,6 +116,7 @@ export function getLuggConfig(env: Env = process.env): LuggConfig {
         warehouseInstructions: env.LUGG_WAREHOUSE_INSTRUCTIONS || 'Fort Lox Storage, Unit 5-A. Call the customer contact on arrival.',
         markupPercent: numberFrom(env.LUGG_MARKUP_PERCENT, 20, { min: 0, max: 500 }),
         minimumCents: Math.round(numberFrom(env.LUGG_MINIMUM_PRICE_CENTS, 2500, { min: 0, max: 1_000_000 })),
+        freeCancelHours: numberFrom(env.LUGG_FREE_CANCEL_HOURS, 24, { min: 0, max: 24 * 30 }),
         hours: {
             timeZone: env.LUGG_WORKING_TIMEZONE || 'America/New_York',
             days: parseWorkingDays(env.LUGG_WORKING_DAYS),

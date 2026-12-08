@@ -10,6 +10,7 @@ import Navbar from '@/components/Navbar'
 import schedulingStyles from '@/components/MobileScheduling.module.css'
 import LuggTripPlanner from '@/components/lugg/LuggTripPlanner'
 import LuggTripStatus from '@/components/lugg/LuggTripStatus'
+import { abandonReturnedCheckout } from '@/components/lugg/luggApi'
 
 // Fort Lox delivery/pickup powered by Lugg. Off = today's self-service-only behaviour.
 const DELIVERY_ENABLED = process.env.NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED === 'true'
@@ -57,7 +58,10 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [returnedTripId, setReturnedTripId] = useState<string | null>(null)
     useEffect(() => {
         if (!DELIVERY_ENABLED) return
-        const timer = setTimeout(() => setReturnedTripId(new URLSearchParams(window.location.search).get('lugg_trip')), 0)
+        const timer = setTimeout(() => {
+            setReturnedTripId(new URLSearchParams(window.location.search).get('lugg_trip'))
+            if (DELIVERY_ENABLED) abandonReturnedCheckout()
+        }, 0)
         return () => clearTimeout(timer)
     }, [])
     const [scheduledDate, setScheduledDate] = useState('')

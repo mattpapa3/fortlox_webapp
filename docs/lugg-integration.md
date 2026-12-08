@@ -29,9 +29,11 @@ migration is written but **not applied**.
      the existing calendar and dashboards;
    - **capture** the payment, then send the "booked" notice.
 
-   If Lugg refuses (window taken, outside area), the **hold is released** and the customer is
-   told they were not charged. A network error while booking leaves the hold in place and
-   flags staff instead of risking a double booking.
+   If Lugg refuses (a 4xx such as window taken or outside area), the **hold is released** and the
+   customer is told they were not charged. A network error, timeout, 429 or Lugg 5xx means the
+   booking may or may not exist, so the hold stays in place and staff are flagged instead.
+   Each step's result (Lugg booking id, order id) is saved as soon as it exists. If cleanup
+   (cancelling the Lugg job) fails, the trip is flagged for staff.
 4. **Updates**: Lugg webhooks (`POST /api/lugg/webhook`, Svix-signed) or polling
    (`GET /api/lugg/trips/{id}?sync=1`) feed `applyBooking`:
    - crew driving: the order moves to `In Transit`, with notices for crew assigned and on the way;
@@ -40,7 +42,13 @@ migration is written but **not applied**.
      order is **flagged for staff review** (a final fare above the customer price is called out);
    - `booking.cancelled` by Lugg: flagged for staff, and the customer is told we'll reschedule.
 
-   Out-of-order webhooks are ignored using a monotonic progress number.
+   Out-of-order webhooks are ignored using a monotonic progress number, enforced in the database
+   write itself. Updates that arrive mid-booking are caught up right after booking, and each
+   customer notice is claimed atomically so it is sent once.
+6. **Reconcile** (`GET /api/cron/lugg-reconcile`, `CRON_SECRET`, every ~5 minutes): finishes
+   paid checkouts nobody returned from, expires abandoned ones (freeing the boxes), flags trips
+   stuck mid-booking for more than 10 minutes, and polls Lugg for booked trips in case a
+   webhook was missed. A customer who backs out of checkout triggers the same expiry at once.
 5. **Cancel** (customer or staff, via the existing cancel button or `POST /api/lugg/trips/{id}`
    with `{action:'cancel'}`): allowed until the crew is on the way.
    - It cancels the Lugg booking.
@@ -70,14 +78,16 @@ still call or text the customer from a masked number on the day; the "crew assig
 | `supabase/migrations/202612070001_lugg_integration.sql` | **Not applied.** `lugg_trips`, `lugg_webhook_events`, order columns |
 | `scripts/lugg-replay-webhook.mjs` | Sign and replay a sandbox booking as a webhook to localhost |
 | `scripts/lugg-webhooks.mjs` | List or register Lugg webhook endpoints |
-| `tests/lugg.test.cjs` | 41 tests |
+| `app/api/cron/lugg-reconcile` | Reconcile job (see step 6) |
+| `tests/lugg.test.cjs` | 53 tests |
 
 Existing code touched, all inert while the flag is off:
 - `completeOrder.ts`: adds the partner-proof option.
 - `missedAppointments.ts`: never auto-cancels Lugg trips.
 - `editOrder.ts`: blocks editing Lugg trips, and blocks switching to Fort Lox while delivery is on.
 - `app/api/request/route.ts`: Fort Lox requests go through `/api/lugg` while delivery is on.
-- `cancel-delivery-request`: cancels Lugg trips through the service.
+- `cancel-delivery-request`: cancels Lugg trips through the service, and never falls back to the legacy fee path.
+- `cancel-order`: refuses Lugg orders (409).
 - `webhook` (Stripe): handles `lugg_trip` checkouts and `checkout.session.expired`.
 - `mobilePush.ts`: adds `notifyUsers`.
 - `CustomerDashboard.tsx` and the admin order page: flag-gated UI.
@@ -103,7 +113,8 @@ flag-gated toggle in `app/(customer)/requests.tsx`.
 | `LUGG_WORKING_DAYS` | 1,2,3,4,5 | ISO weekdays |
 | `LUGG_WORKING_HOURS_START` / `_END` | 09:00 / 17:00 | |
 | `LUGG_WORKING_TIMEZONE` | America/New_York | |
-| `LUGG_FREE_CANCEL_HOURS` | 24 | |
+| `LUGG_FREE_CANCEL_HOURS` | 24 | Invalid values fail loudly |
+| `LUGG_MIGRATION_APPLIED` | off | Set `true` once the migration is applied. Keeps Lugg orders safe from the missed-appointment cron even if delivery is later switched off |
 | `LUGG_SIMULATE_CREW` | true in sandbox | Ignored in production |
 | `LUGG_DEMO_MODE` | off | Local only. Refuses to turn on in production, on Vercel, with production Lugg keys or live Stripe keys |
 
@@ -130,12 +141,14 @@ open http://localhost:3001/lugg-demo/admin   # staff view
 2. Vercel env:
    - production `LUGG_*` keys and `LUGG_QUOTE_SIGNING_SECRET`;
    - leave the three `*_DELIVERY_ENABLED` flags off at first.
-3. Stripe dashboard: add `checkout.session.expired` to the webhook's events. `checkout.session.completed`
+3. Add the cron `/api/cron/lugg-reconcile` every 5 minutes, wherever the existing crons are
+   scheduled. Set `LUGG_MIGRATION_APPLIED=true`.
+4. Stripe dashboard: add `checkout.session.expired` to the webhook's events. `checkout.session.completed`
    is already sent.
-4. Deploy. Then register the webhook:
+5. Deploy. Then register the webhook:
    `LUGG_API_URL=https://api.lugg.com node scripts/lugg-webhooks.mjs create https://fortloxstorage.com/api/lugg/webhook --production`.
    Put the printed secret in `LUGG_WEBHOOK_SECRET` and redeploy.
-5. Do one real low-value trip with staff watching. Then turn the flags on and ship an app build
+6. Do one real low-value trip with staff watching. Then turn the flags on and ship an app build
    with `EXPO_PUBLIC_FORTLOX_DELIVERY_ENABLED=true`.
 
 ## Not in this version

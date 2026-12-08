@@ -85,6 +85,12 @@ export interface LuggStore {
     listTrips(limit?: number): Promise<LuggTrip[]>
     /** Compare-and-set: applies only when the trip's status is one of `onlyIfStatus` (if given). */
     updateTrip(id: string, patch: Partial<LuggTrip>, onlyIfStatus?: TripStatus[]): Promise<LuggTrip | null>
+    /** Applies a Lugg snapshot only if it is not older than what is stored (progress <= given). */
+    updateTripIfNewer(id: string, patch: Partial<LuggTrip>, progress: number): Promise<LuggTrip | null>
+    /** Atomically records that a customer notice was sent. Returns the trip only for the first caller. */
+    claimNotice(id: string, notice: LuggTrip['noticesSent'][number]): Promise<LuggTrip | null>
+    /** Trips the reconcile job looks at: stuck mid-booking, or booked and waiting on Lugg updates. */
+    listTripsToReconcile(limit?: number): Promise<LuggTrip[]>
     // Webhook idempotency
     claimWebhookEvent(eventId: string): Promise<boolean>
     releaseWebhookEvent(eventId: string): Promise<void>

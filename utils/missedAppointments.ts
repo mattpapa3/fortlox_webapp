@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type Stripe from 'stripe'
 import { getEasternClock } from './time'
-import { isDeliveryEnabled } from './lugg/config'
+import { isLuggSchemaReady } from './lugg/config'
 import { notifyMissedAppointment } from './appointmentEmails'
 import { getAppointmentDetails, type AppointmentOrder } from './appointmentEmailTemplates'
 import { BOX_SIZES, countBoxesBySize } from './boxSizes'
@@ -9,8 +9,9 @@ import { buildBoxItemUpdates, getBoxPriceItems } from './boxPricing'
 
 type Order = AppointmentOrder & { order_id: string; user_id: string; status: string }
 
-// fulfillment_provider exists only after the Lugg migration, which ships with the delivery flag.
-const ORDER_COLUMNS = (): string => 'order_id, user_id, type, transport_method, scheduled_date, scheduled_time, status' + (isDeliveryEnabled() ? ', fulfillment_provider' : '')
+// fulfillment_provider exists only after the Lugg migration. Keyed on LUGG_MIGRATION_APPLIED (not the
+// delivery flag) so switching delivery off never exposes existing paid Lugg orders to auto-cancel.
+const ORDER_COLUMNS = (): string => 'order_id, user_id, type, transport_method, scheduled_date, scheduled_time, status' + (isLuggSchemaReady() ? ', fulfillment_provider' : '')
 
 export function withinMissedAppointmentHours(now: Date) {
     const { time } = getEasternClock(now)

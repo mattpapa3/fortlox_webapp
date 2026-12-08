@@ -279,7 +279,9 @@ function harness({ addOn = false, now = new Date('2026-12-07T15:00:00Z') } = {})
     const { createDemoStore, DEMO_CUSTOMER_ID } = load(lugg('demoStore'));
     const { createLuggService, TripError } = load(lugg('service'));
     const { LuggApiError } = load(lugg('client'));
-    const store = createDemoStore(path.join(dir, 'store.json'));
+    const storeFile = path.join(dir, 'store.json');
+    let clock = now;
+    const store = createDemoStore(storeFile, () => clock);
     const calls = { bookings: [], cancels: [], captures: [], releases: [], refunds: [], notices: [], staff: [], checkouts: [] };
     let bookingSeq = 0;
     const fakeLugg = {
@@ -293,7 +295,8 @@ function harness({ addOn = false, now = new Date('2026-12-07T15:00:00Z') } = {})
             if (fakeLugg.failNext) { const f = fakeLugg.failNext; fakeLugg.failNext = null; throw f; }
             return { id: `bk${++bookingSeq}`, hid: `HID${bookingSeq}`, state: 'created', dispatch_state: 'origin_pending', share_url: 'https://lugg.com/track/secret' };
         },
-        getBooking: async id => ({ id, state: 'created' }),
+        getBooking: async id => fakeLugg.remote[id] ?? ({ id, state: 'created' }),
+        remote: {},
         cancelBooking: async id => { calls.cancels.push(id); if (fakeLugg.cancelFails) throw new LuggApiError('no', 409); return { id, state: 'cancelled' }; },
         failNext: null, cancelFails: false,
     };
@@ -312,9 +315,8 @@ function harness({ addOn = false, now = new Date('2026-12-07T15:00:00Z') } = {})
         staff: async subject => { calls.staff.push(subject); },
     };
     const config = load(lugg('config')).getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 'secret' });
-    let clock = now;
     let ids = 0;
-    const service = createLuggService({ store, lugg: fakeLugg, payments, notifier, config, now: () => clock, newId: () => `trip-${++ids}` });
+    const service = createLuggService({ store, lugg: fakeLugg, payments, notifier, config, now: () => clock, newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}` });
     const setup = async () => { if (addOn) await store.setAddOn(true); };
     const address = { street: '2000 NE 15th St', city: 'Fort Lauderdale', state: 'FL', zip: '33304' };
     const urls = { successUrl: id => `https://site/ok?trip=${id}`, cancelUrl: id => `https://site/no?trip=${id}` };
@@ -322,7 +324,7 @@ function harness({ addOn = false, now = new Date('2026-12-07T15:00:00Z') } = {})
         const q = await service.quote({ userId: DEMO_CUSTOMER_ID, orderType, boxIds, address });
         return { q, started: await service.start({ userId: DEMO_CUSTOMER_ID, quoteToken: q.quoteToken, windowId: q.windows[0].id, ...urls }) };
     };
-    return { store, service, calls, fakeLugg, payments, hold, setup, book, address, urls, TripError, LuggApiError, DEMO_CUSTOMER_ID, setClock: d => { clock = d; } };
+    return { store, storeFile, service, calls, fakeLugg, payments, hold, setup, book, address, urls, TripError, LuggApiError, DEMO_CUSTOMER_ID, setClock: d => { clock = d; } };
 }
 
 describe('Lugg service', () => {
@@ -579,5 +581,122 @@ describe('existing flows stay safe', () => {
         await assert.rejects(completeOrder(make({ ...lugg, fulfillment_provider: null }), 'o', undefined, { partnerProofPhotoUrls: [] }), /not ready/);
         assert.equal(canCompleteOrder({ status: 'Scheduled', transport_method: 'Fort Lox' }), false);
         assert.equal(canCompleteOrder({ status: 'Scheduled', transport_method: 'Fort Lox' }, true), true);
+    });
+});
+
+describe('review fixes', () => {
+    test('Lugg 5xx or 429 while booking = outcome unknown: hold kept, staff flagged, not released', async () => {
+        for (const status of [502, 504, 429]) {
+            const h = harness(); await h.setup();
+            const { started } = await h.book();
+            h.fakeLugg.failNext = new h.LuggApiError('upstream', status);
+            const trip = await h.service.finalize(started.trip.id);
+            assert.equal(trip.status, 'booking', `status ${status}`);
+            assert.equal(trip.needsReview, true);
+            assert.equal(h.calls.releases.length, 0, 'hold not released');
+            assert.deepEqual(h.calls.staff, ['Lugg booking needs attention']);
+        }
+    });
+    test('order id is saved as soon as the order exists (capture failure keeps the link)', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.payments.captureFails = true;
+        const trip = await h.service.finalize(started.trip.id);
+        assert.ok(trip.orderId, 'trip still points at its (cancelled) order');
+        assert.equal(trip.paymentStatus, 'released', 'failed capture -> hold released');
+    });
+    test('failed cleanup cancel flags staff instead of claiming all is well', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.payments.captureFails = true;
+        h.fakeLugg.cancelFails = true;
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'failed');
+        assert.equal(trip.needsReview, true);
+        assert.match(trip.reviewReason, /could not be cancelled automatically/);
+        assert.ok(h.calls.staff.includes('Cancel a Lugg booking by hand'));
+    });
+    test('completion that landed mid-booking is caught up right after booking', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        // Lugg (sandbox auto mode) finishes before finalize records the order.
+        h.fakeLugg.remote.bk1 = { id: 'bk1', state: 'completed', dispatch_state: 'destination_done', dispatch: { events: [{ state: 'destination_done', route_position: 1, triggered_at: 'x', photo_urls: ['https://proof/1.jpg'] }] } };
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'completed');
+        assert.equal((await h.store.state()).orders[0].status, 'Completed');
+    });
+    test('an older snapshot never overwrites a newer one (conditional write)', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        await h.service.applyBooking({ id: 'bk1', state: 'dispatched', dispatch_state: 'origin_driving' });
+        const before = (await h.store.getTrip(booked.id)).progress;
+        assert.equal(await h.store.updateTripIfNewer(booked.id, { phase: 'scheduled', progress: 0 }, 0), null);
+        assert.equal((await h.store.getTrip(booked.id)).progress, before);
+    });
+    test('non-UUID order_number on a foreign booking is ignored, not a crash', async () => {
+        const h = harness(); await h.setup();
+        const result = await h.service.applyBooking({ id: 'foreign', state: 'created', order_number: 'PO-1234' });
+        assert.equal(result.reason, 'unknown booking');
+    });
+    test('notices are claimed atomically: concurrent updates send each one once', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        await h.service.finalize(started.trip.id);
+        const snap = { id: 'bk1', state: 'dispatched', dispatch_state: 'origin_driving' };
+        await Promise.all([h.service.applyBooking(snap), h.service.applyBooking(snap), h.service.applyBooking(snap)]);
+        assert.equal(h.calls.notices.filter(n => n === 'on_the_way').length, 1);
+    });
+    test('abandoned checkout frees the boxes at once; a paid-after-all checkout is booked instead', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        h.hold.intentStatus = 'requires_payment_method';
+        const gone = await h.service.abandonCheckout(started.trip.id);
+        assert.equal(gone.status, 'failed');
+        const again = await h.book(); // same box, no "already being booked"
+        h.hold.intentStatus = 'requires_capture';
+        assert.equal((await h.service.abandonCheckout(again.started.trip.id)).status, 'booked');
+    });
+    test('reconcile: finishes paid checkouts, expires old ones, flags stuck bookings once, syncs booked', async () => {
+        const h = harness(); await h.setup();
+        const paid = await h.book(['demo-box-1']);
+        h.hold.intentStatus = 'requires_capture';
+        let r = await h.service.reconcile();
+        assert.equal(r.finalized, 1, JSON.stringify(r));
+        assert.equal((await h.store.getTrip(paid.started.trip.id)).status, 'booked');
+
+        const stuck = await h.book(['demo-box-2']);
+        h.fakeLugg.failNext = new TypeError('fetch failed');
+        await h.service.finalize(stuck.started.trip.id); // left in 'booking', already flagged
+        await h.store.updateTrip(stuck.started.trip.id, { needsReview: false });
+        h.setClock(new Date('2026-12-07T15:30:00Z'));
+        h.calls.staff.length = 0;
+        r = await h.service.reconcile();
+        assert.equal(r.flagged, 1);
+        assert.ok(r.synced >= 1);
+        assert.deepEqual(h.calls.staff, ['Lugg trip stuck mid-booking']);
+        r = await h.service.reconcile();
+        assert.equal(r.flagged, 0, 'flags once');
+    });
+    test('empty inventory boxes can be delivered (matches the dashboard)', async () => {
+        const h = harness(); await h.setup();
+        await h.store.setAddOn(false); // writes the seeded file
+        const raw = JSON.parse(fs.readFileSync(h.storeFile, 'utf8'));
+        raw.boxes.find(b => b.box_id === 'demo-box-3').status = 'Empty_Inventory';
+        fs.writeFileSync(h.storeFile, JSON.stringify(raw));
+        const q = await h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Customer Retrieval', boxIds: ['demo-box-3'], address: h.address });
+        assert.equal(q.boxCount, 1);
+    });
+    test('free-cancel hours come from config; a bad value fails loudly instead of silently disabling refunds', () => {
+        const { getLuggConfig } = load(lugg('config'));
+        assert.equal(getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 's' }).freeCancelHours, 24);
+        assert.equal(getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 's', LUGG_FREE_CANCEL_HOURS: '48' }).freeCancelHours, 48);
+        assert.throws(() => getLuggConfig({ LUGG_CLIENT_ID: 'id', LUGG_CLIENT_SECRET: 's', LUGG_FREE_CANCEL_HOURS: 'abc' }), /Invalid Lugg setting/);
+    });
+    test('missed-appointment protection survives switching delivery off once the migration is applied', () => {
+        const { isLuggSchemaReady } = load(lugg('config'));
+        assert.equal(isLuggSchemaReady({}), false);
+        assert.equal(isLuggSchemaReady({ LUGG_MIGRATION_APPLIED: 'true' }), true);
+        assert.equal(isLuggSchemaReady({ FORTLOX_DELIVERY_ENABLED: 'true' }), true);
     });
 });

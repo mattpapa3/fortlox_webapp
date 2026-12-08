@@ -78,3 +78,15 @@ export function formatWindow(startAt: string, endAt: string) {
     const time = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)).replace(':00', '')
     return `${day}, ${time(startAt)} – ${time(endAt)}`
 }
+
+/** After Stripe sends the customer back via "cancel", expire that checkout so the boxes free up right away. */
+export async function abandonReturnedCheckout(demoRole?: DemoRole) {
+    const params = new URLSearchParams(window.location.search)
+    const tripId = params.get('lugg_trip')
+    if (!tripId || params.get('lugg_checkout') !== 'cancelled') return
+    try {
+        await luggFetch(`/api/lugg/trips/${encodeURIComponent(tripId)}`, { method: 'POST', body: JSON.stringify({ action: 'abandon' }), demoRole })
+    } catch {
+        // Best effort; the reconcile job expires it anyway.
+    }
+}

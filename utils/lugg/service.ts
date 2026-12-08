@@ -34,14 +34,15 @@ export class TripError extends Error {
     }
 }
 
-const ELIGIBLE_BOX_STATUS: Record<LuggOrderType, string> = {
-    'Fort Lox Retrieval': 'With Customer', // pick boxes up from the customer
-    'Customer Retrieval': 'In Storage',    // bring stored boxes back
+const ELIGIBLE_BOX_STATUS: Record<LuggOrderType, string[]> = {
+    'Fort Lox Retrieval': ['With Customer'],                  // pick boxes up from the customer
+    'Customer Retrieval': ['In Storage', 'Empty_Inventory'],  // bring stored (or empty) boxes back; matches the dashboard
 }
+const RECONCILE_STUCK_MINUTES = 10
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const MIN_LEAD_MINUTES = 120
 const BOOKING_HORIZON_DAYS = 21
-const FREE_CANCEL_HOURS_DEFAULT = 24
 
 export function createLuggService(deps: LuggServiceDeps) {
     const { store, lugg, payments, notifier, config } = deps
@@ -57,7 +58,7 @@ export function createLuggService(deps: LuggServiceDeps) {
         if (unique.length > 40) throw new TripError('Please book at most 40 boxes per trip.')
         const boxes = await store.getCustomerBoxes(userId, unique)
         if (boxes.length !== unique.length) throw new TripError('The selected boxes do not belong to this customer.', 403)
-        const wrong = boxes.filter(box => box.status !== ELIGIBLE_BOX_STATUS[orderType])
+        const wrong = boxes.filter(box => !ELIGIBLE_BOX_STATUS[orderType].includes(box.status))
         if (wrong.length) {
             throw new TripError(orderType === 'Fort Lox Retrieval'
                 ? 'Only boxes you have at home can be picked up.'
@@ -217,19 +218,21 @@ export function createLuggService(deps: LuggServiceDeps) {
         try {
             booking = await createBooking(claimed, customer)
         } catch (error) {
-            if (error instanceof LuggApiError) {
+            const outcomeKnown = error instanceof LuggApiError && error.status < 500 && error.status !== 429 && error.status !== 0
+            if (outcomeKnown) {
                 console.error('[lugg] booking refused', describeError(error))
                 return await fail(customerMessageForLuggError(error), true)
             }
-            // Network error/timeout: Lugg may or may not have created the booking. Keep the
-            // hold, flag for staff instead of risking a double booking or a lost one.
+            // Network error, timeout, 429 or Lugg 5xx: Lugg may or may not have created the booking.
+            // Keep the hold and flag staff instead of risking a double booking or a lost one.
             console.error('[lugg] booking outcome unknown', describeError(error))
-            const flagged = await store.updateTrip(claimed.id, { needsReview: true, reviewReason: 'Lugg booking outcome unknown (network error). Check Lugg before retrying.' })
-            await notifier.staff('Lugg booking needs attention', `Trip ${claimed.id}: the Lugg booking request failed with a network error. The card hold is still in place.`, flagged ?? claimed)
+            const flagged = await store.updateTrip(claimed.id, { needsReview: true, reviewReason: 'Lugg booking outcome unknown (network or Lugg server error). Check Lugg for this trip id before retrying or releasing the hold.' })
+            await notifier.staff('Lugg booking needs attention', `Trip ${claimed.id}: the Lugg booking request failed without a clear answer. The card hold is still in place.`, flagged ?? claimed)
             return flagged ?? claimed
         }
         const summary = summarizeBooking(booking, claimed.direction)
-        await store.updateTrip(claimed.id, { luggBookingId: booking.id, luggHid: booking.hid ?? null, ...summaryPatch(summary) })
+        await store.updateTrip(claimed.id, { luggBookingId: booking.id, luggHid: booking.hid ?? null })
+        await store.updateTripIfNewer(claimed.id, summaryPatch(summary), summary.progress)
 
         // 2. Create the Fort Lox order (shows on the existing calendar/dashboards).
         let orderId: string
@@ -241,9 +244,10 @@ export function createLuggService(deps: LuggServiceDeps) {
             })
         } catch (error) {
             console.error('[lugg] order creation failed after booking', describeError(error))
-            await cancelLuggQuietly(booking.id)
-            return await fail('We could not save your request. You were not charged.', true)
+            const cancelled = await cancelLuggQuietly(claimed.id, booking.id)
+            return await fail(cancelled ? 'We could not save your request. You were not charged.' : 'We could not save your request. Our team has been notified.', true)
         }
+        await store.updateTrip(claimed.id, { orderId })
 
         // 3. Capture the payment now that a crew is booked.
         let paymentStatus: LuggTrip['paymentStatus'] = 'none'
@@ -253,15 +257,17 @@ export function createLuggService(deps: LuggServiceDeps) {
                 paymentStatus = 'captured'
             } catch (error) {
                 console.error('[lugg] capture failed', describeError(error))
-                await cancelLuggQuietly(booking.id)
+                await cancelLuggQuietly(claimed.id, booking.id)
                 await store.setOrderStatus(orderId, 'Cancelled', ['Scheduled'])
-                await store.updateTrip(claimed.id, { orderId, paymentStatus: 'capture_failed' })
+                await store.updateTrip(claimed.id, { paymentStatus: 'capture_failed' })
                 return await fail('Your card could not be charged, so the booking was cancelled.', true)
             }
         }
 
         const booked = (await store.updateTrip(claimed.id, { status: 'booked', orderId, paymentStatus }))!
         await sendNotice(booked, 'booked', customer)
+        // Webhooks that arrived while we were mid-booking were recorded but not acted on: catch up now.
+        try { await sync(booked.id) } catch (error) { console.error('[lugg] post-booking sync failed', describeError(error)) }
         return (await store.getTrip(booked.id)) ?? booked
     }
 
@@ -294,14 +300,21 @@ export function createLuggService(deps: LuggServiceDeps) {
         }
     }
 
-    async function cancelLuggQuietly(bookingId: string) {
-        try { await lugg.cancelBooking(bookingId, 'other') } catch (error) { console.error('[lugg] cancel after failure did not succeed', describeError(error)) }
+    /** Cancels a Lugg booking we can't honour. If Lugg refuses, staff must cancel it by hand. */
+    async function cancelLuggQuietly(tripId: string, bookingId: string) {
+        try { await lugg.cancelBooking(bookingId, 'other'); return true } catch (error) {
+            console.error('[lugg] cancel after failure did not succeed', describeError(error))
+            const flagged = await store.updateTrip(tripId, { needsReview: true, reviewReason: `Lugg booking ${bookingId} could not be cancelled automatically. Cancel it in Lugg so the crew does not show up.` })
+            if (flagged) await notifier.staff('Cancel a Lugg booking by hand', `Trip ${tripId}: Lugg booking ${bookingId} must be cancelled manually.`, flagged)
+            return false
+        }
     }
 
     async function sendNotice(trip: LuggTrip, notice: TripNotice, customer?: Awaited<ReturnType<LuggStore['getCustomer']>>) {
         if (trip.noticesSent.includes(notice)) return
-        const updated = await store.updateTrip(trip.id, { noticesSent: [...trip.noticesSent, notice] })
-        await notifier.customer(notice, updated ?? trip, customer ?? await store.getCustomer(trip.userId))
+        const claimed = await store.claimNotice(trip.id, notice)
+        if (!claimed) return // someone else sent it
+        await notifier.customer(notice, claimed, customer ?? await store.getCustomer(trip.userId))
     }
 
     // ---------------------------------------------------------------- booking updates (webhooks + polling)
@@ -311,7 +324,7 @@ export function createLuggService(deps: LuggServiceDeps) {
         if (!trip) {
             // A webhook can beat us saving the booking id; match on our own reference.
             const ref = typeof booking.metadata?.fortlox_trip_id === 'string' ? booking.metadata.fortlox_trip_id : booking.order_number
-            const candidate = ref ? await store.getTrip(ref) : null
+            const candidate = typeof ref === 'string' && UUID_RE.test(ref) ? await store.getTrip(ref) : null
             if (candidate && (!candidate.luggBookingId || candidate.luggBookingId === booking.id)) trip = candidate
         }
         if (!trip) return { applied: false, tripId: null, reason: 'unknown booking' }
@@ -320,7 +333,9 @@ export function createLuggService(deps: LuggServiceDeps) {
         const stale = summary.progress < trip.progress
         if (stale) return { applied: false, tripId: trip.id, reason: 'stale' }
 
-        let current = (await store.updateTrip(trip.id, { luggBookingId: booking.id, luggHid: booking.hid ?? trip.luggHid, ...summaryPatch(summary) })) ?? trip
+        const written = await store.updateTripIfNewer(trip.id, { luggBookingId: booking.id, luggHid: booking.hid ?? trip.luggHid, ...summaryPatch(summary) }, summary.progress)
+        if (!written) return { applied: false, tripId: trip.id, reason: 'stale' } // a newer snapshot landed first
+        let current = written
         // Still mid-finalize (or failed): record Lugg's view but leave orders and payment alone.
         if (!['booked', 'completed', 'cancelled'].includes(current.status) || !current.orderId) return { applied: true, tripId: current.id, reason: 'not booked yet' }
 
@@ -369,7 +384,7 @@ export function createLuggService(deps: LuggServiceDeps) {
      * when cancelled at least LUGG_FREE_CANCEL_HOURS before the window (default 24), otherwise
      * keeps the charge (Fort Lox may still be billed by Lugg). Returns null if the order is not a Lugg trip.
      */
-    async function cancelForOrder(orderId: string, { by, freeCancelHours = FREE_CANCEL_HOURS_DEFAULT }: { by: 'customer' | 'staff', freeCancelHours?: number }) {
+    async function cancelForOrder(orderId: string, { by, freeCancelHours = config.freeCancelHours ?? 24 }: { by: 'customer' | 'staff', freeCancelHours?: number }) {
         const trip = await store.findTripByOrderId(orderId)
         if (!trip) return null
         if (trip.status !== 'booked') throw new TripError('This delivery can no longer be cancelled.', 409)
@@ -408,7 +423,53 @@ export function createLuggService(deps: LuggServiceDeps) {
         return store.updateTrip(tripId, { status: 'failed', failureReason: 'Checkout expired before payment.', paymentStatus: 'released' }, ['pending_payment'])
     }
 
-    return { quote, start, finalize, applyBooking, sync, cancelForOrder, markReviewed, expireCheckout }
+    /**
+     * Customer backed out of checkout. Expires the Stripe session so it can't be paid later,
+     * frees the boxes, and leaves the trip alone if payment did in fact go through.
+     */
+    async function abandonCheckout(tripId: string) {
+        const trip = await store.getTrip(tripId)
+        if (!trip || trip.status !== 'pending_payment') return trip
+        if (trip.stripeSessionId) {
+            try { await payments.expireSession(trip.stripeSessionId) } catch (error) {
+                console.error('[lugg] could not expire checkout', describeError(error))
+            }
+            const settled = await finalize(trip.id).catch(() => null) // paid after all? book it
+            if (settled && settled.status !== 'pending_payment') return settled
+        }
+        return (await expireCheckout(trip.id)) ?? (await store.getTrip(trip.id))
+    }
+
+    /**
+     * Run every few minutes (cron). Finishes paid checkouts nobody returned from, expires old
+     * ones, flags trips stuck mid-booking, and polls Lugg for booked trips in case a webhook was missed.
+     */
+    async function reconcile() {
+        const result = { finalized: 0, expired: 0, flagged: 0, synced: 0, errors: 0 }
+        const nowMs = now().getTime()
+        for (const trip of await store.listTripsToReconcile()) {
+            try {
+                const ageMinutes = (nowMs - Date.parse(trip.updatedAt)) / 60000
+                if (trip.status === 'pending_payment') {
+                    const after = await finalize(trip.id)
+                    if (after.status !== 'pending_payment') result.finalized++
+                    else if ((nowMs - Date.parse(trip.createdAt)) / 60000 > 40) { await abandonCheckout(trip.id); result.expired++ }
+                } else if (trip.status === 'booking' && ageMinutes > RECONCILE_STUCK_MINUTES && !trip.needsReview) {
+                    const reason = `Stuck while booking for ${Math.round(ageMinutes)} minutes. Lugg booking: ${trip.luggBookingId ?? 'none recorded'}; order: ${trip.orderId ?? 'none'}; payment: ${trip.paymentStatus}. Check Lugg and Stripe, then finish or release by hand.`
+                    const flagged = await store.updateTrip(trip.id, { needsReview: true, reviewReason: reason }, ['booking'])
+                    if (flagged) { await notifier.staff('Lugg trip stuck mid-booking', `Trip ${trip.id}: ${reason}`, flagged); result.flagged++ }
+                } else if (trip.status === 'booked' && trip.luggBookingId) {
+                    await sync(trip.id); result.synced++
+                }
+            } catch (error) {
+                result.errors++
+                console.error('[lugg] reconcile failed for trip', trip.id, describeError(error))
+            }
+        }
+        return result
+    }
+
+    return { quote, start, finalize, applyBooking, sync, cancelForOrder, markReviewed, expireCheckout, abandonCheckout, reconcile }
 }
 
 export type LuggService = ReturnType<typeof createLuggService>

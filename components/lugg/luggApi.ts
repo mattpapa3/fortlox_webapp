@@ -105,7 +105,7 @@ export function formatEta(iso: string | null) {
 export function formatWindow(startAt: string, endAt: string) {
     const day = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(startAt))
     const time = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)).replace(':00', '')
-    return `${day}, ${time(startAt)} – ${time(endAt)}`
+    return `${day}, ${time(startAt)} to ${time(endAt)}`
 }
 
 /** After Stripe sends the customer back via "cancel", expire that checkout so the boxes free up right away. */

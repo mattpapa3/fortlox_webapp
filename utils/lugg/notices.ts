@@ -15,6 +15,9 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': 
 export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 'America/New_York'): NoticeCopy {
     const what = trip.direction === 'to_storage' ? 'pickup' : 'delivery'
     const boxes = `${trip.boxIds.length} box${trip.boxIds.length === 1 ? '' : 'es'}`
+    const was = trip.boxIds.length === 1 ? 'was' : 'were'
+    const isAre = trip.boxIds.length === 1 ? 'is' : 'are'
+    const one = trip.boxIds.length === 1
     const when = formatWindowLabel(trip.windowStart, trip.windowEnd, timeZone)
     const crew = trip.crewName ? `${trip.crewName}, your delivery crew,` : 'Your delivery crew'
     const eta = trip.crewEta ? ` (about ${new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(trip.crewEta))})` : ''
@@ -44,13 +47,13 @@ export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 
             }
         case 'completed':
             return {
-                subject: trip.direction === 'to_storage' ? 'Your boxes are safely in Fort Lox storage' : 'Your Fort Lox boxes were delivered',
+                subject: trip.direction === 'to_storage' ? (one ? 'Your box is safely in Fort Lox storage' : 'Your boxes are safely in Fort Lox storage') : (one ? 'Your Fort Lox box was delivered' : 'Your Fort Lox boxes were delivered'),
                 text: trip.direction === 'to_storage'
-                    ? `Your ${boxes} were picked up and are on their way into storage. You can see them in your Fort Lox account.`
-                    : `Your ${boxes} were delivered. Thanks for using Fort Lox!`,
+                    ? `Your ${boxes} ${was} picked up and ${isAre} on ${one ? 'its' : 'their'} way into storage. You can see ${one ? 'it' : 'them'} in your Fort Lox account.`
+                    : `Your ${boxes} ${was} delivered. Thanks for using Fort Lox!`,
                 pushTitle: trip.direction === 'to_storage' ? 'Pickup complete' : 'Delivery complete',
-                pushBody: trip.direction === 'to_storage' ? `Your ${boxes} are headed into storage.` : `Your ${boxes} were delivered.`,
-                sms: trip.direction === 'to_storage' ? `Fort Lox: your ${boxes} were picked up.` : `Fort Lox: your ${boxes} were delivered.`,
+                pushBody: trip.direction === 'to_storage' ? `Your ${boxes} ${isAre} headed into storage.` : `Your ${boxes} ${was} delivered.`,
+                sms: trip.direction === 'to_storage' ? `Fort Lox: your ${boxes} ${was} picked up.` : `Fort Lox: your ${boxes} ${was} delivered.`,
             }
         case 'cancelled_by_partner':
             return {

@@ -105,7 +105,7 @@ export default function LuggTripPlanner({ orderType, boxIds, userId, initialAddr
                     <div className="flex items-baseline justify-between bg-[#f5f7f2] border border-[#d9dfda] rounded p-3">
                         <div>
                             <div className="font-bold text-[#111111]">{isPickup ? 'Pickup' : 'Delivery'} of {quote.boxCount} box{quote.boxCount === 1 ? '' : 'es'}</div>
-                            <div className="text-sm text-[#5f665f]">{VEHICLE_LABELS[quote.product] ?? 'Vehicle'} · Mon–Fri, 9am–5pm</div>
+                            <div className="text-sm text-[#5f665f]">{VEHICLE_LABELS[quote.product] ?? 'Vehicle'} · Mon to Fri, 9am to 5pm</div>
                         </div>
                         <div className="text-right">
                             {quote.coveredByAddOn

@@ -1028,3 +1028,27 @@ describe('map math', () => {
         assert.ok(Math.abs(m.bearing({ lat: 0, lng: 0 }, { lat: 0, lng: 1 }) - 90) < 1e-6);
     });
 });
+
+describe('customer notice wording (Hera QC F1, F3)', () => {
+    const { noticeCopy } = load(lugg('notices'));
+    const { formatWindowLabel } = load(lugg('schedule'));
+    const trip = (direction, n) => ({ direction, boxIds: Array.from({ length: n }, (_, i) => 'b' + i), windowStart: '2026-12-08T20:00:00Z', windowEnd: '2026-12-08T21:00:00Z', crewName: null, crewEta: null, coveredByAddOn: false, priceCents: 4900 });
+    const all = copy => Object.values(copy).join(' | ');
+    test('time window uses "to", no en or em dash', () => {
+        assert.equal(formatWindowLabel('2026-12-08T20:00:00Z', '2026-12-08T21:00:00Z', 'America/New_York'), 'Tue, Dec 8, 3 PM to 4 PM');
+        for (const kind of ['booked', 'crew_assigned', 'on_the_way', 'completed', 'cancelled_by_partner', 'booking_failed'])
+            for (const dir of ['to_storage', 'from_storage'])
+                assert.doesNotMatch(all(noticeCopy(kind, trip(dir, 2))), /[\u2013\u2014]/, kind + ' ' + dir);
+    });
+    test('one box reads was/is, several boxes read were/are', () => {
+        const pick1 = all(noticeCopy('completed', trip('to_storage', 1)));
+        const drop1 = all(noticeCopy('completed', trip('from_storage', 1)));
+        assert.match(pick1, /your 1 box was picked up/); assert.match(pick1, /Your 1 box is headed into storage/);
+        assert.match(pick1, /is on its way into storage\. You can see it in/); assert.match(pick1, /Your box is safely/);
+        assert.match(drop1, /Your 1 box was delivered/); assert.match(drop1, /Your Fort Lox box was delivered/);
+        assert.doesNotMatch(pick1 + drop1, /1 box (were|are)\b/);
+        const pick3 = all(noticeCopy('completed', trip('to_storage', 3)));
+        assert.match(pick3, /your 3 boxes were picked up/); assert.match(pick3, /Your 3 boxes are headed/);
+        assert.match(all(noticeCopy('completed', trip('from_storage', 3))), /Your 3 boxes were delivered/);
+    });
+});

@@ -16,7 +16,7 @@ export function DemoBanner({ view }: { view: 'customer' | 'admin' }) {
     return (
         <div className="bg-[#1d3557] text-white">
             <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-                <div><b>Fort Lox delivery · local demo</b> — partner sandbox with a simulated crew, Stripe test mode, local demo data (no live database).</div>
+                <div><b>Fort Lox delivery · local demo</b>: partner sandbox with a simulated crew, Stripe test mode, local demo data (no live database).</div>
                 <div className="flex gap-3">
                     <Link href="/lugg-demo" className={view === 'customer' ? 'font-bold underline' : 'hover:underline'}>Customer view</Link>
                     <Link href="/lugg-demo/admin" className={view === 'admin' ? 'font-bold underline' : 'hover:underline'}>Staff view</Link>

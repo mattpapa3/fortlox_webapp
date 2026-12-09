@@ -52,7 +52,7 @@ export function offerableWindows(windows: LuggArrivalWindow[], hours: WorkingHou
 export function formatWindowLabel(startAt: string, endAt: string, timeZone: string) {
     const day = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(startAt))
     const time = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso)).replace(':00', '')
-    return `${day}, ${time(startAt)} – ${time(endAt)}`
+    return `${day}, ${time(startAt)} to ${time(endAt)}`
 }
 
 /** The orders table stores the Eastern date and HH:MM start, so Lugg orders appear on the existing calendar. */

@@ -71,6 +71,10 @@ export function createSupabaseLuggStore(db: SupabaseClient): LuggStore {
             return one(db.from('lugg_trips').update({ ...tripToRow(patch), updated_at: new Date().toISOString() })
                 .eq('id', id).lte('progress', progress).select('*').maybeSingle())
         },
+        rateTrip(id, patch) {
+            return one(db.from('lugg_trips').update({ ...tripToRow(patch), updated_at: new Date().toISOString() })
+                .eq('id', id).eq('status', 'completed').is('rating', null).select('*').maybeSingle())
+        },
         async claimNotice(id, notice) {
             const current = await one(db.from('lugg_trips').select('*').eq('id', id).maybeSingle())
             if (!current || current.noticesSent.includes(notice)) return null

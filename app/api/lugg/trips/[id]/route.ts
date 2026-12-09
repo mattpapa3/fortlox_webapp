@@ -5,8 +5,20 @@ import { authenticateCaller, errorResponse, getLuggRuntime, luggAvailable, notAv
 
 export const dynamic = 'force-dynamic'
 
-const SYNC_MIN_INTERVAL_MS = 4000
+// Customer screens poll every few seconds; only ask Lugg directly when our copy is older than this.
+// trip.updatedAt is the shared signal (webhooks and syncs both refresh it), so the limit holds across
+// server instances. The in-memory map only covers stale snapshots that do not write.
+const SYNC_MIN_INTERVAL_MS = 10000
 const lastSync = new Map<string, number>()
+
+function syncDue(trip: LuggTrip, nowMs: number) {
+    const updated = Date.parse(trip.updatedAt)
+    if (Number.isFinite(updated) && nowMs - updated < SYNC_MIN_INTERVAL_MS) return false
+    if (nowMs - (lastSync.get(trip.id) ?? 0) < SYNC_MIN_INTERVAL_MS) return false
+    if (lastSync.size > 500) lastSync.clear()
+    lastSync.set(trip.id, nowMs)
+    return true
+}
 
 function view(trip: LuggTrip, caller: Caller) {
     return tripForCaller(trip, caller)
@@ -32,11 +44,7 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
         let trip = loaded.trip
         const wantsSync = request.nextUrl.searchParams.get('sync') === '1'
         if (wantsSync && trip.luggBookingId && !['completed', 'cancelled', 'failed'].includes(trip.status)) {
-            const last = lastSync.get(trip.id) ?? 0
-            if (Date.now() - last >= SYNC_MIN_INTERVAL_MS) {
-                lastSync.set(trip.id, Date.now())
-                trip = (await loaded.runtime.service.sync(trip.id)) ?? trip
-            }
+            if (syncDue(trip, Date.now())) trip = (await loaded.runtime.service.sync(trip.id)) ?? trip
         }
         // A customer back from checkout before the Stripe webhook arrives: finish booking now.
         if (trip.status === 'pending_payment' && trip.stripeSessionId) trip = await loaded.runtime.service.finalize(trip.id)

@@ -947,6 +947,32 @@ describe('design A: map points, live crew location, rating', () => {
         await assert.rejects(h.service.rate(id, h.DEMO_CUSTOMER_ID, { stars: 5 }), /already rated/);
     });
 
+    test('rating: two taps at once save one rating and alert staff once', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        await h.service.finalize(started.trip.id);
+        await h.service.applyBooking({ id: 'bk1', state: 'completed', dispatch_state: 'destination_done' });
+        const results = await Promise.allSettled([
+            h.service.rate(started.trip.id, h.DEMO_CUSTOMER_ID, { stars: 1 }),
+            h.service.rate(started.trip.id, h.DEMO_CUSTOMER_ID, { stars: 1 }),
+        ]);
+        assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+        assert.match(String(results.find(r => r.status === 'rejected').reason.message), /already rated/);
+        assert.equal(h.calls.staff.filter(s => s === 'Low crew rating').length, 1);
+        assert.equal(await h.store.rateTrip(started.trip.id, { rating: 5, ratingTags: [], ratedAt: 'x' }), null);
+    });
+
+    test('app checkout return: the design A flow returns to /lugg-trip, older flows keep their screen', () => {
+        const { mobileCheckoutReturnUrl } = load(path.join(root, 'utils/mobileCheckoutReturnUrl.ts'));
+        assert.match(mobileCheckoutReturnUrl('fortloxmobile:///lugg-trip', 'lugg-trip', 'success'), /screen=lugg-trip&result=success/);
+        assert.match(mobileCheckoutReturnUrl('fortloxmobile:///(customer)/requests', 'requests', 'cancelled'), /screen=requests&result=cancelled/);
+        assert.equal(mobileCheckoutReturnUrl(undefined, 'lugg-trip', 'success'), null);
+        const page = fs.readFileSync(path.join(root, 'app/mobile-checkout-return/page.tsx'), 'utf8');
+        assert.ok(page.includes('fortloxmobile:///lugg-trip?checkout='));
+        const route = fs.readFileSync(path.join(root, 'app/api/lugg/trips/route.ts'), 'utf8');
+        assert.ok(route.includes("'lugg-trip' : 'requests'"));
+    });
+
     test('boxes list: eligibility per direction and boxes already in a request are marked busy', async () => {
         const h = harness(); await h.setup();
         await h.book(['demo-box-1']);

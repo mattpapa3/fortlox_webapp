@@ -155,11 +155,13 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
         if (screen !== 'track' || !trip) return
         let stopped = false
         const poll = async () => {
+            if (document.hidden) return // background tab: no calls until it is looked at again
             try {
                 const next = (await api<{ trip: PublicTrip }>(`/api/lugg/trips/${encodeURIComponent(trip.id)}?sync=1`)).trip
                 if (stopped) return
                 setTrip(next)
                 if (next.status === 'completed') { setScreen('done'); loadBoxes() }
+                else if (next.status === 'cancelled' || next.status === 'failed') { stopped = true; clearInterval(timer); loadBoxes() }
             } catch { /* keep the last known state */ }
         }
         const timer = setInterval(poll, 4000)

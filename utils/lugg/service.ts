@@ -564,8 +564,8 @@ export function createLuggService(deps: LuggServiceDeps) {
         if (!trip || trip.userId !== userId) throw new TripError('Trip not found.', 404)
         if (trip.status !== 'completed') throw new TripError('You can rate your crew once the trip is done.', 409)
         if (trip.rating) throw new TripError('Thanks, you already rated this trip.', 409)
-        const rated = await store.updateTrip(trip.id, { rating: stars, ratingTags: tags, ratedAt: now().toISOString() }, ['completed'])
-        if (!rated) throw new TripError('You can rate your crew once the trip is done.', 409)
+        const rated = await store.rateTrip(trip.id, { rating: stars, ratingTags: tags, ratedAt: now().toISOString() })
+        if (!rated) throw new TripError('Thanks, you already rated this trip.', 409) // a second tap lost the race
         if (stars <= 2) await notifier.staff('Low crew rating', `Trip ${rated.id} (order ${rated.orderId}): ${stars} star${stars === 1 ? '' : 's'}. Follow up with the customer.`, rated)
         return rated
     }

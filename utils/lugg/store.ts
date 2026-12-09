@@ -101,6 +101,8 @@ export interface LuggStore {
     updateTrip(id: string, patch: Partial<LuggTrip>, onlyIfStatus?: TripStatus[]): Promise<LuggTrip | null>
     /** Applies a Lugg snapshot only if it is not older than what is stored (progress <= given). */
     updateTripIfNewer(id: string, patch: Partial<LuggTrip>, progress: number): Promise<LuggTrip | null>
+    /** Saves a rating only if the trip is completed and not rated yet (two taps cannot both win). */
+    rateTrip(id: string, patch: Pick<LuggTrip, 'rating' | 'ratingTags' | 'ratedAt'>): Promise<LuggTrip | null>
     /** Atomically records that a customer notice was sent. Returns the trip only for the first caller. */
     claimNotice(id: string, notice: LuggTrip['noticesSent'][number]): Promise<LuggTrip | null>
     /** Trips the reconcile job looks at: stuck mid-booking, or booked and waiting on Lugg updates. */

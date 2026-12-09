@@ -1,4 +1,4 @@
-export type MobileCheckoutScreen = 'order' | 'account' | 'requests'
+export type MobileCheckoutScreen = 'order' | 'account' | 'requests' | 'lugg-trip'
 export type MobileCheckoutResult = 'success' | 'cancelled'
 
 export function mobileCheckoutReturnUrl(

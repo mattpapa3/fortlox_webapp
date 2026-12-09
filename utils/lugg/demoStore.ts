@@ -123,6 +123,13 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
             return { ...trip }
         }),
 
+        rateTrip: (id, patch) => mutate(state => {
+            const trip = state.trips.find(candidate => candidate.id === id)
+            if (!trip || trip.status !== 'completed' || trip.rating) return null
+            Object.assign(trip, patch, { updatedAt: now() })
+            return { ...trip }
+        }),
+
         updateTripIfNewer: (id, patch, progress) => mutate(state => {
             const trip = state.trips.find(candidate => candidate.id === id)
             if (!trip || trip.progress > progress) return null

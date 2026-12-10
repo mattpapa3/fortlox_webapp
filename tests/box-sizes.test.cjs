@@ -32,6 +32,7 @@ function loader(mocks = {}, context = {}) {
         const localRequire = name => {
             if (Object.hasOwn(mocks, name)) return mocks[name];
             if (name.endsWith('.png')) return '/assets/New_Box.png';
+            if (name.endsWith('.css')) return new Proxy({}, { get: (_, key) => (key === '__esModule' ? false : String(key)) });
             if (name.startsWith('@/')) return load(path.join(root, name.slice(2) + '.ts'));
             if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name + '.ts'));
             return require(name);

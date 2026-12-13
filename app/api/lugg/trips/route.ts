@@ -53,8 +53,27 @@ export async function GET(request: Request) {
             if (!trip || (trip.userId !== caller!.userId && !caller!.isAdmin)) return NextResponse.json({ trip: null })
             return NextResponse.json({ trip: tripForCaller(trip, caller!, runtime.config) })
         }
+        // Staff board: each trip with the customer's name and phone and its box names (one lookup per customer).
         const trips = await runtime.store.listTrips(100)
-        return NextResponse.json({ trips: trips.map(adminTrip) })
+        const userIds = [...new Set(trips.map(trip => trip.userId))]
+        const people = new Map(await Promise.all(userIds.map(async userId => {
+            const [customer, boxes] = await Promise.all([
+                runtime.store.getCustomer(userId).catch(() => null),
+                runtime.store.listCustomerBoxes(userId).catch(() => []),
+            ])
+            return [userId, { customer, boxes }] as const
+        })))
+        return NextResponse.json({
+            trips: trips.map(trip => {
+                const person = people.get(trip.userId)
+                const labels = new Map((person?.boxes ?? []).map(box => [String(box.box_id), { label: box.customer_name || `${box.size} box`, size: box.size }]))
+                return {
+                    ...adminTrip(trip),
+                    customer: person?.customer ? { name: person.customer.name, phone: person.customer.phone, email: person.customer.email } : null,
+                    boxes: trip.boxIds.map(id => ({ id, ...(labels.get(id) ?? { label: 'Box', size: '' }) })),
+                }
+            }),
+        })
     } catch (error) {
         return errorResponse(error)
     }

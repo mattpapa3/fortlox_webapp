@@ -8,6 +8,7 @@ import { BOX_SIZES } from '@/utils/boxSizes'
 import { bearing, type Insets, type LatLng } from '@/utils/lugg/mapMath'
 import { abandonReturnedCheckout, luggFetch, type CustomerBox, type DemoRole, type LocateResult, type PublicTrip, type QuoteResult } from '../luggApi'
 import TileMap, { type MapLine, type MapMarker } from './TileMap'
+import { TRIP_STEPS, tripStage } from './stage'
 import { addressLine, dayChip, dayText, firstName, minutesUntil, parseAddress, timeOf, usd, vehicleName, windowText } from './format'
 import {
     IconApple, IconBack, IconBoxes, IconCal, IconCar, IconCard, IconCheck, IconCheckBig, IconClock, IconClose, IconHome,
@@ -46,17 +47,6 @@ type Props = {
 
 const orderTypeFor = (mode: Mode) => mode === 'pickup' ? 'Fort Lox Retrieval' : 'Customer Retrieval'
 
-/** Where the trip is, as the four steps the customer sees. */
-function stageOf(trip: PublicTrip) {
-    if (trip.status === 'pending_payment' || trip.status === 'booking') return { key: 'confirming', idx: 0 } as const
-    if (trip.status === 'cancelling') return { key: 'cancelling', idx: 0 } as const
-    if (trip.status === 'cancelled' || trip.status === 'failed') return { key: 'ended', idx: -1 } as const
-    if (trip.status === 'completed') return { key: 'done', idx: 3 } as const
-    if (trip.phase === 'on_the_way') return { key: 'enroute', idx: 1 } as const
-    if (trip.phase === 'arrived') return { key: 'arrived', idx: 2 } as const
-    if (trip.phase === 'in_progress') return trip.direction === 'to_storage' ? { key: 'loaded', idx: 2 } as const : { key: 'collecting', idx: 0 } as const
-    return { key: 'booked', idx: 0 } as const
-}
 
 export default function PickupDeliveryFlow({ demoRole = null, savedAddress = null, customerInitial = '', homeHref, initialMode = 'pickup', children }: Props) {
     const [mode, setMode] = useState<Mode>(initialMode)
@@ -250,7 +240,7 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
     // ------------------------------------------------------------------ map
     const customerPoint: LatLng | null = trip?.customerPoint ?? quote?.customerPoint ?? located?.customerPoint ?? null
     const warehousePoint: LatLng | null = trip?.warehousePoint ?? quote?.warehousePoint ?? located?.warehousePoint ?? null
-    const stage = trip ? stageOf(trip) : null
+    const stage = trip ? tripStage(trip) : null
     const crew = trip?.crewLocation ?? null
     const showRoute = ['time', 'pay'].includes(screen) || (screen === 'track' && stage?.key !== 'arrived')
 
@@ -471,7 +461,7 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
             <div className="track-head"><div><div className="t">{title}</div><div className="s">{sub}</div></div>{eta}</div>
             {stage.idx >= 0 && <>
                 <div className="prog" aria-hidden>{[0, 1, 2, 3].map(i => <i key={i} className={i < stage.idx ? 'done' : i === stage.idx ? 'now' : ''} />)}</div>
-                <div className="prog-l">{['Booked', 'On the way', 'Arrived', 'Done'].map((label, i) => <span key={label} className={i === stage.idx ? 'on' : ''}>{label}</span>)}</div>
+                <div className="prog-l">{TRIP_STEPS.map((label, i) => <span key={label} className={i === stage.idx ? 'on' : ''}>{label}</span>)}</div>
             </>}
             {errorBox}
             {stage.key !== 'ended' && (

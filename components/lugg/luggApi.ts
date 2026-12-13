@@ -78,6 +78,9 @@ export type PublicTrip = {
     needsReview?: boolean
     reviewReason?: string | null
     noticesSent?: string[]
+    /** Staff board only: the customer and the box names on this trip. */
+    customer?: { name: string | null, phone: string | null, email: string | null } | null
+    boxes?: { id: string, label: string, size: string }[]
 }
 
 export async function luggFetch<T>(path: string, init: RequestInit & { demoRole?: DemoRole } = {}): Promise<T> {

@@ -15,6 +15,7 @@ import { enUS } from 'date-fns/locale'
 import { Calendar, dateFnsLocalizer, Views, type View } from 'react-big-calendar'
 import { format, parse, startOfWeek, getDay } from 'date-fns'
 import Navbar from '@/components/Navbar'
+import StaffTripsBoard from '@/components/lugg/staff/StaffTripsBoard'
 
 const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -40,19 +41,25 @@ const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     return titles[type]?.[transportMethod] || type;
 };
 
+
+// Fort Lox pickups and deliveries powered by a partner crew. Off = today's dashboard.
+const DELIVERY_ENABLED = process.env.NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED === 'true'
+
 export default function AdminDashboard({ user }: { user: any }) {
     const [adminOrders, setAdminOrders] = useState<any[]>([])
     const [adminCustomers, setAdminCustomers] = useState<any[]>([])
     const [adminBoxes, setAdminBoxes] = useState<any[]>([])
-    const [activeTab, setActiveTab] = useState<'Calendar' | 'Customers' | 'Inventory'>(() => {
+    const [activeTab, setActiveTab] = useState<'Calendar' | 'Customers' | 'Inventory' | 'Trips'>(() => {
         if (typeof window !== 'undefined') {
             const saved = sessionStorage.getItem('adminActiveTab')
-            if (saved === 'Calendar' || saved === 'Customers' || saved === 'Inventory') {
+            if (saved === 'Calendar' || saved === 'Customers' || saved === 'Inventory' || (saved === 'Trips' && DELIVERY_ENABLED)) {
                 return saved
             }
         }
         return 'Calendar'
     })
+
+    const [tripAttention, setTripAttention] = useState(0)
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -373,8 +380,24 @@ export default function AdminDashboard({ user }: { user: any }) {
                             >
                                 Inventory
                             </button>
+                            {DELIVERY_ENABLED && (
+                                <button
+                                    onClick={() => setActiveTab('Trips')}
+                                    className={`px-6 py-2 rounded-full font-bold text-sm transition inline-flex items-center gap-2 ${activeTab === 'Trips' ? 'bg-[#2563eb] text-white shadow' : 'text-[#5f665f] hover:text-[#111111]'}`}
+                                >
+                                    Pickups &amp; deliveries
+                                    {tripAttention > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#d97706] text-white text-xs font-black inline-flex items-center justify-center" aria-label={`${tripAttention} need attention`}>{tripAttention}</span>}
+                                </button>
+                            )}
                         </div>
                     </div>
+
+                    {/* --- PICKUPS & DELIVERIES (same design and stages as the customer's screens) --- */}
+                    {DELIVERY_ENABLED && (
+                        <div className={activeTab === 'Trips' ? '' : 'hidden'}>
+                            <StaffTripsBoard orderHref={orderId => `/dashboard/order/${orderId}`} onAttentionCount={setTripAttention} />
+                        </div>
+                    )}
 
                     {/* --- PENDING APPROVAL QUEUE --- */}
                     {pendingOrders.length > 0 && (

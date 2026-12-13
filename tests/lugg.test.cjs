@@ -1081,3 +1081,28 @@ describe('customer notice wording (Hera QC F1, F3)', () => {
         assert.match(all(noticeCopy('completed', trip('from_storage', 3))), /Your 3 boxes were delivered/);
     });
 });
+
+// ------------------------------------------------------------------ one stage rule for customer and staff
+describe('trip stages shared by the customer screens and the staff board', () => {
+    const { TRIP_STEPS, tripStage, stageLabel, stageTone } = load(path.join(root, 'components/lugg/designA/stage.ts'));
+    const t = (status, phase = null, direction = 'to_storage') => ({ status, phase, direction });
+    test('the four steps and where each trip state lands', () => {
+        assert.deepEqual([...TRIP_STEPS], ['Booked', 'On the way', 'Arrived', 'Done']);
+        assert.equal(tripStage(t('booked', 'scheduled')).idx, 0);
+        assert.equal(tripStage(t('booked', 'on_the_way')).idx, 1);
+        assert.equal(tripStage(t('booked', 'arrived')).idx, 2);
+        assert.equal(tripStage(t('completed', 'completed')).idx, 3);
+        assert.equal(tripStage(t('cancelled')).idx, -1);
+    });
+    test('staff badges use the customer words', () => {
+        assert.equal(stageLabel(t('booked', 'crew_assigned')), 'Booked');
+        assert.equal(stageLabel(t('booked', 'on_the_way')), 'On the way');
+        assert.equal(stageLabel(t('booked', 'arrived')), 'Arrived');
+        assert.equal(stageLabel(t('completed', 'completed')), 'Done');
+        assert.equal(stageLabel(t('pending_payment')), 'Waiting for payment');
+        assert.equal(stageLabel(t('failed')), 'Not booked');
+        assert.equal(stageLabel(t('booked', 'in_progress', 'to_customer')), 'Collecting boxes at storage');
+        assert.equal(stageTone(t('booked', 'on_the_way')), 'live');
+        assert.equal(stageTone(t('completed', 'completed')), 'done');
+    });
+});

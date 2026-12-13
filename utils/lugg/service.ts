@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { bookingCancelNote, cancelPolicy } from './cancelPolicy'
 import { LuggApiError, customerMessageForLuggError, type LuggClient } from './client'
 import type { LuggConfig } from './config'
-import { noticeForPhase, pointFromLngLat, summarizeBooking, type BookingSummary, type CrewLocation, type TripNotice } from './bookingState'
+import { noticeForPhase, pointFromLngLat, summarizeBooking, type BookingSummary, type CrewLocation, type CustomerTripNotice, type StaffNotice } from './bookingState'
 import type { TripNotifier } from './notifier'
 import type { PaymentGateway } from './payments'
 import { customerPriceCents, fareRange } from './pricing'
@@ -14,6 +14,7 @@ import {
     type LuggOrderType, type TripAddress, type TripDirection,
 } from './trip'
 import type { LuggBooking, LuggQuote } from './types'
+import { warehouseTimingText } from './warehouseTiming'
 
 export type LuggServiceDeps = {
     store: LuggStore
@@ -346,6 +347,7 @@ export function createLuggService(deps: LuggServiceDeps) {
 
         const booked = (await store.updateTrip(claimed.id, { status: 'booked', orderId, paymentStatus }))!
         await sendNotice(booked, 'booked', customer)
+        await sendStaffNotice(booked, 'staff_booked', customer)
         // Webhooks that arrived while we were mid-booking were recorded but not acted on: catch up now.
         try { await sync(booked.id) } catch (error) { console.error('[lugg] post-booking sync failed', describeError(error)) }
         return (await store.getTrip(booked.id)) ?? booked
@@ -390,11 +392,26 @@ export function createLuggService(deps: LuggServiceDeps) {
         }
     }
 
-    async function sendNotice(trip: LuggTrip, notice: TripNotice, customer?: Awaited<ReturnType<LuggStore['getCustomer']>>) {
+    async function sendNotice(trip: LuggTrip, notice: CustomerTripNotice, customer?: Awaited<ReturnType<LuggStore['getCustomer']>>) {
         if (trip.noticesSent.includes(notice)) return
         const claimed = await store.claimNotice(trip.id, notice)
         if (!claimed) return // someone else sent it
         await notifier.customer(notice, claimed, customer ?? await store.getCustomer(trip.userId))
+    }
+
+    /** Alerts the Fort Lox team (push to staff phones + email) once per trip and kind. */
+    async function sendStaffNotice(trip: LuggTrip, notice: StaffNotice, customer?: Awaited<ReturnType<LuggStore['getCustomer']>>) {
+        if (trip.noticesSent.includes(notice)) return
+        const claimed = await store.claimNotice(trip.id, notice)
+        if (!claimed) return
+        try {
+            const person = customer ?? await store.getCustomer(trip.userId)
+            const boxes = await store.getCustomerBoxes(trip.userId, trip.boxIds).catch(() => [])
+            const { subject, body } = staffAlertCopy(notice, claimed, { name: person?.name ?? null, boxNames: boxes.map(box => box.customer_name || `${box.size} box`) }, config.hours.timeZone)
+            await notifier.staff(subject, body, claimed)
+        } catch (error) {
+            console.error('[lugg] staff alert failed', describeError(error))
+        }
     }
 
     // ---------------------------------------------------------------- booking updates (webhooks + polling)
@@ -428,6 +445,9 @@ export function createLuggService(deps: LuggServiceDeps) {
         if (summary.orderInTransit && current.status === 'booked') {
             await store.setOrderStatus(current.orderId!, 'In Transit', ['Scheduled', 'Ready'])
         }
+        // The warehouse team is next: a delivery crew driving to storage, or a pickup crew bringing boxes in.
+        const storageStop = current.direction === 'to_customer' ? 'origin' : 'destination'
+        if (current.status === 'booked' && summary.dispatchState === `${storageStop}_driving`) await sendStaffNotice(current, 'staff_inbound')
 
         if (summary.phase === 'completed' && current.status === 'booked') {
             try {
@@ -436,12 +456,18 @@ export function createLuggService(deps: LuggServiceDeps) {
                 console.error('[lugg] auto-complete failed', describeError(error))
                 await store.flagOrderForReview(current.orderId!, `Lugg completed the job but Fort Lox could not complete the order: ${(error as Error).message}`)
             }
+            // Routine completions go straight to Done. Only real problems ask staff to look.
             const overCost = summary.finalFareCents !== null && !current.coveredByAddOn && summary.finalFareCents > current.priceCents
-            const reason = `Completed by Lugg (${summary.proofPhotoUrls.length} proof photo${summary.proofPhotoUrls.length === 1 ? '' : 's'}). Check photos and box locations.`
-                + (overCost ? ` Lugg's final fare (${summary.finalFareCents! / 100} USD) exceeded the customer price.` : '')
-            current = (await store.updateTrip(current.id, { status: 'completed', needsReview: true, reviewReason: reason })) ?? current
-            await store.flagOrderForReview(current.orderId!, reason)
-            await notifier.staff('Lugg job completed, review needed', `${reason} Order ${current.orderId}.`, current)
+            const problems = [
+                ...(summary.proofPhotoUrls.length === 0 ? ['The crew sent no proof photo. Confirm the boxes arrived.'] : []),
+                ...(overCost ? [`The crew's final fare (${usdText(summary.finalFareCents!)}) is above the customer's price (${usdText(current.priceCents)}).`] : []),
+            ]
+            const reason = problems.length ? `Trip done, but: ${problems.join(' ')}` : null
+            current = (await store.updateTrip(current.id, { status: 'completed', ...(reason ? { needsReview: true, reviewReason: reason } : {}) })) ?? current
+            if (reason) {
+                await store.flagOrderForReview(current.orderId!, reason)
+                await notifier.staff('Pickup or delivery needs a look', `${reason} Order ${current.orderId}.`, current)
+            }
         }
 
         if (summary.phase === 'cancelled' && current.status === 'booked') {
@@ -585,6 +611,31 @@ export function createLuggService(deps: LuggServiceDeps) {
     }
 
     return { boxesFor, locate, quote, start, finalize, applyBooking, sync, cancelForOrder, markReviewed, expireCheckout, abandonCheckout, reconcile, rate }
+}
+
+const usdText = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+
+/** What the Fort Lox team reads on their phones: who, when (customer's window), which boxes, and when storage is needed. */
+export function staffAlertCopy(notice: StaffNotice, trip: LuggTrip, who: { name: string | null, boxNames: string[] }, timeZone: string) {
+    const kind = trip.direction === 'to_storage' ? 'pickup' : 'delivery'
+    const fmt = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { timeZone, ...options })
+    const day = fmt({ weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(trip.windowStart))
+    const time = (iso: string) => fmt({ hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
+    const a = time(trip.windowStart), b = time(trip.windowEnd)
+    const window = `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} to ${b}`
+    const count = trip.boxIds.length
+    const boxes = `${count} box${count === 1 ? '' : 'es'}${who.boxNames.length ? ` (${who.boxNames.join(', ')})` : ''}`
+    const name = who.name || 'A customer'
+    if (notice === 'staff_booked') {
+        return {
+            subject: `New ${kind}: ${day}, ${window}`,
+            body: `${name} booked a ${kind} of ${boxes}. Crew at the customer ${day}, ${window}. ${warehouseTimingText(trip, timeZone)}.`,
+        }
+    }
+    const eta = trip.crewEta ? ` Arriving about ${time(trip.crewEta)}.` : ''
+    return trip.direction === 'to_customer'
+        ? { subject: 'Crew heading to storage', body: `Delivery for ${name}: the crew is on the way to collect ${boxes}.${eta} Have them at the door.` }
+        : { subject: 'Boxes on the way to storage', body: `Pickup for ${name}: the crew is bringing ${boxes} to storage.${eta}` }
 }
 
 export type LuggService = ReturnType<typeof createLuggService>

@@ -1,4 +1,4 @@
-import type { TripNotice } from './bookingState'
+import type { CustomerTripNotice } from './bookingState'
 import type { LuggTrip } from './store'
 import { formatWindowLabel } from './schedule'
 import { formatUsd } from './pricing'
@@ -6,7 +6,7 @@ import { formatUsd } from './pricing'
 // Fort Lox-branded copy for every trip moment. Lugg's own texts/emails are switched off
 // (customer_notifications_enabled: false) and its tracking link is never shown.
 
-export type CustomerNoticeKind = TripNotice | 'booking_failed'
+export type CustomerNoticeKind = CustomerTripNotice | 'booking_failed'
 
 export type NoticeCopy = { subject: string, text: string, pushTitle: string, pushBody: string, sms: string }
 

@@ -7,6 +7,7 @@ import { MapPinGlyph, TruckGlyph, IconPhone, IconClose } from '../designA/icons'
 import { dayText, timeOf, usd, vehicleName, windowText } from '../designA/format'
 import { TRIP_STEPS, stageLabel, stageTone, tripStage } from '../designA/stage'
 import { luggFetch, type DemoRole, type PublicTrip } from '../luggApi'
+import { warehouseTimingText } from '@/utils/lugg/warehouseTiming'
 import type { Insets, LatLng } from '@/utils/lugg/mapMath'
 import '../designA/designA.css'
 import './staff.css'
@@ -55,6 +56,8 @@ export default function StaffTripDetail({ trip, demoRole = null, onChange, onClo
     const crew = trip.crewLocation
     const canCancel = trip.status === 'booked' && (!trip.phase || ['scheduled', 'crew_assigned'].includes(trip.phase))
     const margin = trip.finalFareCents != null && !trip.coveredByAddOn ? trip.priceCents - trip.finalFareCents : null
+    const customerNotices = (trip.noticesSent ?? []).filter(notice => !notice.startsWith('staff_'))
+    const staffNotices = (trip.noticesSent ?? []).filter(notice => notice.startsWith('staff_'))
 
     const act = useCallback(async (action: 'review' | 'cancel' | 'sync') => {
         setBusy(action); setError(null)
@@ -125,7 +128,9 @@ export default function StaffTripDetail({ trip, demoRole = null, onChange, onClo
                     {trip.boxes?.length
                         ? <ul>{trip.boxes.map(box => <li key={box.id}><span className="strong">{box.label}</span>{box.size ? <span className="muted"> · {box.size}</span> : null}</li>)}</ul>
                         : <p>{trip.boxCount} box{trip.boxCount === 1 ? '' : 'es'}</p>}
-                    <p className="muted">{trip.direction === 'to_storage' ? 'Coming to storage' : 'Leaving storage: have them ready before the window'}</p>
+                    {trip.status === 'booked' || trip.status === 'booking'
+                        ? <p className="fls-when">{warehouseTimingText(trip)}</p>
+                        : <p className="muted">{trip.direction === 'to_storage' ? 'Coming to storage' : 'Leaving storage'}</p>}
                 </section>
                 <section>
                     <h4>Crew</h4>
@@ -163,8 +168,9 @@ export default function StaffTripDetail({ trip, demoRole = null, onChange, onClo
             )}
 
             <section className="fls-notices">
-                <h4>Messages sent to the customer</h4>
-                <p>{trip.noticesSent?.length ? trip.noticesSent.map(notice => NOTICE_NAMES[notice] ?? notice.replace(/_/g, ' ')).join(' · ') : 'None yet'}</p>
+                <h4>Messages</h4>
+                <p>{customerNotices.length ? customerNotices.map(notice => NOTICE_NAMES[notice] ?? notice.replace(/_/g, ' ')).join(' · ') : 'None yet'}</p>
+                {staffNotices.length > 0 && <p className="muted">Team alerted: {staffNotices.map(notice => notice === 'staff_booked' ? 'new booking' : 'crew heading to storage').join(' · ')}</p>}
             </section>
 
             <div className="fls-actions">

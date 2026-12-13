@@ -519,9 +519,47 @@ describe('Lugg service', () => {
         assert.equal(state.boxes.find(b => b.box_id === 'demo-box-1').status, 'In Storage');
         const trip = await h.store.getTrip(booked.id);
         assert.equal(trip.status, 'completed');
-        assert.match(trip.reviewReason, /exceeded the customer price/); // Lugg 90.00 > charged 87.00
+        assert.match(trip.reviewReason, /above the customer's price/); // Lugg 90.00 > charged 87.00
         assert.deepEqual(h.calls.notices, ['booked', 'crew_assigned', 'on_the_way', 'completed']);
-        assert.deepEqual(h.calls.staff, ['Lugg job completed, review needed']);
+        assert.equal(h.calls.staff.length, 2);
+        assert.match(h.calls.staff[0], /^New pickup: Tue, Dec 8, 10:00 to 11:00 AM$/);
+        assert.equal(h.calls.staff[1], 'Pickup or delivery needs a look');
+    });
+    test('routine completion goes straight to Done; staff get one new-booking alert and a storage alert', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book(['demo-box-3'], 'Customer Retrieval'); // a delivery
+        const booked = await h.service.finalize(started.trip.id);
+        const snap = (state, dispatch_state, extra = {}) => ({ id: 'bk1', state, dispatch_state, ...extra });
+        await h.service.applyBooking(snap('dispatched', 'origin_driving', { crew: { eta: '2026-12-08T14:20:00Z' } }));
+        await h.service.applyBooking(snap('dispatched', 'origin_driving')); // repeat: no second alert
+        await h.service.applyBooking(snap('completed', 'destination_done', { fare: { total: 5000 }, dispatch: { events: [{ state: 'destination_done', route_position: 1, triggered_at: 'x', photo_urls: ['https://proof/1.jpg'] }] } }));
+        const trip = await h.store.getTrip(booked.id);
+        assert.equal(trip.status, 'completed');
+        assert.equal(trip.needsReview, false);
+        assert.equal((await h.store.state()).orders[0].needs_review, false);
+        assert.deepEqual(h.calls.staff.map(subject => subject.replace(/:.*/, '')), ['New delivery', 'Crew heading to storage']);
+        assert.ok(trip.noticesSent.includes('staff_booked') && trip.noticesSent.includes('staff_inbound'));
+    });
+    test('completion with no proof photo asks staff to confirm the boxes arrived', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        await h.service.applyBooking({ id: 'bk1', state: 'completed', dispatch_state: 'destination_done', fare: { total: 5000 } });
+        const trip = await h.store.getTrip(booked.id);
+        assert.equal(trip.needsReview, true);
+        assert.match(trip.reviewReason, /no proof photo/);
+    });
+    test('staff alert text: who, the customer window, boxes and when storage is needed', () => {
+        const { staffAlertCopy } = load(lugg('service'));
+        const base = { direction: 'to_storage', windowStart: '2026-12-14T14:00:00Z', windowEnd: '2026-12-14T15:00:00Z', driveMinutes: 13, boxIds: ['a', 'b'], crewEta: null };
+        const pickup = staffAlertCopy('staff_booked', base, { name: 'Dana Lee', boxNames: ['Winter clothes', 'Camping gear'] }, 'America/New_York');
+        assert.equal(pickup.subject, 'New pickup: Mon, Dec 14, 9:00 to 10:00 AM');
+        assert.equal(pickup.body, 'Dana Lee booked a pickup of 2 boxes (Winter clothes, Camping gear). Crew at the customer Mon, Dec 14, 9:00 to 10:00 AM. Crew expected at storage about 9:28 to 10:28 AM.');
+        const delivery = staffAlertCopy('staff_booked', { ...base, direction: 'to_customer', boxIds: ['a'] }, { name: null, boxNames: ['Documents'] }, 'America/New_York');
+        assert.match(delivery.body, /^A customer booked a delivery of 1 box \(Documents\)\..*Have the boxes ready at storage by 8:17 AM\.$/);
+        const inbound = staffAlertCopy('staff_inbound', { ...base, direction: 'to_customer', crewEta: '2026-12-14T13:40:00Z' }, { name: 'Dana Lee', boxNames: [] }, 'America/New_York');
+        assert.equal(inbound.subject, 'Crew heading to storage');
+        assert.match(inbound.body, /Arriving about 8:40 AM\. Have them at the door\./);
     });
     test('unknown bookings are ignored; an early webhook is matched by our trip reference', async () => {
         const h = harness(); await h.setup();
@@ -812,14 +850,14 @@ describe('M1: Fort Lox cancel vs Lugg booking.cancelled webhook', () => {
         assert.equal(result.refunded, true);
         assert.equal(result.trip.needsReview, false);
         assert.ok(!h.calls.notices.includes('cancelled_by_partner'));
-        assert.deepEqual(h.calls.staff, []);
+        assert.deepEqual(h.calls.staff.filter(subject => !subject.startsWith('New ')), []);
         const order = (await h.store.state()).orders[0];
         assert.equal(order.status, 'Cancelled');
         assert.equal(order.needs_review, false);
         // The same webhook again later (Svix retry) changes nothing.
         await h.service.applyBooking({ id: 'bk1', state: 'cancelled' });
         assert.ok(!h.calls.notices.includes('cancelled_by_partner'));
-        assert.deepEqual(h.calls.staff, []);
+        assert.deepEqual(h.calls.staff.filter(subject => !subject.startsWith('New ')), []);
     });
     test('concurrent cancels: one Lugg cancel, one refund; repeat after done is idempotent', async () => {
         const h = harness(); await h.setup();
@@ -855,7 +893,7 @@ describe('M1: Fort Lox cancel vs Lugg booking.cancelled webhook', () => {
         await h.service.finalize(started.trip.id);
         await h.service.applyBooking({ id: 'bk1', state: 'cancelled', cancellation_type: 'driver' });
         assert.ok(h.calls.notices.includes('cancelled_by_partner'));
-        assert.deepEqual(h.calls.staff, ['Lugg cancelled a booking']);
+        assert.deepEqual(h.calls.staff.filter(subject => !subject.startsWith('New ')), ['Lugg cancelled a booking']);
     });
     test('a cancel stuck in "cancelling" is flagged by the reconcile job', async () => {
         const h = harness(); await h.setup();
@@ -1104,5 +1142,22 @@ describe('trip stages shared by the customer screens and the staff board', () =>
         assert.equal(stageLabel(t('booked', 'in_progress', 'to_customer')), 'Collecting boxes at storage');
         assert.equal(stageTone(t('booked', 'on_the_way')), 'live');
         assert.equal(stageTone(t('completed', 'completed')), 'done');
+    });
+});
+
+describe('warehouse timing (from the Lugg window, anchored to the customer stop)', () => {
+    const { warehouseTiming, warehouseTimingText, DEFAULT_DRIVE_MINUTES } = load(lugg('warehouseTiming'));
+    const trip = { windowStart: '2026-12-14T14:00:00Z', windowEnd: '2026-12-14T15:00:00Z', driveMinutes: 20 };
+    test('delivery: boxes ready before the window, by drive + load + safety', () => {
+        assert.deepEqual(warehouseTiming({ ...trip, direction: 'to_customer' }), { kind: 'ready_by', at: '2026-12-14T13:10:00.000Z' });
+        assert.equal(warehouseTimingText({ ...trip, direction: 'to_customer' }), 'Have the boxes ready at storage by 8:10 AM');
+    });
+    test('pickup: crew at storage after loading and driving', () => {
+        assert.deepEqual(warehouseTiming({ ...trip, direction: 'to_storage' }), { kind: 'arrives', from: '2026-12-14T14:35:00.000Z', to: '2026-12-14T15:35:00.000Z' });
+        assert.equal(warehouseTimingText({ ...trip, direction: 'to_storage' }), 'Crew expected at storage about 9:35 to 10:35 AM');
+    });
+    test('no drive time from Lugg: a safe default', () => {
+        assert.equal(DEFAULT_DRIVE_MINUTES, 30);
+        assert.deepEqual(warehouseTiming({ ...trip, driveMinutes: null, direction: 'to_customer' }), { kind: 'ready_by', at: '2026-12-14T12:60:00.000Z'.replace('12:60', '13:00') });
     });
 });

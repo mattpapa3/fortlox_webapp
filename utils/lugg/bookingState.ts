@@ -15,6 +15,10 @@ export type TripPhase = 'scheduled' | 'crew_assigned' | 'on_the_way' | 'arrived'
 
 /** Customer-facing moments that get a Fort Lox notification (at most once each per trip). */
 export type TripNotice = 'booked' | 'crew_assigned' | 'on_the_way' | 'completed' | 'cancelled_by_partner'
+    /** Staff alerts (Fort Lox team), recorded the same way so each is sent once. */
+    | 'staff_booked' | 'staff_inbound'
+export type StaffNotice = 'staff_booked' | 'staff_inbound'
+export type CustomerTripNotice = Exclude<TripNotice, StaffNotice>
 
 export type GeoPoint = { lat: number, lng: number }
 export type CrewLocation = GeoPoint & { heading: number | null, recordedAt: string | null }
@@ -101,7 +105,7 @@ export function summarizeBooking(booking: LuggBooking, direction: TripDirection)
 }
 
 /** Which notice (if any) this phase should trigger. */
-export function noticeForPhase(phase: TripPhase): TripNotice | null {
+export function noticeForPhase(phase: TripPhase): CustomerTripNotice | null {
     if (phase === 'crew_assigned') return 'crew_assigned'
     if (phase === 'on_the_way') return 'on_the_way'
     if (phase === 'completed') return 'completed'

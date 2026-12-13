@@ -76,6 +76,7 @@ export function createRecordingNotifier(record: (message: { channel: 'email' | '
             }
         },
         async staff(subject, body) {
+            await record({ channel: 'push', audience: 'admin', to: 'Fort Lox team phones', subject, body })
             await record({ channel: 'email', audience: 'admin', to: 'Fort Lox staff', subject, body })
         },
     }

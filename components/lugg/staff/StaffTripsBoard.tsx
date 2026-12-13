@@ -6,6 +6,7 @@ import { IconChev } from '../designA/icons'
 import { stageLabel, stageTone } from '../designA/stage'
 import { luggFetch, type DemoRole, type PublicTrip } from '../luggApi'
 import StaffTripDetail, { paymentLabel, tripKind } from './StaffTripDetail'
+import { warehouseTimingText } from '@/utils/lugg/warehouseTiming'
 import './staff.css'
 
 // Staff board for Fort Lox pickups and deliveries: what needs attention, what happens today,
@@ -109,6 +110,7 @@ export default function StaffTripsBoard({ demoRole = null, orderHref, onAttentio
                             <span className="what">
                                 <span className={`fls-kind ${trip.direction === 'to_storage' ? 'pickup' : 'delivery'}`}>{tripKind(trip)}</span>
                                 <span className="muted">{trip.boxCount} box{trip.boxCount === 1 ? '' : 'es'}{names ? ` · ${names}` : ''}</span>
+                                {trip.status === 'booked' && <span className="fls-when">{warehouseTimingText(trip)}</span>}
                             </span>
                             <span className="state">
                                 <span className={`fls-badge ${tone}`}>{tone === 'live' && <i className="dot" />}{stageLabel(trip)}</span>

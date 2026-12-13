@@ -38,6 +38,8 @@ type Props = {
     customerInitial?: string
     /** Where "Back to my boxes" goes. Omit to start a new booking in place. */
     homeHref?: string
+    /** Start on pickup or delivery (the dashboard passes the customer's choice). */
+    initialMode?: Mode
     /** Extra UI over the screens (the local demo's controls). */
     children?: ReactNode
 }
@@ -56,8 +58,8 @@ function stageOf(trip: PublicTrip) {
     return { key: 'booked', idx: 0 } as const
 }
 
-export default function PickupDeliveryFlow({ demoRole = null, savedAddress = null, customerInitial = '', homeHref, children }: Props) {
-    const [mode, setMode] = useState<Mode>('pickup')
+export default function PickupDeliveryFlow({ demoRole = null, savedAddress = null, customerInitial = '', homeHref, initialMode = 'pickup', children }: Props) {
+    const [mode, setMode] = useState<Mode>(initialMode)
     const [screen, setScreen] = useState<Screen>('address')
     const [addressText, setAddressText] = useState(savedAddress ? addressLine(savedAddress) : '')
     const [unit, setUnit] = useState('')

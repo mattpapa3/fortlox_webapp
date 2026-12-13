@@ -15,7 +15,8 @@ export async function POST(request: Request) {
         if (error) return error
         const body = await request.json().catch(() => null)
         if (!body || typeof body !== 'object') return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
-        const page = runtime.mode === 'demo' ? '/lugg-demo' : '/dashboard'
+        // Checkout returns to the pickup and delivery screens (design A), which open live tracking.
+        const page = runtime.mode === 'demo' ? '/lugg-demo' : '/dashboard/trip'
         // The design A app flow (/lugg-trip) must get its checkout return on its own path; older app builds return to requests.
         const returnScreen = typeof body.returnUrl === 'string' && /\/lugg-trip(?:[?#]|$)/.test(body.returnUrl) ? 'lugg-trip' : 'requests'
         const mobile = (result: 'success' | 'cancelled') => mobileCheckoutReturnUrl(body.returnUrl, returnScreen, result)

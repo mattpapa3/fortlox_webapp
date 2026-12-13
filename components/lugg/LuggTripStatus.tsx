@@ -8,6 +8,8 @@ type Props = {
     orderId?: string
     demoRole?: DemoRole
     compact?: boolean
+    /** Link to the live tracking screen for this trip (the dashboard passes /dashboard/trip?trip=...). */
+    trackHref?: (tripId: string) => string
     onChange?: (trip: PublicTrip) => void
 }
 
@@ -27,7 +29,7 @@ function stepIndex(trip: PublicTrip) {
 
 const ACTIVE = ['pending_payment', 'booking', 'booked', 'cancelling']
 
-export default function LuggTripStatus({ tripId, orderId, demoRole = null, compact = false, onChange }: Props) {
+export default function LuggTripStatus({ tripId, orderId, demoRole = null, compact = false, trackHref, onChange }: Props) {
     const [trip, setTrip] = useState<PublicTrip | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [cancelling, setCancelling] = useState(false)
@@ -101,6 +103,9 @@ export default function LuggTripStatus({ tripId, orderId, demoRole = null, compa
                         {!trip.coveredByAddOn ? ` · ${usd(trip.priceCents)}` : ' · Covered by add-on'}
                     </div>
                 </div>
+                {trackHref && (trip.status === 'booked' || trip.status === 'completed') && (
+                    <a href={trackHref(trip.id)} className="shrink-0 text-sm font-bold text-[#1b58a6] hover:underline">{trip.status === 'completed' ? 'View trip ›' : 'Track live ›'}</a>
+                )}
                 {canCancel && !compact && (
                     <button type="button" onClick={() => setConfirmingCancel(true)} disabled={cancelling || confirmingCancel} className="text-sm font-bold text-[#b91c1c] hover:underline disabled:opacity-60">{cancelling ? 'Cancelling…' : 'Cancel'}</button>
                 )}

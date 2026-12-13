@@ -8,7 +8,6 @@ import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import schedulingStyles from '@/components/MobileScheduling.module.css'
-import LuggTripPlanner from '@/components/lugg/LuggTripPlanner'
 import LuggTripStatus from '@/components/lugg/LuggTripStatus'
 import { abandonReturnedCheckout, luggFetch, type PublicTrip } from '@/components/lugg/luggApi'
 import type { CancelPolicy } from '@/utils/lugg/cancelPolicy'
@@ -537,7 +536,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                         <h2 className="!text-xl font-bold text-[#111111] mb-6">Active Requests</h2>
                         {DELIVERY_ENABLED && returnedTripId && (
                             <div className="mb-6">
-                                <LuggTripStatus tripId={returnedTripId} onChange={trip => { if (trip.status === 'booked') fetchCustomerData(false) }} />
+                                <LuggTripStatus tripId={returnedTripId} trackHref={id => `/dashboard/trip?trip=${encodeURIComponent(id)}`} onChange={trip => { if (trip.status === 'booked') fetchCustomerData(false) }} />
                             </div>
                         )}
                         {activeOrders.length === 0 ? (
@@ -591,7 +590,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
                                             {DELIVERY_ENABLED && order.fulfillment_provider === 'lugg' && (
                                                 <div onClick={event => event.stopPropagation()}>
-                                                    <LuggTripStatus orderId={order.order_id} compact />
+                                                    <LuggTripStatus orderId={order.order_id} compact trackHref={id => `/dashboard/trip?trip=${encodeURIComponent(id)}`} />
                                                 </div>
                                             )}
                                         </div>
@@ -759,14 +758,15 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
                                     {DELIVERY_ENABLED && transportMethod === 'Fort Lox' && (requestType === 'Fort Lox Retrieval' || requestType === 'Customer Retrieval') && (
-                                        <LuggTripPlanner
-                                            key={`${requestType}:${selectedBoxes.join(',')}`}
-                                            orderType={requestType}
-                                            boxIds={selectedBoxes}
-                                            userId={user.id}
-                                            initialAddress={{ street, city, state, zip }}
-                                            onBooked={() => window.location.reload()}
-                                        />
+                                        // Booked on the pickup and delivery screens: map, boxes, live times and price, payment, tracking.
+                                        <Link href={`/dashboard/trip?mode=${requestType === 'Fort Lox Retrieval' ? 'pickup' : 'delivery'}`}
+                                            className="flex items-center justify-between gap-3 rounded border border-[#d9dfda] bg-[#f5f7f2] p-4 hover:border-[#1b58a6]">
+                                            <span>
+                                                <span className="block font-bold text-[#111111]">{requestType === 'Fort Lox Retrieval' ? 'Book a Fort Lox pickup' : 'Book a Fort Lox delivery'}</span>
+                                                <span className="block text-sm text-[#5f665f]">Choose your boxes and a time, see the price, and track your crew live.</span>
+                                            </span>
+                                            <span className="shrink-0 font-bold text-[#1b58a6]">Continue ›</span>
+                                        </Link>
                                     )}
                                     {transportMethod === 'Customer' && (
                                         <div className="bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">

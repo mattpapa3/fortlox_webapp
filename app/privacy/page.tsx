@@ -72,8 +72,8 @@ export default function PrivacyPolicyPage() {
           </ul>
           <p className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs sm:text-sm">
             <strong>Questions or concerns?</strong> Reading this Privacy Notice will help you understand your privacy rights and choices. We are responsible for making decisions about how your personal information is processed. If you do not agree with our policies and practices, please do not use our Services. If you still have any questions or concerns, please contact us at{' '}
-            <a href="mailto:fortloxstorage@gmail.com" className="text-blue-600 hover:underline font-medium">
-              fortloxstorage@gmail.com
+            <a href="mailto:info@fortloxstorage.com" className="text-blue-600 hover:underline font-medium">
+              info@fortloxstorage.com
             </a>.
           </p>
         </div>
@@ -317,8 +317,8 @@ export default function PrivacyPolicyPage() {
             </p>
             <p>
               If you wish to make a request, you can contact us at{' '}
-              <a href="mailto:fortloxstorage@gmail.com" className="text-blue-600 hover:underline">
-                fortloxstorage@gmail.com
+              <a href="mailto:info@fortloxstorage.com" className="text-blue-600 hover:underline">
+                info@fortloxstorage.com
               </a>.
             </p>
           </section>
@@ -352,8 +352,8 @@ export default function PrivacyPolicyPage() {
             <h2>12. HOW CAN YOU CONTACT US ABOUT THIS NOTICE?</h2>
             <p className="mb-2 leading-relaxed">
               If you have questions or comments about this notice, you may email us at{' '}
-              <a href="mailto:fortloxstorage@gmail.com" className="text-blue-600 hover:underline font-medium">
-                fortloxstorage@gmail.com
+              <a href="mailto:info@fortloxstorage.com" className="text-blue-600 hover:underline font-medium">
+                info@fortloxstorage.com
               </a>{' '}
               or write to us by post at:
             </p>
@@ -362,7 +362,7 @@ export default function PrivacyPolicyPage() {
               Attn: Privacy Officer<br />
               2401 BAY DRIVE<br />
               POMPANO BEACH, FL 33062<br />
-              Email: fortloxstorage@gmail.com
+              Email: info@fortloxstorage.com
             </address>
           </section>
 
@@ -380,8 +380,8 @@ export default function PrivacyPolicyPage() {
             </p>
             <p className="leading-relaxed">
               Based on the applicable laws of your country or state, you may have the right to request access to the personal information we collect from you, change that information, or delete it. To request to review, update, or delete your personal information, please submit a request by emailing{' '}
-              <a href="mailto:fortloxstorage@gmail.com" className="text-blue-600 hover:underline font-medium">
-                fortloxstorage@gmail.com
+              <a href="mailto:info@fortloxstorage.com" className="text-blue-600 hover:underline font-medium">
+                info@fortloxstorage.com
               </a>.
             </p>
           </section>

@@ -19,7 +19,7 @@ export async function notifyAppointment(supabase: SupabaseClient, orderId: strin
             .select('box_id', { count: 'exact', head: true }).eq('order_id', orderId)
         if (boxesError || count === null) throw new Error('Could not count appointment boxes')
         const templates = buildAppointmentEmails(order, profile, count)
-        const adminEmail = process.env.REQUEST_NOTIFICATION_EMAIL || 'fortloxstorage@gmail.com'
+        const adminEmail = process.env.REQUEST_NOTIFICATION_EMAIL || 'info@fortloxstorage.com'
         const messages = [
             { audience: 'customer', recipient: profile.email?.trim(), ...templates.customer },
             { audience: 'admin', recipient: adminEmail, ...templates.admin },
@@ -57,7 +57,7 @@ export async function notifyMissedAppointment(supabase: SupabaseClient, order: A
         if (error || !customer?.email?.trim()) throw new Error('Customer email unavailable')
         const message = buildMissedAppointmentEmail(order, customer.name)
         const result = await new Resend(process.env.RESEND_API_KEY).emails.send({
-            from, to: [customer.email.trim()], replyTo: process.env.REQUEST_NOTIFICATION_EMAIL || 'fortloxstorage@gmail.com',
+            from, to: [customer.email.trim()], replyTo: process.env.REQUEST_NOTIFICATION_EMAIL || 'info@fortloxstorage.com',
             ...message,
         }, { idempotencyKey: `missed-appointment/${order.order_id}/customer`, signal: AbortSignal.timeout(10000) })
         if (result.error || !result.data?.id) throw new Error(result.error?.message || 'Resend did not accept email')

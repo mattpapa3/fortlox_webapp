@@ -8,7 +8,7 @@ The supplied templates say "confirmed" upon submission, even though orders still
 
 ## Enable in production
 
-Configure RESEND_API_KEY and RESEND_FROM_EMAIL in your local and production server environment, then deploy the web backend. The sender must use a domain verified in Resend. REQUEST_NOTIFICATION_EMAIL optionally overrides the default business recipient and reply-to address, fortloxstorage@gmail.com. Keep Supabase Auth email configuration intact.
+Configure RESEND_API_KEY and RESEND_FROM_EMAIL in your local and production server environment, then deploy the web backend. The sender must use a domain verified in Resend. REQUEST_NOTIFICATION_EMAIL optionally overrides the default business recipient and reply-to address, info@fortloxstorage.com. Keep Supabase Auth email configuration intact.
 
 ## Sending behavior
 

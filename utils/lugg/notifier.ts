@@ -29,7 +29,7 @@ export interface TripNotifier {
 
 export function createProductionNotifier(db: SupabaseClient, sms: SmsSender = loggingSmsSender): TripNotifier {
     const from = process.env.RESEND_FROM_EMAIL
-    const adminEmail = process.env.REQUEST_NOTIFICATION_EMAIL || 'fortloxstorage@gmail.com'
+    const adminEmail = process.env.REQUEST_NOTIFICATION_EMAIL || 'info@fortloxstorage.com'
     const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null
 
     async function email(to: string, subject: string, html: string, text: string, key: string) {

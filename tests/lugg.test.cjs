@@ -52,7 +52,16 @@ describe('pricing', () => {
 
 // ------------------------------------------------------------------ schedule / working hours
 describe('working hours', () => {
-    const { isWithinWorkingHours, offerableWindows, orderSlotFromWindow } = load(lugg('schedule'));
+    const { isWithinWorkingHours, offerableWindows, orderSlotFromWindow, upcomingWorkingDates } = load(lugg('schedule'));
+    test('upcoming working dates: Fort Lox-local days, weekends skipped, today included', () => {
+        const satNight = new Date('2026-12-13T02:30:00Z'); // Sat Dec 12, 9:30 PM Eastern
+        const dates = upcomingWorkingDates(HOURS, satNight, 14);
+        assert.equal(dates[0], '2026-12-14');
+        assert.equal(dates.length, 10);
+        assert.ok(!dates.includes('2026-12-19') && !dates.includes('2026-12-20'));
+        assert.equal(upcomingWorkingDates(HOURS, new Date('2026-12-08T13:00:00Z'), 1)[0], '2026-12-08');
+        assert.deepEqual(upcomingWorkingDates({ ...HOURS, days: [6, 7] }, satNight, 8), ['2026-12-12', '2026-12-13', '2026-12-19']);
+    });
     const w = (start, end, extra = {}) => ({ id: start, available: true, ondemand: false, start_at: start, end_at: end, ...extra });
     test('accepts weekday windows fully inside 9-5 Eastern, in standard and daylight time', () => {
         assert.equal(isWithinWorkingHours(w('2026-12-08T09:00:00-05:00', '2026-12-08T10:00:00-05:00'), HOURS), true);
@@ -341,6 +350,26 @@ describe('Lugg service', () => {
         assert.equal(q.coveredByAddOn, false);
         assert.deepEqual(q.windows.map(w => w.id), ['w1']); // Saturday dropped
         assert.ok(q.quoteToken.includes('.'));
+    });
+    test('quote: asks Lugg one working day at a time and merges the days, like a day picker', async () => {
+        const h = harness(); await h.setup();
+        const asked = [];
+        const day = (date, id) => ({ id, available: true, ondemand: false, start_at: `${date}T10:00:00-05:00`, end_at: `${date}T11:00:00-05:00` });
+        h.fakeLugg.schedule = async (quoteId, ref, from, through) => {
+            asked.push([from, through]);
+            if (from === '2026-12-09') throw new h.LuggApiError('busy', 503); // one bad day is skipped
+            return { arrival_windows: from === '2026-12-08' ? [day(from, 'tue'), day(from, 'tue')] : from === '2026-12-10' ? [day(from, 'thu')] : [] };
+        };
+        const q = await h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', boxIds: ['demo-box-1'], address: h.address });
+        assert.ok(asked.every(([from, through]) => from === through));
+        assert.ok(asked.length >= 9 && asked.length <= 10, `asked ${asked.length} days`); // two weeks of weekdays
+        assert.ok(!asked.some(([from]) => ['2026-12-12', '2026-12-13'].includes(from))); // no weekend requests
+        assert.deepEqual(q.windows.map(w => w.id), ['tue', 'thu']); // merged, de-duplicated, in order
+        assert.deepEqual([...new Set(q.windows.map(w => w.date))], ['2026-12-08', '2026-12-10']);
+        h.fakeLugg.schedule = async () => { throw new h.LuggApiError('down', 503); };
+        await assert.rejects(h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', boxIds: ['demo-box-1'], address: h.address }), h.TripError);
+        h.fakeLugg.schedule = async () => ({ arrival_windows: [] });
+        await assert.rejects(h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', boxIds: ['demo-box-1'], address: h.address }), /next two weeks/);
     });
     test('quote: refuses boxes that are not eligible, not owned, or bad addresses', async () => {
         const h = harness(); await h.setup();

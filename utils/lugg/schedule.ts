@@ -19,6 +19,19 @@ export function localParts(iso: string, timeZone: string) {
     }
 }
 
+/**
+ * Fort Lox-local dates (YYYY-MM-DD) of the working days from today through `horizonDays` ahead.
+ * Lugg's schedule is asked one day at a time for these (like Lugg's own day picker).
+ */
+export function upcomingWorkingDates(hours: WorkingHours, now = new Date(), horizonDays = 14): string[] {
+    const dates: string[] = []
+    for (let day = 0; day < horizonDays; day++) {
+        const local = localParts(new Date(now.getTime() + day * 86400000).toISOString(), hours.timeZone)
+        if (hours.days.includes(local.weekday) && !dates.includes(local.date)) dates.push(local.date)
+    }
+    return dates
+}
+
 /** A window qualifies only if it starts and ends on the same working day, inside working hours. */
 export function isWithinWorkingHours(window: Pick<LuggArrivalWindow, 'start_at' | 'end_at'>, hours: WorkingHours) {
     if (!window.start_at || !window.end_at) return false

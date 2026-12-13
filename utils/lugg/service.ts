@@ -7,7 +7,7 @@ import type { TripNotifier } from './notifier'
 import type { PaymentGateway } from './payments'
 import { customerPriceCents, fareRange } from './pricing'
 import { signQuote, verifyQuote, type QuoteClaims } from './quoteToken'
-import { isWithinWorkingHours, offerableWindows, orderSlotFromWindow, type OfferedWindow } from './schedule'
+import { isWithinWorkingHours, offerableWindows, orderSlotFromWindow, upcomingWorkingDates, type OfferedWindow } from './schedule'
 import { newTripDefaults, type LuggStore, type LuggTrip } from './store'
 import {
     arrivalRefFor, boxesToLuggItems, buildStops, directionForOrderType, normalizeAddress,
@@ -61,7 +61,8 @@ export function newerCrewLocation(stored: CrewLocation | null | undefined, incom
     if (stored?.recordedAt && incoming.recordedAt && Date.parse(incoming.recordedAt) < Date.parse(stored.recordedAt)) return stored
     return incoming
 }
-const BOOKING_HORIZON_DAYS = 21
+/** Days ahead the customer can book. Lugg is asked one day at a time, all at once (like Lugg's own day picker). */
+const BOOKING_HORIZON_DAYS = 14
 
 export function createLuggService(deps: LuggServiceDeps) {
     const { store, lugg, payments, notifier, config } = deps
@@ -130,6 +131,20 @@ export function createLuggService(deps: LuggServiceDeps) {
         }
     }
 
+    /**
+     * Lugg's arrival windows for each date, asked in parallel (one request per day). A day that
+     * fails is skipped; if every day fails, the first error is raised so the customer sees why.
+     */
+    async function windowsByDay(quoteId: string, arrivalRef: 'origin' | 'destination', dates: string[]) {
+        const results = await Promise.allSettled(dates.map(date => lugg.schedule(quoteId, arrivalRef, date, date)))
+        const failed = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+        if (dates.length && failed.length === dates.length) throw failed[0].reason
+        if (failed.length) console.error('[lugg] some schedule days failed', { days: failed.length, of: dates.length, error: describeError(failed[0].reason) })
+        const seen = new Set<string>()
+        return results.flatMap(result => result.status === 'fulfilled' ? result.value.arrival_windows ?? [] : [])
+            .filter(window => !seen.has(window.id) && Boolean(seen.add(window.id)))
+    }
+
     // ---------------------------------------------------------------- quote
     async function quote(input: { userId: string, orderType: unknown, boxIds: unknown, address: unknown }) {
         if (input.orderType !== 'Fort Lox Retrieval' && input.orderType !== 'Customer Retrieval') throw new TripError('Choose pickup or delivery.')
@@ -153,15 +168,14 @@ export function createLuggService(deps: LuggServiceDeps) {
             fare = fareRange(chosen.fare_estimate)
             map = mapPointsFrom(chosen, direction)
             const today = now()
-            const through = new Date(today.getTime() + BOOKING_HORIZON_DAYS * 86400000)
-            const schedule = await lugg.schedule(quoteId, arrivalRef, today.toISOString().slice(0, 10), through.toISOString().slice(0, 10))
-            windows = offerableWindows(schedule.arrival_windows ?? [], config.hours, today, MIN_LEAD_MINUTES)
+            const offered = await windowsByDay(quoteId, arrivalRef, upcomingWorkingDates(config.hours, today, BOOKING_HORIZON_DAYS))
+            windows = offerableWindows(offered, config.hours, today, MIN_LEAD_MINUTES)
         } catch (error) {
             if (error instanceof TripError) throw error
             console.error('[lugg] quote failed', describeError(error))
             throw new TripError(customerMessageForLuggError(error), error instanceof LuggApiError && error.status < 500 ? 409 : 502)
         }
-        if (!windows.length) throw new TripError('No delivery times are available in the next few weeks. Please try again later.', 409)
+        if (!windows.length) throw new TripError('No pickup or delivery times are open in the next two weeks. Please check again tomorrow, or call Fort Lox and we will find a time.', 409)
 
         const coveredByAddOn = customer.hasDeliveryAddOn
         const priceCents = coveredByAddOn ? 0 : customerPriceCents([{ total: fare.highCents }], config)

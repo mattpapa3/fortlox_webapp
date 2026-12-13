@@ -1,6 +1,7 @@
 import { authenticateRequest, authorizeCustomer } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import { notifyAppointment } from '@/utils/appointmentEmails'
+import { isDeliveryEnabled } from '@/utils/lugg/config'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'crypto'
@@ -138,26 +139,31 @@ export async function POST(request: Request) {
 
         // 4. Log the physical delivery task in the Orders table ONLY if boxes were ordered
         if (hasBoxesAdded) {
-        const { data: newOrder, error: orderError } = await supabaseAdmin
-            .from('orders')
-            .insert([{
-                user_id: userId,
-                status: 'Waiting for Approval',
-                type: 'New Box',
-                transport_method: logistics.transportMethod,
-                scheduled_date: logistics.scheduledDate,
-                scheduled_time: logistics.scheduledTime,
-                street: logistics.street || null,
-                city: logistics.city || null,
-                state: logistics.state || null,
-                zip_code: logistics.zip || null,
-                signature_required: logistics.signatureRequired ? true : false,
-                pickup_name: logistics.pickupName || null,
-            }])
-            .select('order_id')
-            .single()
-        if (orderError) throw new Error("Failed to insert order")
-        const orderId = newOrder.order_id
+        // "Deliver my boxes" (Lugg): no collection appointment; the customer books the delivery right after.
+        const luggBoxDelivery = logistics?.transportMethod === 'Lugg' && isDeliveryEnabled()
+        let orderId: string | null = null
+        if (!luggBoxDelivery) {
+            const { data: newOrder, error: orderError } = await supabaseAdmin
+                .from('orders')
+                .insert([{
+                    user_id: userId,
+                    status: 'Waiting for Approval',
+                    type: 'New Box',
+                    transport_method: logistics.transportMethod,
+                    scheduled_date: logistics.scheduledDate,
+                    scheduled_time: logistics.scheduledTime,
+                    street: logistics.street || null,
+                    city: logistics.city || null,
+                    state: logistics.state || null,
+                    zip_code: logistics.zip || null,
+                    signature_required: logistics.signatureRequired ? true : false,
+                    pickup_name: logistics.pickupName || null,
+                }])
+                .select('order_id')
+                .single()
+            if (orderError) throw new Error("Failed to insert order")
+            orderId = newOrder.order_id
+        }
 
         const boxesToInsert = []
         for (let i = 0; i < smallBoxesAdded; i++) {
@@ -223,20 +229,22 @@ export async function POST(request: Request) {
 
             if (boxesError) throw Error("Failed to insert boxes: ", { cause: boxesError })
 
-            // Build the join table array
-            const orderBoxesToInsert = boxesToInsert.map((box) => ({
-                order_id: orderId,
-                box_id: box.box_id
-            }))
+            if (orderId) {
+                // Build the join table array
+                const orderBoxesToInsert = boxesToInsert.map((box) => ({
+                    order_id: orderId,
+                    box_id: box.box_id
+                }))
 
-            // Bulk insert the join table relations
-            const { error: joinError } = await supabaseAdmin
-                .from('order_boxes')
-                .insert(orderBoxesToInsert)
+                // Bulk insert the join table relations
+                const { error: joinError } = await supabaseAdmin
+                    .from('order_boxes')
+                    .insert(orderBoxesToInsert)
 
-            if (joinError) throw Error("Failed to link boxes to order: ", { cause: joinError })
+                if (joinError) throw Error("Failed to link boxes to order: ", { cause: joinError })
+            }
         }
-        await notifyAppointment(supabaseAdmin, orderId)
+        if (orderId) await notifyAppointment(supabaseAdmin, orderId)
         } // end of if boxes added
 
         return NextResponse.json({ success: true })

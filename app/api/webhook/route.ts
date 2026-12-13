@@ -351,33 +351,38 @@ export async function POST(request: Request) {
                     }
                     sub_id = newSub.subscription_id
                 }
-                // Insert the new order into Supabase
-                const { data: newOrder, error: orderError } = await supabaseAdmin
-                    .from('orders')
-                    .insert([
-                        {
-                            user_id: metadata.user_id,
-                            status: 'Waiting for Approval',
-                            type: metadata.order_type,
-                            transport_method: metadata.transport_method,
-                            scheduled_date: metadata.scheduled_date,
-                            scheduled_time: metadata.scheduled_time,
-                            street: metadata.street || null,
-                            city: metadata.city || null,
-                            state: metadata.state || null,
-                            zip_code: metadata.zip_code || null,
-                            signature_required: metadata.signature_required === 'true',
-                            pickup_name: metadata.pickup_name || null,
-                        }
-                    ])
-                    .select('order_id')
-                    .single()
+                // Insert the new order into Supabase. "Deliver my boxes" (Lugg) has no collection appointment:
+                // the customer books the delivery in the app right after paying.
+                const luggBoxDelivery = metadata.new_box_fulfillment === 'lugg'
+                let orderId: string | null = null
+                if (!luggBoxDelivery) {
+                    const { data: newOrder, error: orderError } = await supabaseAdmin
+                        .from('orders')
+                        .insert([
+                            {
+                                user_id: metadata.user_id,
+                                status: 'Waiting for Approval',
+                                type: metadata.order_type,
+                                transport_method: metadata.transport_method,
+                                scheduled_date: metadata.scheduled_date,
+                                scheduled_time: metadata.scheduled_time,
+                                street: metadata.street || null,
+                                city: metadata.city || null,
+                                state: metadata.state || null,
+                                zip_code: metadata.zip_code || null,
+                                signature_required: metadata.signature_required === 'true',
+                                pickup_name: metadata.pickup_name || null,
+                            }
+                        ])
+                        .select('order_id')
+                        .single()
 
-                if (orderError) {
-                    console.error("Orders Database Insert Error:", orderError)
-                    return NextResponse.json({ error: 'Database error' }, { status: 500 })
+                    if (orderError) {
+                        console.error("Orders Database Insert Error:", orderError)
+                        return NextResponse.json({ error: 'Database error' }, { status: 500 })
+                    }
+                    orderId = newOrder.order_id
                 }
-                const orderId = newOrder.order_id
 
                 const boxesToInsert = []
                 // Loop to build Small Boxes
@@ -448,19 +453,21 @@ export async function POST(request: Request) {
                     if (boxesError) throw Error("Failed to insert boxes", { cause: boxesError })
 
                     // Build the join table array
-                    const orderBoxesToInsert = boxesToInsert.map((box) => ({
-                        order_id: orderId,
-                        box_id: box.box_id
-                    }))
+                    if (orderId) {
+                        const orderBoxesToInsert = boxesToInsert.map((box) => ({
+                            order_id: orderId,
+                            box_id: box.box_id
+                        }))
 
-                    // Bulk insert the join table relations
-                    const { error: joinError } = await supabaseAdmin
-                        .from('order_boxes')
-                        .insert(orderBoxesToInsert)
+                        // Bulk insert the join table relations
+                        const { error: joinError } = await supabaseAdmin
+                            .from('order_boxes')
+                            .insert(orderBoxesToInsert)
 
-                    if (joinError) throw Error("Failed to insert order_boxes", { cause: joinError })
+                        if (joinError) throw Error("Failed to insert order_boxes", { cause: joinError })
+                    }
                 }
-                await notifyAppointment(supabaseAdmin, orderId)
+                if (orderId) await notifyAppointment(supabaseAdmin, orderId)
             }
         }
     }

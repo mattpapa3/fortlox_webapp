@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js'
 import { getBoxPriceItems, getSecurityDepositCharge } from '@/utils/boxPricing'
 import { totalBoxes } from '@/utils/boxSizes'
 import { mobileCheckoutReturnUrl } from '@/utils/mobileCheckoutReturnUrl'
+import { isDeliveryEnabled } from '@/utils/lugg/config'
 
 // Initialize Stripe with your SECRET key (never expose this to the frontend)
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -29,6 +30,11 @@ export async function POST(request: Request) {
         const items = getBoxPriceItems(counts)
         if (!userId || totalBoxes(counts) === 0) {
             return NextResponse.json({ error: 'Select at least one box to start a subscription.' }, { status: 400 })
+        }
+        // "Deliver my boxes": no collection appointment; the customer books a Fort Lox delivery (Lugg) right after paying.
+        const luggBoxDelivery = logistics?.transportMethod === 'Lugg'
+        if (luggBoxDelivery && !isDeliveryEnabled()) {
+            return NextResponse.json({ error: 'Box delivery is not available yet. Please choose to pick up your boxes.' }, { status: 400 })
         }
         const lineItems = items.map(item => ({ price: item.priceId, quantity: item.quantity }))
         const deposit = await getSecurityDepositCharge(stripe, counts)
@@ -87,7 +93,8 @@ export async function POST(request: Request) {
                 order_type: 'New Box',
                 signature_required: logistics.signatureRequired ? 'true' : 'false',
                 delivery_add_on: deliveryAddOn ? 'true' : 'false',
-                pickup_name: logistics.pickupName || ''
+                pickup_name: logistics.pickupName || '',
+                new_box_fulfillment: luggBoxDelivery ? 'lugg' : 'appointment',
             }
         }
         if (existingCustomer?.stripe_customer_id) {

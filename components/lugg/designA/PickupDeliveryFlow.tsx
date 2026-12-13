@@ -353,7 +353,13 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
             <div className="h-title">{isPickup ? 'Which boxes are going?' : 'Which boxes should we bring?'}</div>
             <p className="h-sub">{isPickup ? 'We take them to our secure, climate controlled storage.' : 'These are in storage now. Pick the ones you want back.'}</p>
             {errorBox}
-            {boxes === null ? <div className="empty">Loading your boxes…</div> : eligible.length === 0 ? (
+            {boxes === null ? <div className="empty">Loading your boxes…</div> : boxes.length === 0 ? (
+                // No boxes at all: buy them first (they can be delivered empty).
+                <div className="empty">
+                    <b>You don&apos;t have any Fort Lox boxes yet.</b> Buy your boxes first. We can deliver them empty, then pick them up once they&apos;re packed.
+                    <div style={{ marginTop: 12 }}><a className="button button-primary" href="/orders">Buy boxes</a></div>
+                </div>
+            ) : eligible.length === 0 ? (
                 <div className="empty">{isPickup ? 'You have no boxes at home to send to storage right now.' : 'You have no boxes in storage right now.'} Try {isPickup ? 'Delivery' : 'Pickup'} instead.</div>
             ) : <>
                 <div className="rowhead" style={{ marginBottom: 8 }}>

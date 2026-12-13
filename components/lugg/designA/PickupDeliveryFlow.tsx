@@ -27,6 +27,8 @@ const PHONE_DISPLAY = '(754) 302-0185'
 const PHONE_TEL = 'tel:+17543020185'
 const RATING_TAGS = ['On time', 'Careful with boxes', 'Friendly', 'Easy to book']
 const ACTIVE = ['booking', 'booked', 'cancelling']
+/** Finished in the last 12 hours and not rated yet. */
+const justFinished = (trip: PublicTrip) => trip.status === 'completed' && trip.rating == null && Date.now() - Date.parse(trip.updatedAt) < 12 * 3600000
 
 type Mode = 'pickup' | 'delivery'
 type Screen = 'address' | 'boxes' | 'time' | 'pay' | 'track' | 'done'
@@ -134,6 +136,7 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
             try {
                 const { trips } = await api<{ trips: PublicTrip[] }>('/api/lugg/trips?mine=1')
                 const active = trips.find(candidate => ACTIVE.includes(candidate.status))
+                    ?? trips.filter(justFinished).sort((a, b) => Date.parse(b.updatedAt!) - Date.parse(a.updatedAt!))[0] // came back after the crew finished: show Done and ask for a rating
                 if (active) { openTrip(active); return }
             } catch { /* no trips yet */ }
             if (savedAddress) locate(addressLine(savedAddress), true)

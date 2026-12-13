@@ -364,18 +364,32 @@ export function createLuggService(deps: LuggServiceDeps) {
                 customer: {
                     ...(customer.name ? { name: customer.name } : {}),
                     ...(customer.email ? { email: customer.email } : {}),
-                    ...(customer.phone && /^\+[1-9]\d{7,14}$/.test(customer.phone) ? { phone_number: customer.phone } : {}),
+                    ...(customer.phone && plausiblePhone(customer.phone) ? { phone_number: customer.phone } : {}),
                 },
             } : {}),
             ...(config.simulateCrew ? { test_specifications: { mode: 'auto' } } : {}),
         }
+        // Lugg checks the phone number is real. A bad number in a profile must not stop the trip:
+        // book again without it (the crew still has the name and email).
+        const withoutPhone = (body: typeof common): typeof common => 'customer' in body && body.customer
+            ? { ...body, customer: Object.fromEntries(Object.entries(body.customer).filter(([key]) => key !== 'phone_number')) }
+            : body
+        const phoneRefused = (error: unknown) => error instanceof LuggApiError && error.status === 422
+            && (error.param === 'phone_number' || /phone/i.test(error.message))
+        const book = async <T extends object>(body: T & typeof common) => {
+            try { return await lugg.createBooking(body) } catch (error) {
+                if (!phoneRefused(error) || !('customer' in body && body.customer && 'phone_number' in body.customer)) throw error
+                console.warn('[lugg] phone refused, booking without it', { tripId: trip.id })
+                return lugg.createBooking({ ...body, ...withoutPhone(body) })
+            }
+        }
         try {
-            return await lugg.createBooking({ quote_id: trip.quoteId, arrival_window_id: trip.windowId, ...common })
+            return await book({ quote_id: trip.quoteId, arrival_window_id: trip.windowId, ...common })
         } catch (error) {
             // Quotes go stale; rebook the same route/vehicle/time without the quote.
             const staleQuote = error instanceof LuggApiError && (error.status === 404 || error.param === 'quote_id')
             if (!staleQuote) throw error
-            return lugg.createBooking({
+            return book({
                 stops: buildStops(trip.direction, trip.address, { address: config.warehouseAddress, instructions: config.warehouseInstructions }),
                 product: trip.product, arrival_window_from: trip.windowStart, arrival_window_to: trip.windowEnd, ...common,
             })
@@ -615,6 +629,13 @@ export function createLuggService(deps: LuggServiceDeps) {
 }
 
 const usdText = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+
+/** E.164, and for US/Canada (+1) a real-looking area code and exchange (neither starts with 0 or 1, no 555-01xx). */
+export function plausiblePhone(phone: string) {
+    if (!/^\+[1-9]\d{7,14}$/.test(phone)) return false
+    if (!phone.startsWith('+1')) return true
+    return /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(phone) && !/^\+1\d{3}55501\d{2}$/.test(phone)
+}
 
 /** What the Fort Lox team reads on their phones: who, when (customer's window), which boxes, and when storage is needed. */
 export function staffAlertCopy(notice: StaffNotice, trip: LuggTrip, who: { name: string | null, boxNames: string[] }, timeZone: string) {

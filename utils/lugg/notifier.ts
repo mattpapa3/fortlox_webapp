@@ -27,7 +27,8 @@ export interface TripNotifier {
     staff(subject: string, body: string, trip: LuggTrip): Promise<void>
 }
 
-export function createProductionNotifier(db: SupabaseClient, sms: SmsSender = loggingSmsSender): TripNotifier {
+/** Customers hear by email and app push. Texts are off: pass an SmsSender to turn them on later. */
+export function createProductionNotifier(db: SupabaseClient, sms?: SmsSender): TripNotifier {
     const from = process.env.RESEND_FROM_EMAIL
     const adminEmail = process.env.REQUEST_NOTIFICATION_EMAIL || 'info@fortloxstorage.com'
     const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null
@@ -49,7 +50,7 @@ export function createProductionNotifier(db: SupabaseClient, sms: SmsSender = lo
             await Promise.all([
                 customer?.email ? email(customer.email, copy.subject, noticeHtml(copy), copy.text, key) : Promise.resolve(),
                 notifyUsers(db, [trip.userId], key, copy.pushTitle, copy.pushBody, { kind: 'lugg_trip', tripId: trip.id, ...(trip.orderId ? { orderId: trip.orderId } : {}) }),
-                customer?.phone ? sms.send(customer.phone, copy.sms, key).catch(error => console.error('[lugg] sms failed', { key, error })) : Promise.resolve(),
+                sms && customer?.phone ? sms.send(customer.phone, copy.sms, key).catch(error => console.error('[lugg] sms failed', { key, error })) : Promise.resolve(),
             ])
         },
         async staff(subject, body, trip) {
@@ -70,10 +71,6 @@ export function createRecordingNotifier(record: (message: { channel: 'email' | '
             const copy = noticeCopy(kind, trip)
             if (customer?.email) await record({ channel: 'email', audience: 'customer', to: customer.email, subject: copy.subject, body: copy.text })
             await record({ channel: 'push', audience: 'customer', to: 'customer devices', subject: copy.pushTitle, body: copy.pushBody })
-            if (customer?.phone) {
-                await loggingSmsSender.send(customer.phone, copy.sms, `lugg/${trip.id}/${kind}`)
-                await record({ channel: 'sms', audience: 'customer', to: `${maskPhone(customer.phone)} (stub, not sent)`, subject: 'SMS', body: copy.sms })
-            }
         },
         async staff(subject, body) {
             await record({ channel: 'push', audience: 'admin', to: 'Fort Lox team phones', subject, body })

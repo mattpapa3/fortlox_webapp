@@ -26,7 +26,7 @@ export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 
             const paid = trip.coveredByAddOn ? 'Covered by your delivery add-on.' : `Charged: ${formatUsd(trip.priceCents)}.`
             return {
                 subject: `Your Fort Lox ${what} is booked`,
-                text: `Your ${what} of ${boxes} is booked for ${when}. ${paid} We'll message you when your crew is assigned and on the way.`,
+                text: `Your ${what} of ${boxes} is booked for ${when}. ${paid} We'll email you and send an app notification when your crew is assigned and on the way.`,
                 pushTitle: `Fort Lox ${what} booked`, pushBody: `${when}. We'll let you know when your crew is on the way.`,
                 sms: `Fort Lox: your ${what} is booked for ${when}.`,
             }

@@ -55,6 +55,19 @@ export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 
                 pushBody: trip.direction === 'to_storage' ? `Your ${boxes} ${isAre} headed into storage.` : `Your ${boxes} ${was} delivered.`,
                 sms: trip.direction === 'to_storage' ? `Fort Lox: your ${boxes} ${was} picked up.` : `Fort Lox: your ${boxes} ${was} delivered.`,
             }
+        case 'cancelled': {
+            // We cancelled it (the customer online, or Fort Lox staff).
+            const money = trip.coveredByAddOn || trip.priceCents === 0 ? 'There was no charge.'
+                : trip.paymentStatus === 'refunded' ? `Your ${formatUsd(trip.priceCents)} is refunded to your card (it can take 5 to 10 days to show).`
+                : 'It was cancelled within 24 hours of the time, so it is not refunded. Questions? Call Fort Lox.'
+            const title = `${what[0].toUpperCase() + what.slice(1)} cancelled`
+            return {
+                subject: `Your Fort Lox ${what} is cancelled`,
+                text: `Your ${what} of ${boxes} for ${when} is cancelled. ${money}`,
+                pushTitle: title, pushBody: `${when}. ${trip.paymentStatus === 'refunded' ? 'You have been refunded.' : 'Nothing else to do.'}`,
+                sms: `Fort Lox: your ${what} for ${when} is cancelled.${trip.paymentStatus === 'refunded' ? ' You have been refunded.' : ''}`,
+            }
+        }
         case 'cancelled_by_partner':
             return {
                 subject: `We need to reschedule your Fort Lox ${what}`,

@@ -50,6 +50,7 @@ type Props = {
 export default function StaffTripDetail({ trip, demoRole = null, onChange, onClose, orderHref }: Props) {
     const [busy, setBusy] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
+    const [confirmCancel, setConfirmCancel] = useState(false)
     const stage = tripStage(trip)
     const tone = stageTone(trip)
     const live = stage.key === 'enroute' || stage.key === 'arrived'
@@ -176,7 +177,13 @@ export default function StaffTripDetail({ trip, demoRole = null, onChange, onClo
             <div className="fls-actions">
                 <button className="fls-btn" onClick={() => act('sync')} disabled={busy !== null || !trip.luggBookingId}>{busy === 'sync' ? 'Refreshing…' : 'Refresh status'}</button>
                 {orderHref && <a className="fls-btn" href={orderHref}>Open order</a>}
-                {canCancel && <button className="fls-btn danger" onClick={() => act('cancel')} disabled={busy !== null}>{busy === 'cancel' ? 'Cancelling…' : 'Cancel trip and refund'}</button>}
+                {canCancel && !confirmCancel && <button className="fls-btn danger" onClick={() => setConfirmCancel(true)} disabled={busy !== null}>Cancel trip and refund</button>}
+                {canCancel && confirmCancel && <>
+                    <button className="fls-btn danger" onClick={() => { setConfirmCancel(false); void act('cancel') }} disabled={busy !== null}>
+                        {busy === 'cancel' ? 'Cancelling…' : trip.coveredByAddOn || trip.paymentStatus !== 'captured' ? 'Yes, cancel the trip' : `Yes, cancel and refund ${usd(trip.priceCents)}`}
+                    </button>
+                    <button className="fls-btn" onClick={() => setConfirmCancel(false)}>Keep trip</button>
+                </>}
             </div>
             {error && <p className="fls-error" role="alert">{error}</p>}
         </div>

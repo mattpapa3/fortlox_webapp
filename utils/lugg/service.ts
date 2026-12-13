@@ -531,6 +531,7 @@ export function createLuggService(deps: LuggServiceDeps) {
             status: 'cancelled', paymentStatus, failureReason: OUR_CANCEL,
             ...(reviewReason ? { needsReview: true, reviewReason } : {}),
         }, ['cancelling'])
+        if (updated) await sendNotice(updated, 'cancelled')
         return { trip: updated ?? trip, refunded: paymentStatus === 'refunded' }
     }
 

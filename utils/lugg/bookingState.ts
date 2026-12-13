@@ -14,7 +14,7 @@ const DISPATCH_ORDER: LuggDispatchState[] = [
 export type TripPhase = 'scheduled' | 'crew_assigned' | 'on_the_way' | 'arrived' | 'in_progress' | 'completed' | 'cancelled'
 
 /** Customer-facing moments that get a Fort Lox notification (at most once each per trip). */
-export type TripNotice = 'booked' | 'crew_assigned' | 'on_the_way' | 'completed' | 'cancelled_by_partner'
+export type TripNotice = 'booked' | 'crew_assigned' | 'on_the_way' | 'completed' | 'cancelled_by_partner' | 'cancelled'
     /** Staff alerts (Fort Lox team), recorded the same way so each is sent once. */
     | 'staff_booked' | 'staff_inbound'
 export type StaffNotice = 'staff_booked' | 'staff_inbound'

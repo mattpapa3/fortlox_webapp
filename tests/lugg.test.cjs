@@ -877,6 +877,19 @@ describe('M1: Fort Lox cancel vs Lugg booking.cancelled webhook', () => {
         assert.equal(h.calls.cancels.length, 1, 'no second Lugg call');
         assert.equal(h.calls.refunds.length, 1, 'no second refund');
     });
+    test('a cancel (staff or customer) tells the customer once, with the refund', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        await h.service.cancelForOrder(booked.orderId, { by: 'staff' });
+        await h.service.cancelForOrder(booked.orderId, { by: 'staff' }); // repeat: no second message
+        assert.equal(h.calls.notices.filter(n => n === 'cancelled').length, 1);
+        const { noticeCopy } = load(lugg('notices'));
+        const trip = await h.store.getTrip(booked.id);
+        assert.match(noticeCopy('cancelled', trip).text, /is cancelled\. Your \$87\.00 is refunded to your card/);
+        assert.match(noticeCopy('cancelled', { ...trip, paymentStatus: 'captured' }).text, /not refunded/);
+        assert.match(noticeCopy('cancelled', { ...trip, coveredByAddOn: true }).text, /no charge/);
+    });
     test('Lugg refusing the cancel puts the trip back to booked', async () => {
         const h = harness(); await h.setup();
         const { started } = await h.book();

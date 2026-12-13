@@ -14,10 +14,10 @@ export type DemoOrder = {
     user_id: string
     type: string
     status: string
-    transport_method: 'Fort Lox'
-    fulfillment_provider: 'lugg'
-    scheduled_date: string
-    scheduled_time: string
+    transport_method: 'Fort Lox' | 'Customer'
+    fulfillment_provider: 'lugg' | null
+    scheduled_date: string | null
+    scheduled_time: string | null
     street: string
     city: string
     state: string
@@ -63,6 +63,8 @@ function seed(): DemoState {
 }
 
 const ACTIVE_ORDER = (order: DemoOrder) => !['Completed', 'Cancelled'].includes(order.status)
+/** A Box Return the customer chose Fort Lox (Lugg) for and has not booked yet. */
+const PENDING_LUGG_RETURN = (order: DemoOrder) => order.type === 'Box Return' && order.fulfillment_provider === 'lugg' && !order.scheduled_date && ACTIVE_ORDER(order)
 
 export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 'store.json'), clock: () => Date = () => new Date()) {
     let queue: Promise<unknown> = Promise.resolve()
@@ -156,8 +158,16 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
         listCustomerBoxes: userId => view(state => state.boxes.filter(box => box.user_id === userId).map(box => ({ box_id: box.box_id, size: box.size, status: box.status, customer_name: box.customer_name }))),
         getCustomerBoxes: (userId, boxIds) => view(state => state.boxes.filter(box => box.user_id === userId && boxIds.includes(box.box_id))),
         boxesInActiveOrders: (userId, boxIds) => view(state => state.orders
-            .filter(order => order.user_id === userId && ACTIVE_ORDER(order))
+            .filter(order => order.user_id === userId && ACTIVE_ORDER(order) && !PENDING_LUGG_RETURN(order))
             .flatMap(order => order.box_ids).filter(id => boxIds.includes(id))),
+
+        pendingLuggReturns: userId => view(state => state.orders
+            .filter(order => order.user_id === userId && PENDING_LUGG_RETURN(order))
+            .map(order => ({ orderId: order.order_id, boxIds: order.box_ids }))),
+
+        staleLuggReturns: createdBeforeIso => view(state => state.orders
+            .filter(order => PENDING_LUGG_RETURN(order) && !order.needs_review && Date.parse(order.created_at) < Date.parse(createdBeforeIso))
+            .map(order => ({ orderId: order.order_id, userId: order.user_id }))),
 
         boxesInOpenTrips: (userId, boxIds, sinceIso, excludeTripId) => view(state => {
             const since = Date.parse(sinceIso)
@@ -177,6 +187,20 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
             })
             return id
         }),
+        scheduleReturnOrder: (orderId, details) => mutate(state => {
+            const order = state.orders.find(candidate => candidate.order_id === orderId)
+            if (!order || !PENDING_LUGG_RETURN(order)) return false
+            Object.assign(order, {
+                status: 'Scheduled', transport_method: 'Fort Lox', scheduled_date: details.scheduledDate, scheduled_time: details.scheduledTime,
+                street: [details.address.street, details.address.unit].filter(Boolean).join(', '), city: details.address.city,
+                state: details.address.state, zip_code: details.address.zip, updated_at: now(),
+            })
+            return true
+        }),
+        reopenReturnOrder: orderId => mutate(state => {
+            const order = state.orders.find(candidate => candidate.order_id === orderId)
+            if (order && order.type === 'Box Return' && ACTIVE_ORDER(order)) Object.assign(order, { status: 'Waiting for Approval', scheduled_date: null, scheduled_time: null, updated_at: now() })
+        }),
         deleteOrder: orderId => mutate(state => { state.orders = state.orders.filter(order => order.order_id !== orderId) }),
         getOrderStatus: orderId => view(state => state.orders.find(order => order.order_id === orderId)?.status ?? null),
         setOrderStatus: (orderId, to, fromAny) => mutate(state => {
@@ -190,8 +214,13 @@ export function createDemoStore(file = path.join(process.cwd(), '.lugg-demo', 's
             if (!order) throw new Error('Order not found')
             if (order.status === 'Completed') return
             if (order.status === 'Cancelled') throw new Error('A cancelled order cannot be completed')
-            const boxStatus = order.type === 'Fort Lox Retrieval' ? 'In Storage' : 'With Customer'
-            for (const box of state.boxes) if (order.box_ids.includes(box.box_id)) box.status = boxStatus
+            if (order.type === 'Box Return') {
+                // Same as the real completion: returned boxes leave the customer and go back to empty stock.
+                for (const box of state.boxes) if (order.box_ids.includes(box.box_id)) Object.assign(box, { status: 'Empty_Inventory', user_id: null, customer_name: null })
+            } else {
+                const boxStatus = order.type === 'Fort Lox Retrieval' ? 'In Storage' : 'With Customer'
+                for (const box of state.boxes) if (order.box_ids.includes(box.box_id)) box.status = boxStatus
+            }
             order.status = 'Completed'
             order.image_url = proofPhotoUrls[0] ?? order.image_url
             order.updated_at = now()

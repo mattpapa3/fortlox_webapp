@@ -101,7 +101,8 @@ describe('trip helpers', () => {
     test('direction and arrival anchor follow the customer stop', () => {
         assert.equal(t.directionForOrderType('Fort Lox Retrieval'), 'to_storage');
         assert.equal(t.directionForOrderType('Customer Retrieval'), 'to_customer');
-        assert.throws(() => t.directionForOrderType('Box Return'));
+        assert.equal(t.directionForOrderType('Box Return'), 'to_storage');
+        assert.throws(() => t.directionForOrderType('New Box'));
         assert.equal(t.arrivalRefFor('to_storage'), 'origin');
         assert.equal(t.arrivalRefFor('to_customer'), 'destination');
     });
@@ -378,7 +379,8 @@ describe('Lugg service', () => {
         await assert.rejects(q({ boxIds: ['someone-elses'] }), /do not belong/);
         await assert.rejects(q({ boxIds: [] }), /at least one/);
         await assert.rejects(q({ boxIds: ['demo-box-1'], address: { ...h.address, zip: 'x' } }), /ZIP/);
-        await assert.rejects(q({ boxIds: ['demo-box-1'], orderType: 'Box Return' }), /pickup or delivery/);
+        await assert.rejects(q({ boxIds: ['demo-box-1'], orderType: 'New Box' }), /pickup, delivery or return/);
+        await assert.rejects(q({ boxIds: ['demo-box-1'], orderType: 'Box Return' }), /not part of a return/); // no return started
     });
     test('paid trip: card hold -> Lugg booking -> order -> capture -> notice', async () => {
         const h = harness(); await h.setup();
@@ -786,6 +788,78 @@ describe('review fixes', () => {
         assert.deepEqual(h.calls.staff, ['Lugg trip stuck mid-booking']);
         r = await h.service.reconcile();
         assert.equal(r.flagged, 0, 'flags once');
+    });
+    // A Box Return the customer chose Fort Lox for: made by /api/process-return with no date until a pickup is booked.
+    const seedReturn = (h, boxIds = ['demo-box-1', 'demo-box-2']) => {
+        const raw = JSON.parse(fs.readFileSync(h.storeFile, 'utf8'));
+        raw.orders.unshift({ order_id: 'ret-1', user_id: h.DEMO_CUSTOMER_ID, type: 'Box Return', status: 'Waiting for Approval', transport_method: 'Fort Lox',
+            fulfillment_provider: 'lugg', scheduled_date: null, scheduled_time: null, street: '', city: '', state: '', zip_code: '', box_ids: boxIds,
+            image_url: null, needs_review: false, review_reason: null, created_at: 'x', updated_at: 'x' });
+        fs.writeFileSync(h.storeFile, JSON.stringify(raw));
+    };
+    test('return: boxes in a pending return are offered for return, not pickup', async () => {
+        const h = harness(); await h.setup(); await h.store.setAddOn(false);
+        seedReturn(h);
+        const boxes = await h.service.boxesFor(h.DEMO_CUSTOMER_ID);
+        const one = boxes.find(b => (b.id ?? b.box_id) === 'demo-box-1');
+        assert.equal(one.returning, true); assert.equal(one.canReturn, true); assert.equal(one.canPickUp, false); assert.equal(one.busy, false);
+        const other = boxes.find(b => (b.id ?? b.box_id) === 'demo-box-5');
+        assert.equal(other.canReturn, false); assert.equal(other.canPickUp, true);
+        await assert.rejects(h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Fort Lox Retrieval', boxIds: ['demo-box-1'], address: h.address }), /Choose Return Boxes/);
+        await assert.rejects(h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Box Return', boxIds: ['demo-box-5'], address: h.address }), /not part of a return/);
+    });
+    test('return: booking schedules the existing return order, completion recycles the boxes', async () => {
+        const h = harness(); await h.setup(); await h.store.setAddOn(false);
+        seedReturn(h);
+        const { started } = await h.book(['demo-box-1', 'demo-box-2'], 'Box Return');
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'booked');
+        assert.equal(trip.orderId, 'ret-1', 'no second order');
+        assert.equal(trip.direction, 'to_storage');
+        let state = await h.store.state();
+        assert.equal(state.orders.length, 1);
+        assert.equal(state.orders[0].status, 'Scheduled');
+        assert.equal(state.orders[0].scheduled_time, '10:00');
+        await h.service.applyBooking({ id: 'bk1', state: 'completed', dispatch_state: 'destination_done' });
+        state = await h.store.state();
+        assert.equal(state.orders[0].status, 'Completed');
+        for (const id of ['demo-box-1', 'demo-box-2']) {
+            const box = state.boxes.find(b => b.box_id === id);
+            assert.equal(box.status, 'Empty_Inventory'); assert.equal(box.user_id, null);
+        }
+    });
+    test('return: cancelling the pickup puts the return back to waiting, not cancelled', async () => {
+        const h = harness(); await h.setup(); await h.store.setAddOn(false);
+        seedReturn(h);
+        h.setClock(new Date('2026-12-05T15:00:00Z')); // well before the window: free cancel
+        const { started } = await h.book(['demo-box-1', 'demo-box-2'], 'Box Return');
+        await h.service.finalize(started.trip.id);
+        await h.service.cancelForOrder('ret-1', { by: 'customer' });
+        const order = (await h.store.state()).orders[0];
+        assert.equal(order.status, 'Waiting for Approval');
+        assert.equal(order.scheduled_date, null);
+        const again = await h.service.quote({ userId: h.DEMO_CUSTOMER_ID, orderType: 'Box Return', boxIds: ['demo-box-1', 'demo-box-2'], address: h.address });
+        assert.equal(again.boxCount, 2, 'can book a new pickup time');
+        const first = (await h.store.state()).trips.find(t => t.id === started.trip.id);
+        assert.equal(first.orderId, null, 'the cancelled trip lets go of the order');
+        const rebook = await h.service.start({ userId: h.DEMO_CUSTOMER_ID, quoteToken: again.quoteToken, windowId: again.windows[0].id, ...h.urls });
+        const second = await h.service.finalize(rebook.trip.id);
+        assert.equal(second.status, 'booked'); assert.equal(second.orderId, 'ret-1');
+    });
+    test('return: staff are told once when a return pickup is not booked within 48 hours', async () => {
+        const h = harness(); await h.setup(); await h.store.setAddOn(false);
+        seedReturn(h);
+        const raw = JSON.parse(fs.readFileSync(h.storeFile, 'utf8'));
+        raw.orders[0].created_at = '2026-12-07T15:00:00Z';
+        fs.writeFileSync(h.storeFile, JSON.stringify(raw));
+        h.setClock(new Date('2026-12-08T15:00:00Z'));
+        await h.service.reconcile();
+        assert.equal(h.calls.staff.length, 0, 'not yet: 24 hours');
+        h.setClock(new Date('2026-12-09T16:00:00Z'));
+        await h.service.reconcile();
+        await h.service.reconcile();
+        assert.deepEqual(h.calls.staff, ['Box return pickup not booked']);
+        assert.equal((await h.store.state()).orders[0].needs_review, true);
     });
     test('empty inventory boxes can be delivered (matches the dashboard)', async () => {
         const h = harness(); await h.setup();

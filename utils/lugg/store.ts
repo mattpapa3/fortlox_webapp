@@ -115,11 +115,20 @@ export interface LuggStore {
     getCustomerBoxes(userId: string, boxIds: string[]): Promise<StoredBox[]>
     /** All of a customer's boxes (read only), for the "which boxes" step. */
     listCustomerBoxes(userId: string): Promise<StoredBox[]>
+    /** Boxes in another open request. Returns waiting for the customer to book a Fort Lox pickup don't count. */
     boxesInActiveOrders(userId: string, boxIds: string[]): Promise<string[]>
+    /** Box Returns the customer chose Fort Lox (Lugg) for and has not booked yet: Box Return, provider lugg, no date. */
+    pendingLuggReturns(userId: string): Promise<{ orderId: string, boxIds: string[] }[]>
+    /** Pending Lugg returns (any customer) started before `createdBeforeIso` and not yet flagged for staff. */
+    staleLuggReturns(createdBeforeIso: string): Promise<{ orderId: string, userId: string }[]>
     /** Boxes already in another trip, created since `sinceIso`, that is still being paid for or booked. */
     boxesInOpenTrips(userId: string, boxIds: string[], sinceIso: string, excludeTripId?: string): Promise<string[]>
     // Orders (write)
     createOrder(order: NewLuggOrder): Promise<string>
+    /** Books a pending Lugg Box Return: sets its date, time and address and marks it Scheduled. False if no longer pending. */
+    scheduleReturnOrder(orderId: string, details: Omit<NewLuggOrder, 'userId' | 'orderType' | 'boxIds'>): Promise<boolean>
+    /** The Lugg booking for a return fell through: back to waiting for the customer to book. */
+    reopenReturnOrder(orderId: string): Promise<void>
     deleteOrder(orderId: string): Promise<void>
     getOrderStatus(orderId: string): Promise<string | null>
     setOrderStatus(orderId: string, to: string, fromAny: string[]): Promise<boolean>

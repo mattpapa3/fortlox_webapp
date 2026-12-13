@@ -24,7 +24,8 @@ export function maskPhone(phone: string) {
 
 export interface TripNotifier {
     customer(kind: CustomerNoticeKind, trip: LuggTrip, customer: CustomerProfile | null): Promise<void>
-    staff(subject: string, body: string, trip: LuggTrip): Promise<void>
+    /** `trip` keys the email so it is sent once; a return not booked yet passes `{ id: 'return-<order>', orderId }`. */
+    staff(subject: string, body: string, trip: Pick<LuggTrip, 'id' | 'orderId'>): Promise<void>
 }
 
 /** Customers hear by email and app push. Texts are off: pass an SmsSender to turn them on later. */

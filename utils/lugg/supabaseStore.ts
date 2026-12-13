@@ -38,6 +38,13 @@ export function rowToTrip(row: Record<string, unknown>): LuggTrip {
 }
 
 export function createSupabaseLuggStore(db: SupabaseClient): LuggStore {
+    async function pendingLuggReturnOrders(userId: string) {
+        const { data, error } = await db.from('orders').select('order_id, order_boxes(box_id)')
+            .eq('user_id', userId).eq('type', 'Box Return').eq('fulfillment_provider', 'lugg').is('scheduled_date', null)
+            .not('status', 'in', '("Completed","Cancelled")')
+        if (error) throw new Error(error.message)
+        return (data ?? []).map(row => ({ orderId: row.order_id as string, boxIds: ((row.order_boxes ?? []) as { box_id: string }[]).map(link => link.box_id) }))
+    }
     const one = async (query: PromiseLike<{ data: unknown, error: { message: string } | null }>) => {
         const { data, error } = await query
         if (error) throw new Error(error.message)
@@ -123,7 +130,22 @@ export function createSupabaseLuggStore(db: SupabaseClient): LuggStore {
             if (error) throw new Error(error.message)
             return data ?? []
         },
-        boxesInActiveOrders: (userId, boxIds) => findBoxesInActiveOrders(db, userId, boxIds),
+        async boxesInActiveOrders(userId, boxIds) {
+            const pending = new Set((await pendingLuggReturnOrders(userId)).map(order => order.orderId))
+            if (!pending.size) return findBoxesInActiveOrders(db, userId, boxIds)
+            const { data, error } = await db.from('order_boxes').select('box_id, orders!inner(order_id, user_id, status)')
+                .in('box_id', boxIds).eq('orders.user_id', userId).not('orders.status', 'in', '("Completed","Cancelled")')
+            if (error) throw new Error(error.message)
+            return [...new Set((data ?? []).filter(row => !pending.has((row.orders as unknown as { order_id: string }).order_id)).map(row => row.box_id as string))]
+        },
+        pendingLuggReturns: userId => pendingLuggReturnOrders(userId),
+        async staleLuggReturns(createdBeforeIso) {
+            const { data, error } = await db.from('orders').select('order_id, user_id')
+                .eq('type', 'Box Return').eq('fulfillment_provider', 'lugg').is('scheduled_date', null).eq('needs_review', false)
+                .not('status', 'in', '("Completed","Cancelled")').lt('created_at', createdBeforeIso).limit(50)
+            if (error) throw new Error(error.message)
+            return (data ?? []).map(row => ({ orderId: row.order_id as string, userId: row.user_id as string }))
+        },
         async boxesInOpenTrips(userId, boxIds, sinceIso, excludeTripId) {
             if (!boxIds.length) return []
             let query = db.from('lugg_trips').select('id, box_ids').eq('user_id', userId).in('status', ['pending_payment', 'booking'])
@@ -155,6 +177,23 @@ export function createSupabaseLuggStore(db: SupabaseClient): LuggStore {
                 throw new Error(joinError.message)
             }
             return data.order_id as string
+        },
+        async scheduleReturnOrder(orderId, details) {
+            const { data, error } = await db.from('orders').update({
+                status: 'Scheduled', transport_method: 'Fort Lox', fulfillment_provider: 'lugg',
+                scheduled_date: details.scheduledDate, scheduled_time: details.scheduledTime,
+                street: [details.address.street, details.address.unit].filter(Boolean).join(', '),
+                city: details.address.city, state: details.address.state, zip_code: details.address.zip,
+                signature_required: false, updated_at: new Date().toISOString(),
+            }).eq('order_id', orderId).eq('type', 'Box Return').eq('fulfillment_provider', 'lugg').is('scheduled_date', null)
+                .not('status', 'in', '("Completed","Cancelled")').select('order_id').maybeSingle()
+            if (error) throw new Error(error.message)
+            return Boolean(data)
+        },
+        async reopenReturnOrder(orderId) {
+            const { error } = await db.from('orders').update({ status: 'Waiting for Approval', scheduled_date: null, scheduled_time: null, updated_at: new Date().toISOString() })
+                .eq('order_id', orderId).eq('type', 'Box Return').eq('fulfillment_provider', 'lugg').not('status', 'in', '("Completed","Cancelled")')
+            if (error) throw new Error(error.message)
         },
         async deleteOrder(orderId) {
             await db.from('order_boxes').delete().eq('order_id', orderId)

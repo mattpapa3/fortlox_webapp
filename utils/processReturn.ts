@@ -5,6 +5,7 @@ import Stripe from 'stripe'
 import { buildBoxItemUpdates, getBoxPriceItems } from '@/utils/boxPricing'
 import { countBoxesBySize, remainingSubscriptionCounts } from '@/utils/boxSizes'
 import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from './activeOrderBoxes'
+import { isDeliveryEnabled } from './lugg/config'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })
 
@@ -16,6 +17,12 @@ const supabaseAdmin = createClient(
 export async function processReturn(body: any) {
     try {
         const { userId, selectedBoxes: requestedBoxes, logistics, sessionId } = body
+        // "Fort Lox handles it": a Lugg crew collects the boxes (delivering stored ones first). The customer books
+        // and pays for each trip in the app, so the return waits here with no date until the pickup is booked.
+        const luggReturn = logistics?.returnMethod === 'Lugg'
+        if (luggReturn && !isDeliveryEnabled()) {
+            return NextResponse.json({ error: 'Fort Lox pickup is not available yet. Please choose Self Drop Off.' }, { status: 400 })
+        }
 
         if (!userId || !Array.isArray(requestedBoxes) || requestedBoxes.length === 0) {
             throw new Error("Missing required data.")
@@ -170,7 +177,7 @@ export async function processReturn(body: any) {
         let intakeOrderId = null
 
         // A. Create Retrieval Order (if boxes are currently in the warehouse)
-        if (logistics.retrievalDate) {
+        if (!luggReturn && logistics.retrievalDate) {
             const retMethod = logistics.retrievalTransportMethod || logistics.transportMethod || 'Fort Lox';
             const isRetFortLox = retMethod === 'Fort Lox';
             const { data: retrievalOrder, error: retrievalError } = await supabaseAdmin
@@ -197,7 +204,23 @@ export async function processReturn(body: any) {
         }
 
 
-        if (logistics.intakeDate) {
+        const returningBoxes = selectedBoxes.filter((box: any) => box.status !== 'Empty_Inventory')
+        if (luggReturn && returningBoxes.length > 0) {
+            const { data: intakeOrder, error: intakeError } = await supabaseAdmin
+                .from('orders')
+                .insert([{
+                    user_id: userId,
+                    type: 'Box Return',
+                    status: 'Waiting for Approval',
+                    transport_method: 'Fort Lox',
+                    fulfillment_provider: 'lugg',
+                    signature_required: false,
+                }])
+                .select('order_id')
+                .single()
+            if (intakeError) throw new Error("Failed to create return order.")
+            intakeOrderId = intakeOrder.order_id
+        } else if (!luggReturn && logistics.intakeDate) {
             // B. Create Intake Order
             const inMethod = logistics.intakeTransportMethod || logistics.transportMethod || 'Fort Lox';
             const isInFortLox = inMethod === 'Fort Lox';
@@ -270,8 +293,17 @@ export async function processReturn(body: any) {
         }
 
         if (retrievalOrderId) await notifyAppointment(supabaseAdmin, retrievalOrderId)
-        if (intakeOrderId) await notifyAppointment(supabaseAdmin, intakeOrderId)
-        return NextResponse.json({ success: true })
+        // A Lugg return has no appointment yet; the booking sends its own emails.
+        if (intakeOrderId && !luggReturn) await notifyAppointment(supabaseAdmin, intakeOrderId)
+        return NextResponse.json({
+            success: true,
+            ...(luggReturn ? {
+                returnOrderId: intakeOrderId,
+                // The app books these next: stored boxes are delivered first, then everything is picked up.
+                deliverFirst: returningBoxes.filter((box: any) => box.status === 'In Storage').map((box: any) => box.box_id),
+                pickUp: returningBoxes.map((box: any) => box.box_id),
+            } : {}),
+        })
 
     } catch (error: any) {
         console.error('Process Return Error:', error)

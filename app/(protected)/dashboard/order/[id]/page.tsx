@@ -258,6 +258,9 @@ export default function AdminOrderDetailsPage() {
 
         const currentStatus = order.status.replace('_', ' ')
 
+        if (currentStatus === 'Waiting for Approval' && order.type === 'Box Return' && order.fulfillment_provider === 'lugg' && !order.scheduled_date) {
+            return <p className="text-sm text-gray-600">Fort Lox pickup: the customer books the time in the app. It is scheduled automatically when they book.</p>
+        }
         if (currentStatus === 'Waiting for Approval') {
             return (
                 <button onClick={() => updateOrderStatus('Scheduled')} disabled={isUpdating} className="bg-[var(--blue-900)] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-md shadow-md transition">

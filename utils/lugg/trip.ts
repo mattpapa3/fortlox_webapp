@@ -2,7 +2,8 @@ import { BOX_SIZES } from '../boxSizes'
 import type { LuggItem, LuggStop } from './types'
 
 export type TripDirection = 'to_storage' | 'to_customer'
-export type LuggOrderType = 'Fort Lox Retrieval' | 'Customer Retrieval'
+/** 'Box Return': the crew collects boxes the customer is giving back (ending or shrinking their plan). */
+export type LuggOrderType = 'Fort Lox Retrieval' | 'Customer Retrieval' | 'Box Return'
 
 export type TripAddress = {
     street: string
@@ -19,6 +20,7 @@ const ESTIMATED_WEIGHT_LB: Record<string, number> = { Small: 15, Medium: 30, Lar
 export function directionForOrderType(type: string): TripDirection {
     if (type === 'Fort Lox Retrieval') return 'to_storage' // customer's home → warehouse
     if (type === 'Customer Retrieval') return 'to_customer' // warehouse → customer's home
+    if (type === 'Box Return') return 'to_storage' // returned boxes go back to the warehouse
     throw new Error(`Lugg delivery is not available for "${type}" requests yet.`)
 }
 

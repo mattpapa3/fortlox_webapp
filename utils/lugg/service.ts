@@ -39,6 +39,7 @@ export class TripError extends Error {
 const ELIGIBLE_BOX_STATUS: Record<LuggOrderType, string[]> = {
     'Fort Lox Retrieval': ['With Customer'],                  // pick boxes up from the customer
     'Customer Retrieval': ['In Storage', 'Empty_Inventory'],  // bring stored (or empty) boxes back; matches the dashboard
+    'Box Return': ['With Customer'],                          // collect boxes the customer is giving back (must be in their pending return)
 }
 const RECONCILE_STUCK_MINUTES = 10
 const OUR_CANCEL = 'Cancelled by Fort Lox'
@@ -81,15 +82,26 @@ export function createLuggService(deps: LuggServiceDeps) {
         if (boxes.length !== unique.length) throw new TripError('The selected boxes do not belong to this customer.', 403)
         const wrong = boxes.filter(box => !ELIGIBLE_BOX_STATUS[orderType].includes(box.status))
         if (wrong.length) {
-            throw new TripError(orderType === 'Fort Lox Retrieval'
-                ? 'Only boxes you have at home can be picked up.'
-                : 'Only boxes in storage can be delivered.', 409)
+            throw new TripError(orderType === 'Customer Retrieval'
+                ? 'Only boxes in storage can be delivered.'
+                : orderType === 'Box Return' ? 'Only boxes you have at home can be returned. Get stored boxes delivered first.'
+                : 'Only boxes you have at home can be picked up.', 409)
+        }
+        // Returns: only boxes in the customer's pending return, and those can't go back into storage instead.
+        const returns = await store.pendingLuggReturns(userId)
+        const returning = new Set(returns.flatMap(order => order.boxIds))
+        let returnOrderId: string | null = null
+        if (orderType === 'Box Return') {
+            returnOrderId = returns.find(order => unique.every(id => order.boxIds.includes(id)))?.orderId ?? null
+            if (!returnOrderId) throw new TripError('These boxes are not part of a return. Start a return from your Account first.', 409)
+        } else if (orderType === 'Fort Lox Retrieval' && unique.some(id => returning.has(id))) {
+            throw new TripError('Some of these boxes are being returned. Choose Return Boxes instead.', 409)
         }
         if ((await store.boxesInActiveOrders(userId, unique)).length) throw new TripError('One or more of these boxes already has a scheduled request.', 409)
         // Checkout sessions live ~31 minutes; anything older than 40 is abandoned.
         const openSince = new Date(now().getTime() - 40 * 60000).toISOString()
         if ((await store.boxesInOpenTrips(userId, unique, openSince, excludeTripId)).length) throw new TripError('One or more of these boxes is already being booked. Please finish or wait a few minutes.', 409)
-        return { boxIds: unique, boxes }
+        return { boxIds: unique, boxes, returnOrderId }
     }
 
     // ---------------------------------------------------------------- boxes (for the "which boxes" step)
@@ -99,10 +111,14 @@ export function createLuggService(deps: LuggServiceDeps) {
         const ids = boxes.map(box => box.box_id)
         const openSince = new Date(now().getTime() - 40 * 60000).toISOString()
         const busy = new Set([...await store.boxesInActiveOrders(userId, ids), ...await store.boxesInOpenTrips(userId, ids, openSince)])
+        const returning = new Set((await store.pendingLuggReturns(userId)).flatMap(order => order.boxIds))
         return boxes.map(box => ({
             id: box.box_id, label: box.customer_name || `${box.size} box`, size: box.size, status: box.status, busy: busy.has(box.box_id),
-            canPickUp: ELIGIBLE_BOX_STATUS['Fort Lox Retrieval'].includes(box.status),
+            canPickUp: ELIGIBLE_BOX_STATUS['Fort Lox Retrieval'].includes(box.status) && !returning.has(box.box_id),
             canDeliver: ELIGIBLE_BOX_STATUS['Customer Retrieval'].includes(box.status),
+            /** In a return the customer has not booked a Fort Lox pickup for yet. */
+            returning: returning.has(box.box_id),
+            canReturn: returning.has(box.box_id) && ELIGIBLE_BOX_STATUS['Box Return'].includes(box.status),
         }))
     }
 
@@ -112,7 +128,7 @@ export function createLuggService(deps: LuggServiceDeps) {
      * and returns map points and the drive time. No price, no booking, nothing stored.
      */
     async function locate(input: { userId: string, orderType: unknown, address: unknown }) {
-        if (input.orderType !== 'Fort Lox Retrieval' && input.orderType !== 'Customer Retrieval') throw new TripError('Choose pickup or delivery.')
+        if (input.orderType !== 'Fort Lox Retrieval' && input.orderType !== 'Customer Retrieval' && input.orderType !== 'Box Return') throw new TripError('Choose pickup, delivery or return.')
         let address: TripAddress
         try { address = normalizeAddress(input.address as Partial<TripAddress>) } catch (error) { throw new TripError((error as Error).message) }
         if (!await store.getCustomer(input.userId)) throw new TripError('Customer not found.', 404)
@@ -148,7 +164,7 @@ export function createLuggService(deps: LuggServiceDeps) {
 
     // ---------------------------------------------------------------- quote
     async function quote(input: { userId: string, orderType: unknown, boxIds: unknown, address: unknown }) {
-        if (input.orderType !== 'Fort Lox Retrieval' && input.orderType !== 'Customer Retrieval') throw new TripError('Choose pickup or delivery.')
+        if (input.orderType !== 'Fort Lox Retrieval' && input.orderType !== 'Customer Retrieval' && input.orderType !== 'Box Return') throw new TripError('Choose pickup, delivery or return.')
         const orderType = input.orderType
         let address: TripAddress
         try { address = normalizeAddress(input.address as Partial<TripAddress>) } catch (error) { throw new TripError((error as Error).message) }
@@ -289,6 +305,7 @@ export function createLuggService(deps: LuggServiceDeps) {
             assertWindowStillBookable(claimed.windowStart, claimed.windowEnd)
             const box = await store.boxesInActiveOrders(claimed.userId, claimed.boxIds)
             if (box.length) return await fail('These boxes were scheduled in another request.', true)
+            if (claimed.orderType === 'Box Return') await checkBoxes(claimed.userId, 'Box Return', claimed.boxIds, claimed.id)
         } catch (error) {
             if (error instanceof TripError) return await fail(error.message, true)
             throw error
@@ -319,10 +336,20 @@ export function createLuggService(deps: LuggServiceDeps) {
         let orderId: string
         try {
             const slot = orderSlotFromWindow(claimed.windowStart, config.hours.timeZone)
-            orderId = await store.createOrder({
-                userId: claimed.userId, orderType: claimed.orderType, boxIds: claimed.boxIds, address: claimed.address,
-                scheduledDate: slot.scheduled_date, scheduledTime: slot.scheduled_time,
-            })
+            if (claimed.orderType === 'Box Return') {
+                // The return request already exists (made when the customer started the return): book it.
+                const { returnOrderId } = await checkBoxes(claimed.userId, 'Box Return', claimed.boxIds, claimed.id)
+                const scheduled = returnOrderId && await store.scheduleReturnOrder(returnOrderId, {
+                    address: claimed.address, scheduledDate: slot.scheduled_date, scheduledTime: slot.scheduled_time,
+                })
+                if (!scheduled) throw new Error('The return request is no longer waiting for a pickup')
+                orderId = returnOrderId
+            } else {
+                orderId = await store.createOrder({
+                    userId: claimed.userId, orderType: claimed.orderType, boxIds: claimed.boxIds, address: claimed.address,
+                    scheduledDate: slot.scheduled_date, scheduledTime: slot.scheduled_time,
+                })
+            }
         } catch (error) {
             console.error('[lugg] order creation failed after booking', describeError(error))
             const cancelled = await cancelLuggQuietly(claimed.id, booking.id)
@@ -339,7 +366,7 @@ export function createLuggService(deps: LuggServiceDeps) {
             } catch (error) {
                 console.error('[lugg] capture failed', describeError(error))
                 await cancelLuggQuietly(claimed.id, booking.id)
-                await store.setOrderStatus(orderId, 'Cancelled', ['Scheduled'])
+                await releaseOrder(claimed, orderId, ['Scheduled'])
                 await store.updateTrip(claimed.id, { paymentStatus: 'capture_failed' })
                 return await fail('Your card could not be charged, so the booking was cancelled.', true)
             }
@@ -389,6 +416,18 @@ export function createLuggService(deps: LuggServiceDeps) {
                 product: trip.product, arrival_window_from: trip.windowStart, arrival_window_to: trip.windowEnd, ...common,
             })
         }
+    }
+
+    /** The trip will not happen: cancel its order, except a return, which goes back to waiting for the customer to book. */
+    async function releaseOrder(trip: LuggTrip, orderId: string, fromAny: string[]) {
+        if (trip.orderType === 'Box Return') await reopenReturn(trip, orderId)
+        else await store.setOrderStatus(orderId, 'Cancelled', fromAny)
+    }
+
+    /** A return's order outlives the trip: free it (one trip per order) so the customer can book another pickup. */
+    async function reopenReturn(trip: LuggTrip, orderId: string) {
+        await store.reopenReturnOrder(orderId)
+        await store.updateTrip(trip.id, { orderId: null })
     }
 
     /** Cancels a Lugg booking we can't honour. If Lugg refuses, staff must cancel it by hand. */
@@ -483,6 +522,8 @@ export function createLuggService(deps: LuggServiceDeps) {
             const reason = `Lugg cancelled the booking (${summary.cancellationType ?? 'no reason given'}). Contact the customer to reschedule; decide on refund.`
             current = (await store.updateTrip(current.id, { status: 'cancelled', needsReview: true, reviewReason: reason })) ?? current
             await store.flagOrderForReview(current.orderId!, reason)
+            // A return goes back to waiting, so the customer can book another pickup time.
+            if (current.orderType === 'Box Return') await reopenReturn(current, current.orderId!)
             await notifier.staff('Lugg cancelled a booking', `${reason} Order ${current.orderId}.`, current)
         }
 
@@ -535,7 +576,7 @@ export function createLuggService(deps: LuggServiceDeps) {
                 reviewReason = 'Cancelled, but the automatic refund failed. Refund manually in Stripe.'
             }
         }
-        await store.setOrderStatus(orderId, 'Cancelled', ['Scheduled', 'Ready', 'Waiting for Approval'])
+        await releaseOrder(trip, orderId, ['Scheduled', 'Ready', 'Waiting for Approval'])
         const updated = await store.updateTrip(trip.id, {
             status: 'cancelled', paymentStatus, failureReason: OUR_CANCEL,
             ...(reviewReason ? { needsReview: true, reviewReason } : {}),
@@ -575,6 +616,9 @@ export function createLuggService(deps: LuggServiceDeps) {
      * Run every few minutes (cron). Finishes paid checkouts nobody returned from, expires old
      * ones, flags trips stuck mid-booking, and polls Lugg for booked trips in case a webhook was missed.
      */
+    /** How long a started return may wait for the customer to book its pickup before staff are told. */
+    const RETURN_FOLLOW_UP_HOURS = 48
+
     async function reconcile() {
         const result = { finalized: 0, expired: 0, flagged: 0, synced: 0, errors: 0 }
         const nowMs = now().getTime()
@@ -600,6 +644,19 @@ export function createLuggService(deps: LuggServiceDeps) {
                 result.errors++
                 console.error('[lugg] reconcile failed for trip', trip.id, describeError(error))
             }
+        }
+        // Returns where the customer chose a Fort Lox pickup but never booked one: staff follow up once.
+        try {
+            const before = new Date(nowMs - RETURN_FOLLOW_UP_HOURS * 3600000).toISOString()
+            for (const pending of await store.staleLuggReturns(before)) {
+                const reason = `Box return started over ${RETURN_FOLLOW_UP_HOURS} hours ago, but the customer has not booked the Fort Lox pickup yet. Contact them to book it, or switch it to a drop-off.`
+                await store.flagOrderForReview(pending.orderId, reason)
+                await notifier.staff('Box return pickup not booked', `${reason} Order ${pending.orderId}.`, { id: `return-${pending.orderId}`, orderId: pending.orderId })
+                result.flagged++
+            }
+        } catch (error) {
+            result.errors++
+            console.error('[lugg] reconcile failed for pending returns', describeError(error))
         }
         return result
     }

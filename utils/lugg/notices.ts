@@ -13,7 +13,8 @@ export type NoticeCopy = { subject: string, text: string, pushTitle: string, pus
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!))
 
 export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 'America/New_York'): NoticeCopy {
-    const what = trip.direction === 'to_storage' ? 'pickup' : 'delivery'
+    const isReturn = trip.orderType === 'Box Return'
+    const what = isReturn ? 'box return pickup' : trip.direction === 'to_storage' ? 'pickup' : 'delivery'
     const boxes = `${trip.boxIds.length} box${trip.boxIds.length === 1 ? '' : 'es'}`
     const was = trip.boxIds.length === 1 ? 'was' : 'were'
     const isAre = trip.boxIds.length === 1 ? 'is' : 'are'
@@ -46,6 +47,13 @@ export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 
                 sms: `Fort Lox: your crew is on the way${eta}.`,
             }
         case 'completed':
+            if (isReturn) return {
+                subject: one ? 'Your Fort Lox box was returned' : 'Your Fort Lox boxes were returned',
+                text: `We picked up your returned ${boxes}. ${one ? 'It has' : 'They have'} been removed from your plan. Thanks for storing with Fort Lox!`,
+                pushTitle: 'Return complete',
+                pushBody: `We picked up your returned ${boxes}.`,
+                sms: `Fort Lox: we picked up your returned ${boxes}.`,
+            }
             return {
                 subject: trip.direction === 'to_storage' ? (one ? 'Your box is safely in Fort Lox storage' : 'Your boxes are safely in Fort Lox storage') : (one ? 'Your Fort Lox box was delivered' : 'Your Fort Lox boxes were delivered'),
                 text: trip.direction === 'to_storage'

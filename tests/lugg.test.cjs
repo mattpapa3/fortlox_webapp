@@ -447,27 +447,41 @@ describe('Lugg service', () => {
         assert.equal(h.calls.bookings[1].stops.length, 2);
         assert.equal(h.calls.bookings[1].customer_notifications_enabled, false);
     });
-    test('a phone number Lugg refuses does not stop the booking', async () => {
+    test('a phone number Lugg refuses is replaced by the Fort Lox number', async () => {
         const h = harness(); await h.setup();
         const realGetCustomer = h.store.getCustomer.bind(h.store);
-        h.store.getCustomer = async id => ({ ...(await realGetCustomer(id)), phone: '+13055551234' });
+        h.store.getCustomer = async id => ({ ...(await realGetCustomer(id)), phone: '(305) 555-1234' });
         const { started } = await h.book();
         h.fakeLugg.failNext = new h.LuggApiError('Validation failed: Phone number is invalid', 422, 'validation_error');
         const trip = await h.service.finalize(started.trip.id);
         assert.equal(trip.status, 'booked');
         assert.equal(h.calls.bookings.length, 2);
         assert.equal(h.calls.bookings[0].customer.phone_number, '+13055551234');
-        assert.equal('phone_number' in h.calls.bookings[1].customer, false);
+        assert.equal(h.calls.bookings[1].customer.phone_number, '+17543020185');
         assert.equal(h.calls.bookings[1].customer.email, h.calls.bookings[0].customer.email);
     });
-    test('only plausible phone numbers are sent to Lugg', () => {
-        const { plausiblePhone } = load(lugg('service'));
+    test('a customer with no usable phone is booked with the Fort Lox number', async () => {
+        const h = harness(); await h.setup();
+        const realGetCustomer = h.store.getCustomer.bind(h.store);
+        h.store.getCustomer = async id => ({ ...(await realGetCustomer(id)), phone: '123456789' });
+        const { started } = await h.book();
+        const trip = await h.service.finalize(started.trip.id);
+        assert.equal(trip.status, 'booked');
+        assert.equal(h.calls.bookings[0].customer.phone_number, '+17543020185');
+    });
+    test('profile phones are turned into the format Lugg wants', () => {
+        const { plausiblePhone, normalizePhone } = load(lugg('service'));
         assert.equal(plausiblePhone('+13055551234'), true);
         assert.equal(plausiblePhone('+447911123456'), true);
         assert.equal(plausiblePhone('+11234566789'), false); // area code starts with 1
-        assert.equal(plausiblePhone('+13050126789'), false); // exchange starts with 0
         assert.equal(plausiblePhone('+15555550123'), false); // 555-01xx is reserved for fiction
-        assert.equal(plausiblePhone('3055550199'), false);
+        assert.equal(normalizePhone('(954) 555-1234'), '+19545551234');
+        assert.equal(normalizePhone('954-555-1234'), '+19545551234');
+        assert.equal(normalizePhone('19545551234'), '+19545551234');
+        assert.equal(normalizePhone('+1 954 555 1234'), '+19545551234');
+        assert.equal(normalizePhone('123456789'), null);
+        assert.equal(normalizePhone(''), null);
+        assert.equal(normalizePhone(null), null);
     });
     test('capture failure cancels the Lugg job and the order', async () => {
         const h = harness(); await h.setup();

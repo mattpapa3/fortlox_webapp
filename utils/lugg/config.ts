@@ -19,6 +19,8 @@ export type LuggConfig = {
     webhookSecret: string
     warehouseAddress: string
     warehouseInstructions: string
+    /** Lugg needs a contact phone on every booking; used when the customer's is missing or refused. */
+    contactPhone: string
     markupPercent: number
     minimumCents: number
     freeCancelHours: number
@@ -113,6 +115,7 @@ export function getLuggConfig(env: Env = process.env): LuggConfig {
         clientSecret,
         webhookSecret: env.LUGG_WEBHOOK_SECRET || '',
         warehouseAddress: env.LUGG_WAREHOUSE_ADDRESS || DEFAULT_WAREHOUSE,
+        contactPhone: env.LUGG_CONTACT_PHONE || '+17543020185',
         warehouseInstructions: env.LUGG_WAREHOUSE_INSTRUCTIONS || 'Fort Lox Storage, Unit 5-A. Call the customer contact on arrival.',
         markupPercent: numberFrom(env.LUGG_MARKUP_PERCENT, 20, { min: 0, max: 500 }),
         minimumCents: Math.round(numberFrom(env.LUGG_MINIMUM_PRICE_CENTS, 2500, { min: 0, max: 1_000_000 })),

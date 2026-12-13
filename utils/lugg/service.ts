@@ -360,27 +360,22 @@ export function createLuggService(deps: LuggServiceDeps) {
             description: `Fort Lox Storage ${trip.direction === 'to_storage' ? 'pickup to storage' : 'delivery from storage'}: ${trip.boxIds.length} sealed storage box${trip.boxIds.length === 1 ? '' : 'es'}.`,
             order_number: trip.id,
             metadata: { fortlox_trip_id: trip.id, fortlox_env: environment, fortlox_order_type: trip.orderType },
-            ...(customer && (customer.email || customer.phone) ? {
-                customer: {
-                    ...(customer.name ? { name: customer.name } : {}),
-                    ...(customer.email ? { email: customer.email } : {}),
-                    ...(customer.phone && plausiblePhone(customer.phone) ? { phone_number: customer.phone } : {}),
-                },
-            } : {}),
+            customer: {
+                ...(customer?.name ? { name: customer.name } : {}),
+                ...(customer?.email ? { email: customer.email } : {}),
+                phone_number: normalizePhone(customer?.phone) ?? config.contactPhone,
+            },
             ...(config.simulateCrew ? { test_specifications: { mode: 'auto' } } : {}),
         }
-        // Lugg checks the phone number is real. A bad number in a profile must not stop the trip:
-        // book again without it (the crew still has the name and email).
-        const withoutPhone = (body: typeof common): typeof common => 'customer' in body && body.customer
-            ? { ...body, customer: Object.fromEntries(Object.entries(body.customer).filter(([key]) => key !== 'phone_number')) }
-            : body
+        // Lugg checks the phone number is real and requires one. If it refuses the customer's,
+        // book again with the Fort Lox number so the crew can still reach someone.
         const phoneRefused = (error: unknown) => error instanceof LuggApiError && error.status === 422
             && (error.param === 'phone_number' || /phone/i.test(error.message))
         const book = async <T extends object>(body: T & typeof common) => {
             try { return await lugg.createBooking(body) } catch (error) {
-                if (!phoneRefused(error) || !('customer' in body && body.customer && 'phone_number' in body.customer)) throw error
-                console.warn('[lugg] phone refused, booking without it', { tripId: trip.id })
-                return lugg.createBooking({ ...body, ...withoutPhone(body) })
+                if (!phoneRefused(error) || body.customer.phone_number === config.contactPhone) throw error
+                console.warn('[lugg] customer phone refused, booking with the Fort Lox number', { tripId: trip.id })
+                return lugg.createBooking({ ...body, customer: { ...body.customer, phone_number: config.contactPhone } })
             }
         }
         try {
@@ -635,6 +630,18 @@ export function plausiblePhone(phone: string) {
     if (!/^\+[1-9]\d{7,14}$/.test(phone)) return false
     if (!phone.startsWith('+1')) return true
     return /^\+1[2-9]\d{2}[2-9]\d{6}$/.test(phone) && !/^\+1\d{3}55501\d{2}$/.test(phone)
+}
+
+/** A profile phone as Lugg wants it (+1XXXXXXXXXX), or null if it is not a plausible number. Profiles store
+ *  numbers as typed: "(954) 555-1234", "954-555-1234", "19545551234", "+1 954 555 1234". */
+export function normalizePhone(raw: string | null | undefined) {
+    if (!raw) return null
+    const digits = raw.replace(/\D/g, '')
+    const e164 = raw.trim().startsWith('+') ? `+${digits}`
+        : digits.length === 10 ? `+1${digits}`
+        : digits.length === 11 && digits.startsWith('1') ? `+${digits}`
+        : null
+    return e164 && plausiblePhone(e164) ? e164 : null
 }
 
 /** What the Fort Lox team reads on their phones: who, when (customer's window), which boxes, and when storage is needed. */

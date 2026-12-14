@@ -5,9 +5,10 @@ export default function ComingSoon() {
     return (
         <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 20px', background: '#f7f8f6' }}>
             <div style={{ maxWidth: 520, width: '100%', textAlign: 'center' }}>
-                <Image src="/assets/fortlox-new-logo.png" alt="Fort Lox" width={200} height={120} priority style={{ height: 'auto', margin: '0 auto 24px' }} />
+                <Image src="/assets/fortlox-new-logo.png" alt="Fort Lox Storage" width={200} height={120} priority style={{ height: 'auto', margin: '0 auto 24px' }} />
                 <p style={{ margin: 0, fontSize: 13, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#233f8b' }}>Coming soon</p>
-                <h1 style={{ margin: '12px 0 16px', fontSize: 34, lineHeight: 1.15, fontWeight: 800, color: '#111' }}>Something new is on the way</h1>
+                <h1 style={{ margin: '12px 0 8px', fontSize: 36, lineHeight: 1.15, fontWeight: 800, color: '#111' }}>Fort Lox Storage</h1>
+                <p style={{ margin: '0 0 16px', fontSize: 20, fontWeight: 700, color: '#233f8b' }}>Something new is on the way</p>
                 <p style={{ margin: '0 0 28px', fontSize: 17, lineHeight: 1.55, color: '#2d3748' }}>
                     We&apos;re upgrading Fort Lox with home pickup and delivery: we bring the boxes to you, collect them
                     when they&apos;re packed and bring them back when you need them. Check back soon.

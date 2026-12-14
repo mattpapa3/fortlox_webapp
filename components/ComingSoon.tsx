@@ -10,7 +10,7 @@ export default function ComingSoon() {
                 <h1 style={{ margin: '12px 0 8px', fontSize: 36, lineHeight: 1.15, fontWeight: 800, color: '#111' }}>Fort Lox Storage</h1>
                 <p style={{ margin: '0 0 16px', fontSize: 20, fontWeight: 700, color: '#233f8b' }}>Something new is on the way</p>
                 <p style={{ margin: '0 0 28px', fontSize: 17, lineHeight: 1.55, color: '#2d3748' }}>
-                    We&apos;re upgrading Fort Lox with home pickup and delivery: we bring the boxes to you, collect them
+                    We&apos;re upgrading Fort Lox Storage with home pickup and delivery: we bring the boxes to you, collect them
                     when they&apos;re packed and bring them back when you need them. Check back soon.
                 </p>
                 <Link href="/login" style={{ display: 'inline-block', padding: '12px 28px', borderRadius: 999, background: '#1d3557', color: '#fff', fontWeight: 800, textDecoration: 'none' }}>

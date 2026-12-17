@@ -380,7 +380,7 @@ export default function LoginPage() {
                         <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '14px', fontWeight: 600, color: '#2d3748' }}>
                             {view === 'sign_in' ? (
                                 <>
-                                    {/* Temporarily bypassed to expose Sign Up while creating the staging account.
+                                    {/* Hide the signup prompt until launch.
                                     <p style={{ margin: 0 }}>
                                         Don't have an account?{' '}
                                         <button
@@ -392,16 +392,6 @@ export default function LoginPage() {
                                         </button>
                                     </p>
                                     */}
-                                    <p style={{ margin: 0 }}>
-                                        Don't have an account?{' '}
-                                        <button
-                                            type="button"
-                                            onClick={() => { setError(null); setMessage(null); setView('sign_up'); }}
-                                            style={{ background: 'none', border: 'none', padding: 0, color: '#2563eb', cursor: 'pointer', textDecoration: 'underline', font: 'inherit', fontWeight: 700 }}
-                                        >
-                                            Sign Up
-                                        </button>
-                                    </p>
                                     <p style={{ margin: '8px 0 0 0' }}>
                                         <button
                                             type="button"

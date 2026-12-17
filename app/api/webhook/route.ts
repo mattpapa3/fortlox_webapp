@@ -1,11 +1,11 @@
 import { processReturn } from '@/utils/processReturn'
+import { confirmReturn } from '@/utils/lugg/returnWizard'
 import { editOrder } from '@/utils/editOrder'
 import { NextResponse } from 'next/server'
 import { notifyAppointment } from '@/utils/appointmentEmails'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
-import { randomUUID } from 'crypto';
-import { validateBoxCounts } from '@/utils/boxPricing'
+import { fulfillBoxSubscription } from '@/utils/fulfillBoxSubscription'
 import { findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 import { getLuggRuntime, luggAvailable } from '@/utils/lugg/runtime'
 import { TripError } from '@/utils/lugg/service'
@@ -38,6 +38,16 @@ export async function POST(request: Request) {
     } catch (err: any) {
         console.error("⚠️ Webhook Signature Verification Failed:", err.message)
         return NextResponse.json({ error: `Webhook Error: ${err.message}` }, { status: 400 })
+    }
+
+    // Combined purchases use the Checkout session as their shared idempotency key.
+    if (event.type === 'checkout.session.completed' && event.data.object.metadata?.type === 'lugg_return') {
+        const result = await confirmReturn(supabaseAdmin, stripe, event.data.object)
+        return NextResponse.json({ received: true, ...result })
+    }
+    if (event.type === 'checkout.session.completed' && event.data.object.mode === 'subscription'
+        && event.data.object.metadata?.order_type === 'New Box' && event.data.object.metadata.delivery_0) {
+        return fulfillBoxSubscription(stripe, supabaseAdmin, event.data.object)
     }
 
     // --- IDEMPOTENCY CHECK ---
@@ -240,235 +250,7 @@ export async function POST(request: Request) {
             }
         } else if (session.mode === 'subscription' && session.metadata?.order_type === 'New Box') {
 
-            if (session.payment_status !== 'paid') {
-                // Customer credit can settle an invoice without a new card payment.
-                const invoice = session.payment_status === 'no_payment_required' && session.invoice
-                    ? (typeof session.invoice === 'string' ? await stripe.invoices.retrieve(session.invoice) : session.invoice)
-                    : null
-                if (invoice?.status !== 'paid') {
-                    return NextResponse.json({ received: true, skipped: true }, { status: 200 })
-                }
-            }
-
-            // Pull out all the data we hid inside the metadata
-            const metadata = session.metadata
-
-            if (metadata) {
-                const userId = metadata.user_id
-                const stripeSubId = session.subscription as string
-                const stripeCustomerId = session.customer as string
-                const incSmall = parseInt(metadata.small_boxes_ordered || '0', 10)
-                const incMedium = parseInt(metadata.medium_boxes_ordered || '0', 10)
-                const incLarge = parseInt(metadata.large_boxes_ordered || '0', 10)
-                const incXLarge = parseInt(metadata.xlarge_boxes_ordered || '0', 10)
-                validateBoxCounts({ small: incSmall, medium: incMedium, large: incLarge, xlarge: incXLarge })
-                // Snapshot recorded by our checkout route; older sessions have no deposit.
-                const depositCents = Number(metadata.security_deposit_cents ?? 0)
-                if (!Number.isSafeInteger(depositCents) || depositCents < 0) {
-                    return NextResponse.json({ error: 'Invalid security deposit metadata' }, { status: 400 })
-                }
-
-                // 1. Check for an active existing subscription row
-                const { data: existingSub, error: findError } = await supabaseAdmin
-                    .from('subscriptions')
-                    .select('*')
-                    .eq('user_id', userId)
-                    .maybeSingle()
-
-                if (findError) {
-                    console.error("Subscription Lookup Error:", findError)
-                    return NextResponse.json({ error: 'Database lookup error' }, { status: 500 })
-                }
-
-                let sub_id: string;
-                const previousDepositCents = Number(existingSub?.total_security_deposit_cents ?? 0)
-                const totalDepositCents = previousDepositCents + depositCents
-                if (!Number.isSafeInteger(previousDepositCents) || previousDepositCents < 0 || !Number.isSafeInteger(totalDepositCents)) {
-                    return NextResponse.json({ error: 'Invalid subscription security deposit balance' }, { status: 500 })
-                }
-
-                if (existingSub) {
-                    // Scenario A: Active plan exists -> Increment the target box counts relatively (Atomic RPC)
-                    const { error: incrementError } = await supabaseAdmin.rpc(
-                        'increment_subscription_boxes',
-                        {
-                            sub_id: existingSub.subscription_id,
-                            small_inc: incSmall,
-                            medium_inc: incMedium,
-                            large_inc: incLarge,
-                            extra_large_inc: incXLarge
-                        }
-                    );
-
-                    if (incrementError) {
-                        console.error("Subscription Increment Error:", incrementError)
-                        return NextResponse.json({ error: 'Failed to increment subscription' }, { status: 500 })
-                    }
-
-                    // Update the remaining non-increment fields
-                    const { error: updateSubError } = await supabaseAdmin
-                        .from('subscriptions')
-                        .update({
-                            stripe_subscription_id: stripeSubId, // Keeps the latest reference active
-                            stripe_customer_id: stripeCustomerId,
-                            status: "Active",
-                            delivery_add_on: existingSub.delivery_add_on || (metadata.delivery_add_on === 'true'),
-                            total_security_deposit_cents: totalDepositCents,
-                            updated_at: new Date().toISOString()
-                        })
-                        .eq('subscription_id', existingSub.subscription_id)
-
-                    if (updateSubError) {
-                        console.error("Subscription Details Update Error:", updateSubError)
-                        return NextResponse.json({ error: 'Failed to update subscription details' }, { status: 500 })
-                    }
-                    sub_id = existingSub.subscription_id
-                }
-                else {
-                    // Scenario B: No active plan -> Insert a fresh baseline row
-                    const { data: newSub, error: insertSubError } = await supabaseAdmin
-                        .from('subscriptions')
-                        .insert([
-                            {
-                                user_id: userId,
-                                stripe_subscription_id: stripeSubId,
-                                stripe_customer_id: stripeCustomerId,
-                                status: 'Active',
-                                number_of_small_boxes: incSmall,
-                                number_of_medium_boxes: incMedium,
-                                number_of_large_boxes: incLarge,
-                                number_of_extra_large_boxes: incXLarge,
-                                total_security_deposit_cents: depositCents,
-                                delivery_add_on: metadata.delivery_add_on === 'true'
-                            }
-                        ])
-                        .select('subscription_id')
-                        .single()
-
-                    if (insertSubError) {
-                        console.error("Subscription Insertion Error:", insertSubError)
-                        return NextResponse.json({ error: 'Failed to insert subscription' }, { status: 500 })
-                    }
-                    sub_id = newSub.subscription_id
-                }
-                // Insert the new order into Supabase. "Deliver my boxes" (Lugg) has no collection appointment:
-                // the customer books the delivery in the app right after paying.
-                const luggBoxDelivery = metadata.new_box_fulfillment === 'lugg'
-                let orderId: string | null = null
-                if (!luggBoxDelivery) {
-                    const { data: newOrder, error: orderError } = await supabaseAdmin
-                        .from('orders')
-                        .insert([
-                            {
-                                user_id: metadata.user_id,
-                                status: 'Waiting for Approval',
-                                type: metadata.order_type,
-                                transport_method: metadata.transport_method,
-                                scheduled_date: metadata.scheduled_date,
-                                scheduled_time: metadata.scheduled_time,
-                                street: metadata.street || null,
-                                city: metadata.city || null,
-                                state: metadata.state || null,
-                                zip_code: metadata.zip_code || null,
-                                signature_required: metadata.signature_required === 'true',
-                                pickup_name: metadata.pickup_name || null,
-                            }
-                        ])
-                        .select('order_id')
-                        .single()
-
-                    if (orderError) {
-                        console.error("Orders Database Insert Error:", orderError)
-                        return NextResponse.json({ error: 'Database error' }, { status: 500 })
-                    }
-                    orderId = newOrder.order_id
-                }
-
-                const boxesToInsert = []
-                // Loop to build Small Boxes
-                for (let i = 0; i < incSmall; i++) {
-                    const newBoxId = randomUUID() // Generate a true UUID right here in Node.js!
-                    boxesToInsert.push({
-                        box_id: newBoxId,
-                        user_id: userId,
-                        subscription_id: sub_id,
-                        size: 'Small',
-                        status: 'Empty_Inventory',
-                        customer_name: 'Small Box ' + (i + 1),
-                        admin_name: 'Small Box ' + (i + 1),
-                        qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}` // The exact URL the scanner will hit
-                    })
-                }
-
-                for (let i = 0; i < incMedium; i++) {
-                    const newBoxId = randomUUID()
-                    boxesToInsert.push({
-                        box_id: newBoxId,
-                        user_id: userId,
-                        subscription_id: sub_id,
-                        size: 'Medium',
-                        status: 'Empty_Inventory',
-                        customer_name: 'Medium Box ' + (i + 1),
-                        admin_name: 'Medium Box ' + (i + 1),
-                        qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
-                    })
-                }
-
-                // Loop to build Large Boxes
-
-                for (let i = 0; i < incLarge; i++) {
-                    const newBoxId = randomUUID()
-                    boxesToInsert.push({
-                        box_id: newBoxId,
-                        user_id: userId,
-                        subscription_id: sub_id,
-                        size: 'Large',
-                        status: 'Empty_Inventory',
-                        customer_name: 'Large Box ' + (i + 1),
-                        admin_name: 'Large Box ' + (i + 1),
-                        qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
-                    })
-                }
-
-                for (let i = 0; i < incXLarge; i++) {
-                    const newBoxId = randomUUID()
-                    boxesToInsert.push({
-                        box_id: newBoxId,
-                        user_id: userId,
-                        subscription_id: sub_id,
-                        size: 'Extra Large',
-                        status: 'Empty_Inventory',
-                        customer_name: 'XL Box ' + (i + 1),
-                        admin_name: 'XL Box ' + (i + 1),
-                        qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
-                    })
-                }
-
-                // Bulk insert all boxes at once
-                if (boxesToInsert.length > 0) {
-                    const { error: boxesError } = await supabaseAdmin
-                        .from('boxes')
-                        .insert(boxesToInsert)
-
-                    if (boxesError) throw Error("Failed to insert boxes", { cause: boxesError })
-
-                    // Build the join table array
-                    if (orderId) {
-                        const orderBoxesToInsert = boxesToInsert.map((box) => ({
-                            order_id: orderId,
-                            box_id: box.box_id
-                        }))
-
-                        // Bulk insert the join table relations
-                        const { error: joinError } = await supabaseAdmin
-                            .from('order_boxes')
-                            .insert(orderBoxesToInsert)
-
-                        if (joinError) throw Error("Failed to insert order_boxes", { cause: joinError })
-                    }
-                }
-                if (orderId) await notifyAppointment(supabaseAdmin, orderId)
-            }
+            return fulfillBoxSubscription(stripe, supabaseAdmin, session)
         }
     }
     else if (event.type === 'checkout.session.expired') {

@@ -80,7 +80,7 @@ export type StoredBox = { box_id: string, size: string, status: string, customer
 
 export type NewLuggOrder = {
     userId: string
-    orderType: LuggOrderType
+    orderType: LuggOrderType | 'New Box'
     boxIds: string[]
     address: TripAddress
     scheduledDate: string

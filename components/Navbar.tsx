@@ -5,35 +5,14 @@ import Link from 'next/link'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 
-export default function Navbar() {
-    const [user, setUser] = useState<any>(null)
+export function AccountMenu() {
     const [dropdownOpen, setDropdownOpen] = useState(false)
     const dropdownRef = useRef<HTMLDivElement>(null)
     const router = useRouter()
-
     const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
     )
-
-    useEffect(() => {
-        const getUser = async () => {
-            const { data: { user } } = await supabase.auth.getUser()
-            setUser(user)
-        }
-        getUser()
-
-        // Listen for auth changes
-        const { data: authListener } = supabase.auth.onAuthStateChange(
-            (event, session) => {
-                setUser(session?.user ?? null)
-            }
-        )
-
-        return () => {
-            authListener.subscription.unsubscribe()
-        }
-    }, [supabase])
 
     // Close dropdown when clicking outside or pressing Escape
     useEffect(() => {
@@ -63,6 +42,96 @@ export default function Navbar() {
     }
 
     return (
+        <div style={{ position: 'relative' }} ref={dropdownRef}>
+            <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setDropdownOpen(!dropdownOpen)}
+                aria-haspopup="menu"
+                aria-expanded={dropdownOpen}
+                aria-controls="account-menu"
+            >
+                My Account <span aria-hidden="true">▼</span>
+            </button>
+            {dropdownOpen && (
+                <div
+                    id="account-menu"
+                    role="menu"
+                    aria-label="Account options"
+                    style={{
+                        position: 'absolute',
+                        top: '100%',
+                        right: 0,
+                        marginTop: '12px',
+                        backgroundColor: '#ffffff',
+                        border: '1px solid #d9dfda',
+                        borderRadius: '8px',
+                        boxShadow: '0 18px 55px rgba(7, 27, 18, 0.14)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        overflow: 'hidden',
+                        minWidth: '160px',
+                        zIndex: 100
+                    }}
+                >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { setDropdownOpen(false); router.push('/dashboard'); }}
+                        style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}
+                    >
+                        Dashboard
+                    </button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => { setDropdownOpen(false); router.push('/account'); }}
+                        style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}
+                    >
+                        Account
+                    </button>
+                    <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleLogout}
+                        style={{ padding: '14px 20px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#dc2626', fontWeight: 700 }}
+                    >
+                        Logout
+                    </button>
+                </div>
+            )}
+        </div>
+    )
+}
+
+export default function Navbar() {
+    const [user, setUser] = useState<any>(null)
+
+    const supabase = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
+    )
+
+    useEffect(() => {
+        const getUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser()
+            setUser(user)
+        }
+        getUser()
+
+        // Listen for auth changes
+        const { data: authListener } = supabase.auth.onAuthStateChange(
+            (event, session) => {
+                setUser(session?.user ?? null)
+            }
+        )
+
+        return () => {
+            authListener.subscription.unsubscribe()
+        }
+    }, [supabase])
+
+    return (
         <header className="site-header" data-header="" style={{ paddingRight: '20px' }}>
             <Link className="brand" href="/#top" aria-label="Fort Lox home">
                 <img
@@ -84,65 +153,7 @@ export default function Navbar() {
 
             <div className="header-actions" style={{ gridColumn: '-2 / -1', justifySelf: 'end', justifyContent: 'flex-end', display: 'flex', flexWrap: 'nowrap', alignItems: 'center' }}>
                 {user ? (
-                    <div style={{ position: 'relative' }} ref={dropdownRef}>
-                        <button
-                            type="button"
-                            className="button button-secondary"
-                            onClick={() => setDropdownOpen(!dropdownOpen)}
-                            aria-haspopup="menu"
-                            aria-expanded={dropdownOpen}
-                            aria-controls="account-menu"
-                        >
-                            My Account <span aria-hidden="true">▼</span>
-                        </button>
-                        {dropdownOpen && (
-                            <div
-                                id="account-menu"
-                                role="menu"
-                                aria-label="Account options"
-                                style={{
-                                    position: 'absolute',
-                                    top: '100%',
-                                    right: 0,
-                                    marginTop: '12px',
-                                    backgroundColor: '#ffffff',
-                                    border: '1px solid #d9dfda',
-                                    borderRadius: '8px',
-                                    boxShadow: '0 18px 55px rgba(7, 27, 18, 0.14)',
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    overflow: 'hidden',
-                                    minWidth: '160px',
-                                    zIndex: 100
-                                }}
-                            >
-                                <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => { setDropdownOpen(false); router.push('/dashboard'); }}
-                                    style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}
-                                >
-                                    Dashboard
-                                </button>
-                                <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => { setDropdownOpen(false); router.push('/account'); }}
-                                    style={{ padding: '14px 20px', background: 'none', border: 'none', borderBottom: '1px solid #f5f7f2', textAlign: 'left', cursor: 'pointer', color: '#1d3557', fontWeight: 700 }}
-                                >
-                                    Account
-                                </button>
-                                <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={handleLogout}
-                                    style={{ padding: '14px 20px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', color: '#dc2626', fontWeight: 700 }}
-                                >
-                                    Logout
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    <AccountMenu />
                 ) : (
                     <Link href="/login" className="button button-secondary">
                         Login

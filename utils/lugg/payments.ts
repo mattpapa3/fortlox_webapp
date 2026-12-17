@@ -27,7 +27,7 @@ export interface PaymentGateway {
     getSessionHold(sessionId: string): Promise<SessionHold>
     capture(paymentIntentId: string, idempotencyKey: string): Promise<void>
     release(paymentIntentId: string, idempotencyKey: string): Promise<void>
-    refund(paymentIntentId: string, idempotencyKey: string): Promise<void>
+    refund(paymentIntentId: string, idempotencyKey: string, amountCents: number): Promise<void>
     expireSession(sessionId: string): Promise<void>
 }
 
@@ -79,8 +79,10 @@ export function createStripeGateway(secretKey = process.env.STRIPE_SECRET_KEY): 
         async release(paymentIntentId, idempotencyKey) {
             await stripe.paymentIntents.cancel(paymentIntentId, { cancellation_reason: 'abandoned' }, { idempotencyKey })
         },
-        async refund(paymentIntentId, idempotencyKey) {
-            await stripe.refunds.create({ payment_intent: paymentIntentId, reason: 'requested_by_customer' }, { idempotencyKey })
+        async refund(paymentIntentId, idempotencyKey, amountCents) {
+            if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new Error('Invalid delivery refund amount.')
+            const refund = await stripe.refunds.create({ payment_intent: paymentIntentId, amount: amountCents, reason: 'requested_by_customer' }, { idempotencyKey })
+            if (refund.status === 'failed' || refund.status === 'canceled') throw new Error('Delivery refund failed.')
         },
         async expireSession(sessionId) {
             await stripe.checkout.sessions.expire(sessionId)

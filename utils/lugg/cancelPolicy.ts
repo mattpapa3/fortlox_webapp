@@ -20,6 +20,7 @@ export type CancelPolicy = {
 type PolicyTrip = Pick<LuggTrip, 'status' | 'phase' | 'windowStart' | 'priceCents' | 'coveredByAddOn' | 'paymentStatus'>
 
 const CANCELLABLE_PHASES = ['scheduled', 'crew_assigned']
+export const CREW_ON_THE_WAY_NOTICE = 'Your crew is already on the way, so this can no longer be cancelled online. Please call Fort Lox.'
 
 export function formatCutoff(iso: string, timeZone = 'America/New_York') {
     return new Intl.DateTimeFormat('en-US', {
@@ -41,7 +42,7 @@ export function cancelPolicy(
 
     let text: string
     if (trip.status !== 'booked') text = 'This trip is no longer scheduled, so it cannot be cancelled. Please contact Fort Lox with any questions.'
-    else if (!canCancelOnline) text = 'Your crew is already on the way, so this can no longer be cancelled online. Please call Fort Lox.'
+    else if (!canCancelOnline) text = CREW_ON_THE_WAY_NOTICE
     else if (amountCents === 0) text = 'This trip has no charge, so there is nothing to refund and no fee to cancel.'
     else if (by === 'staff') text = `Staff cancellation: the customer is refunded ${amount} in full.`
     else if (refundable) text = `You'll get a full refund of ${amount}. Free cancellation ends ${cutoff} (${freeCancelHours} hours before your window). After that, the ${amount} is not refunded.`

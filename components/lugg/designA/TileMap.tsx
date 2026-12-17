@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { fitView, interpolateView, panBy, tileUrl, toScreen, visibleTiles, type Insets, type LatLng, type MapView } from '@/utils/lugg/mapMath'
 
-// A small slippy map: OpenStreetMap-based raster tiles, markers and lines, fitted into the part
+// A small slippy map: OpenStreetMap-based raster tiles and markers, fitted into the part
 // of the screen the sheet does not cover. No map library or API key is needed for the demo.
 // NEXT_PUBLIC_MAP_TILE_URL can point at any {z}/{x}/{y} raster source (Mapbox, MapTiler...) later.
 
@@ -15,7 +15,6 @@ const TILE_TEMPLATE = process.env.NEXT_PUBLIC_MAP_TILE_URL || DEFAULT_TILES
 const POMPANO_BEACH: LatLng = { lat: 26.2379, lng: -80.1248 }
 
 export type MapMarker = { id: string, at: LatLng, node: ReactNode, z?: number }
-export type MapLine = { id: string, points: LatLng[], color: string, width: number, dash?: string, casing?: string }
 
 type Props = {
     fit: LatLng[]
@@ -23,12 +22,11 @@ type Props = {
     fitKey: string
     getInsets: () => Insets
     markers?: MapMarker[]
-    lines?: MapLine[]
     singleZoom?: number
     maxZoom?: number
 }
 
-export default function TileMap({ fit, fitKey, getInsets, markers = [], lines = [], singleZoom = 15, maxZoom = 17 }: Props) {
+export default function TileMap({ fit, fitKey, getInsets, markers = [], singleZoom = 15, maxZoom = 17 }: Props) {
     const box = useRef<HTMLDivElement>(null)
     const [size, setSize] = useState({ w: 0, h: 0 })
     const [view, setView] = useState<MapView>({ center: POMPANO_BEACH, zoom: 12 })
@@ -112,10 +110,6 @@ export default function TileMap({ fit, fitKey, getInsets, markers = [], lines = 
 
     const { w, h } = size
     const tiles = w && h ? visibleTiles(view, w, h) : []
-    const path = (points: LatLng[]) => points.map((point, i) => {
-        const p = toScreen(point, view, w, h)
-        return `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`
-    }).join(' ')
 
     return (
         <div ref={box} className={`map${dragging ? ' dragging' : ''}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
@@ -124,16 +118,6 @@ export default function TileMap({ fit, fitKey, getInsets, markers = [], lines = 
                 <img key={tile.key} className="tile" alt="" draggable={false} src={tileUrl(TILE_TEMPLATE, tile, retina)}
                     style={{ left: tile.left, top: tile.top, width: tile.size + 0.5, height: tile.size + 0.5 }} />
             ))}
-            {w > 0 && (
-                <svg className="lines" width={w} height={h}>
-                    {lines.filter(line => line.points.length > 1).map(line => (
-                        <g key={line.id} fill="none" strokeLinecap="round" strokeLinejoin="round">
-                            {line.casing && <path d={path(line.points)} stroke={line.casing} strokeWidth={line.width + 6} />}
-                            <path d={path(line.points)} stroke={line.color} strokeWidth={line.width} strokeDasharray={line.dash} />
-                        </g>
-                    ))}
-                </svg>
-            )}
             {w > 0 && markers.map(marker => {
                 const p = toScreen(marker.at, view, w, h)
                 return <div key={marker.id} className="mk" style={{ transform: `translate(${p.x}px, ${p.y}px)`, zIndex: marker.z ?? 1 }}>{marker.node}</div>

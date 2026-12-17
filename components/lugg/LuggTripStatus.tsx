@@ -89,7 +89,7 @@ export default function LuggTripStatus({ tripId, orderId, demoRole = null, compa
         return <div className="rounded border border-[#d9dfda] bg-[#f5f7f2] p-3 text-sm" data-testid="lugg-status">Cancelling your {what.toLowerCase()}…</div>
     }
     if (trip.status === 'cancelled') {
-        return <div className="rounded border border-[#d9dfda] bg-[#f5f7f2] p-3 text-sm" data-testid="lugg-status">{what} cancelled.{trip.paymentStatus === 'refunded' ? ' Refunded in full.' : ''}{trip.phase === 'cancelled' && trip.failureReason !== 'Cancelled by Fort Lox' ? ' The Fort Lox team will contact you to reschedule.' : ''}</div>
+        return <div className="rounded border border-[#d9dfda] bg-[#f5f7f2] p-3 text-sm" data-testid="lugg-status">{what} cancelled.{trip.paymentStatus === 'refunded' ? ' The trip fee was refunded.' : ''}{trip.phase === 'cancelled' && trip.failureReason !== 'Cancelled by Fort Lox' ? ' The Fort Lox team will contact you to reschedule.' : ''}</div>
     }
 
     return (

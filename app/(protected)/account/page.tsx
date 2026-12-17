@@ -1,29 +1,34 @@
 'use client'
-import { PICKUP_TIME_SLOTS, getAppointmentWindowNotice, formatPickupTime as formatTime } from '@/utils/pickupTimes'
+import ReturnScheduler, { type ReturnSchedule } from '@/components/lugg/ReturnScheduler'
+import { luggFetch, usd } from '@/components/lugg/luggApi'
 import { getBoxImageSrc } from '@/utils/boxImages'
 
 import { getSubscriptionBoxCounts, monthlyBoxTotal } from '@/utils/boxSizes'
 
 import { useState, useEffect } from 'react'
-import { getEasternClock, isTimeSlotPast } from '@/utils/time'
+import { getEasternClock } from '@/utils/time'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Navbar from '@/components/Navbar'
+import Image from 'next/image'
+
+type AccountProfile = { name?: string, phone_number?: string, address?: string, city?: string, state?: string, zip?: string }
+type AccountPlan = Parameters<typeof getSubscriptionBoxCounts>[0] & { status: string, delivery_add_on: boolean }
+type AccountBox = { box_id: string, status: string, size: string, customer_name?: string }
 
 export default function AccountPage() {
     const router = useRouter()
     const searchParams = useSearchParams()
-    const [user, setUser] = useState<any>(null)
-    const [profile, setProfile] = useState<any>(null)
-    const [subscription, setSubscription] = useState<any>(null)
-    const [boxes, setBoxes] = useState<any[]>([])
+    const [user, setUser] = useState<{ id: string, email?: string } | null>(null)
+    const [profile, setProfile] = useState<AccountProfile | null>(null)
+    const [subscription, setSubscription] = useState<AccountPlan | null>(null)
+    const [boxes, setBoxes] = useState<AccountBox[]>([])
     const [loading, setLoading] = useState(true)
 
     // Profile Edit States
     const [isEditingProfile, setIsEditingProfile] = useState(false)
     const [editName, setEditName] = useState('')
     const [editPhone, setEditPhone] = useState('')
-    const [editPickupNames, setEditPickupNames] = useState<string[]>([])
     const [isSavingProfile, setIsSavingProfile] = useState(false)
 
     // Return Wizard States
@@ -31,25 +36,9 @@ export default function AccountPage() {
     const [wizardStep, setWizardStep] = useState(1)
     const [selectedBoxes, setSelectedBoxes] = useState<string[]>([])
 
-    // Logistics States
-    const [needsRetrieval, setNeedsRetrieval] = useState(false)
-    const [needsOrder, setNeedsOrder] = useState<any[]>([])
-    const [retrievalDate, setRetrievalDate] = useState('')
-    const [retrievalTime, setRetrievalTime] = useState('')
-    const [intakeDate, setIntakeDate] = useState('')
-    const [intakeTime, setIntakeTime] = useState('')
-    // Delivery temporarily paused: const [retrievalTransportMethod, setRetrievalTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
-    const [retrievalTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
-    // Delivery temporarily paused: const [intakeTransportMethod, setIntakeTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
-    const [intakeTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
-    // Delivery temporarily paused: const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
-    const [transportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
-    const [street, setStreet] = useState('')
-    const [city, setCity] = useState('')
-    const [state, setState] = useState('')
-    const [zip, setZip] = useState('')
+    const [schedule, setSchedule] = useState<ReturnSchedule | null>(null)
+    const [confirmation, setConfirmation] = useState('')
     const [pickupNames, setPickupNames] = useState<string[]>([])
-    const [retrievalPickupName, setRetrievalPickupName] = useState('')
 
     // Date Boundary States
     const [minDate, setMinDate] = useState('')
@@ -61,13 +50,30 @@ export default function AccountPage() {
     )
 
     useEffect(() => {
-        if (searchParams.get('cancellation_success') === 'true') {
-            // Restore UI state for the success step 
-            // Note: Since we use local state for boxes, we'll just set step to 4. 
-            // The user will see a generic success message.
-            setWizardStep(4)
+        const sessionId = searchParams.get('return_session')
+        if (!sessionId) return
+        let stopped = false
+        let timer: ReturnType<typeof setTimeout>
+        async function check(attempt: number) {
+            setConfirmation('Confirming your return with Lugg…')
+            try {
+                const result = await luggFetch<{ success?: boolean, processing?: boolean, error?: string }>('/api/process-return/lugg', {
+                    method: 'POST', body: JSON.stringify({ sessionId }),
+                })
+                if (stopped) return
+                if (result.success) return router.replace('/dashboard')
+                if (result.processing && attempt < 15) {
+                    timer = setTimeout(() => check(attempt + 1), 2000)
+                    return
+                }
+                setConfirmation(result.error || 'Your return is still processing. Check the dashboard before trying again.')
+            } catch {
+                if (!stopped) setConfirmation('Unable to confirm your return. Refresh this page or contact Fort Lox before submitting again.')
+            }
         }
-    }, [searchParams])
+        timer = setTimeout(() => check(0), 0)
+        return () => { stopped = true; clearTimeout(timer) }
+    }, [router, searchParams])
 
     useEffect(() => {
         const fetchAccountData = async () => {
@@ -86,13 +92,8 @@ export default function AccountPage() {
                 setProfile(profileData)
                 setEditName(profileData.name || '')
                 setEditPhone(profileData.phone_number || '')
-                if (profileData.address) setStreet(profileData.address)
-                if (profileData.city) setCity(profileData.city)
-                if (profileData.state) setState(profileData.state)
-                if (profileData.zip) setZip(profileData.zip)
                 if (profileData.pickup_names) {
                     setPickupNames(profileData.pickup_names)
-                    setEditPickupNames(profileData.pickup_names)
                 }
             }
 
@@ -138,6 +139,7 @@ export default function AccountPage() {
     // --- PROFILE UPDATE LOGIC ---
     const handleUpdateProfile = async (e: React.FormEvent) => {
         e.preventDefault()
+        if (!user) return
         setIsSavingProfile(true)
         try {
             // Check if phone number is taken by someone else
@@ -160,8 +162,8 @@ export default function AccountPage() {
             setProfile({ ...profile, name: editName, phone_number: editPhone })
             setIsEditingProfile(false)
             alert("Profile updated successfully!")
-        } catch (error: any) {
-            alert(error.message)
+        } catch (error) {
+            alert(error instanceof Error ? error.message : 'Unable to update your profile.')
         } finally {
             setIsSavingProfile(false)
         }
@@ -173,7 +175,6 @@ export default function AccountPage() {
         if (val && !pickupNames.includes(val)) {
             const newNames = [...pickupNames, val];
             setPickupNames(newNames);
-            setEditPickupNames(newNames);
             if (input) input.value = '';
             if (user) {
                 await supabase.from('profiles').update({ pickup_names: newNames }).eq('user_id', user.id);
@@ -184,7 +185,6 @@ export default function AccountPage() {
     const handleRemovePickupName = async (indexToRemove: number) => {
         const newNames = pickupNames.filter((_, i) => i !== indexToRemove);
         setPickupNames(newNames);
-        setEditPickupNames(newNames);
         if (user) {
             await supabase.from('profiles').update({ pickup_names: newNames }).eq('user_id', user.id);
         }
@@ -197,125 +197,45 @@ export default function AccountPage() {
         )
     }
 
+    const chosen = boxes.filter(b => selectedBoxes.includes(b.box_id))
+    const returning = chosen.filter(b => b.status !== 'Empty_Inventory')
+    const totalFee = (schedule?.receive?.fee ?? 0) + (schedule?.intake.fee ?? 0)
+
     const goToNextStep = () => {
-        if (wizardStep === 1) {
-            if (selectedBoxes.length === 0) return alert("Please select at least one box to return.")
-
-            // LOGISTICS CHECK: Are any of these boxes currently in the warehouse?
-            let selectedBoxObjects = boxes.filter(b => selectedBoxes.includes(b.box_id))
-
-            // Filter out 'Empty Inventory' boxes since they are already stored and empty
-            const validBoxObjects = selectedBoxObjects.filter(b => b.status !== 'Empty_Inventory')
-
-            if (validBoxObjects.length === 0) {
-                setWizardStep(3)
-            }
-            else {
-                const requiresDelivery = validBoxObjects.some(b => b.status === 'In Storage')
-
-                setNeedsRetrieval(requiresDelivery)
-                setNeedsOrder(validBoxObjects)
-                setWizardStep(2)
-            }
-        } else if (wizardStep === 2) {
-            if (needsRetrieval && (!retrievalDate || !retrievalTime)) return alert("Please provide a date and time to pick up your boxes.")
-            if (!intakeDate || !intakeTime) return alert("Please provide a date and time for you to return the empty boxes.")
-            if (needsRetrieval && isTimeSlotPast(retrievalDate, retrievalTime)) return alert("That pickup time has already passed. Please choose a later time.")
-            if (isTimeSlotPast(intakeDate, intakeTime)) return alert("That drop-off time has already passed. Please choose a later time.")
-
-            const requiresAddress = (needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox'
-            if (requiresAddress && (!street || !city || !state || !zip)) return alert("Please fill out the complete delivery address.")
-
-            setWizardStep(3)
-        }
-    }
-
-    const calculateDeliveryFee = () => {
-        if (subscription?.delivery_add_on) return 0
-        let fee = 0
-        if (needsRetrieval && retrievalTransportMethod === 'Fort Lox') fee += 25
-        if (needsOrder.length > 0 && intakeTransportMethod === 'Fort Lox') fee += 25
-        return fee
+        if (!chosen.length) return alert('Please select at least one box to return.')
+        setSchedule(null)
+        setWizardStep(returning.length ? 2 : 3)
     }
 
     const submitCancellation = async () => {
-        setIsSavingProfile(true) // Reusing this loading state to disable the button
-
+        if (!user || isSavingProfile || (returning.length && !schedule)) return
+        setIsSavingProfile(true)
         try {
-            const requiresAddress = (needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox'
-            const logisticsData = {
-                transportMethod: intakeTransportMethod,
-                retrievalTransportMethod: needsRetrieval ? retrievalTransportMethod : null,
-                intakeTransportMethod: intakeTransportMethod,
-                retrievalDate: needsRetrieval ? retrievalDate : null,
-                retrievalTime: needsRetrieval ? retrievalTime : null,
-                intakeDate: needsOrder.length > 0 ? intakeDate : null,
-                intakeTime: needsOrder.length > 0 ? intakeTime : null,
-                street: requiresAddress ? street : null,
-                city: requiresAddress ? city : null,
-                state: requiresAddress ? state : null,
-                zip: requiresAddress ? zip : null,
-                signatureRequired: true,
-                retrievalPickupName: needsRetrieval && retrievalTransportMethod === 'Customer' ? retrievalPickupName : null
+            const lugg = schedule?.receive?.quoteToken || schedule?.intake.quoteToken
+            const body = lugg ? { ids: selectedBoxes, ...schedule } : {
+                userId: user.id, selectedBoxes: selectedBoxes.map(box_id => ({ box_id })),
+                logistics: {
+                    retrievalTransportMethod: 'Customer', intakeTransportMethod: 'Customer',
+                    retrievalDate: schedule?.receive?.date, retrievalTime: schedule?.receive?.time,
+                    retrievalPickupName: schedule?.pickupName, signatureRequired: true,
+                    intakeDate: schedule?.intake.date, intakeTime: schedule?.intake.time,
+                },
             }
-            const selectedBoxObjects = boxes.filter(b => selectedBoxes.includes(b.box_id))
-
-            const feeAmount = calculateDeliveryFee()
-            const feeQuantity = Math.floor(feeAmount / 25)
-
-            if (feeQuantity > 0) {
-                const checkoutResponse = await fetch('/api/checkout-delivery-fee', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        userId: user.id,
-                        selectedBoxes: selectedBoxObjects,
-                        logistics: logisticsData,
-                        quantity: feeQuantity
-                    })
-                })
-
-                const checkoutData = await checkoutResponse.json()
-                if (!checkoutResponse.ok) throw new Error(checkoutData.error || "Failed to initiate checkout")
-
-                window.location.href = checkoutData.url
-                return; // Stop execution here, user is redirecting
+            const result = await luggFetch<{ url?: string, success?: boolean, error?: string }>(
+                lugg ? '/api/process-return/lugg' : '/api/process-return',
+                { method: 'POST', body: JSON.stringify(body) },
+            )
+            if (result.url) {
+                window.location.assign(result.url)
+                return
             }
-
-            // Otherwise, proceed directly to process-return
-            const response = await fetch('/api/process-return', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    userId: user.id,
-                    selectedBoxes: selectedBoxObjects,
-                    logistics: logisticsData
-                })
-            })
-
-            const data = await response.json()
-
-            if (!response.ok) {
-                throw new Error(data.error || "Failed to process cancellation.")
-            }
-
+            if (!result.success) throw new Error(result.error || 'Check your dashboard before submitting again.')
             setWizardStep(4)
-
-        } catch (error: any) {
-            alert(error.message)
+        } catch (error) {
+            alert(error instanceof Error ? error.message : 'Could not process your return.')
         } finally {
             setIsSavingProfile(false)
         }
-    }
-
-    const getMinIntakeDate = () => {
-        if (retrievalDate) {
-            // Add 1 day to retrieval date to prevent same-day scheduling
-            const date = new Date(retrievalDate + 'T00:00:00');
-            date.setDate(date.getDate() + 1);
-            return date.toISOString().split('T')[0];
-        }
-        return minDate;
     }
 
     const getSubscriptionTotal = () => {
@@ -470,10 +390,7 @@ export default function AccountPage() {
                                         onClick={() => {
                                             setWizardStep(1)
                                             setSelectedBoxes([])
-                                            if (profile?.address) setStreet(profile.address)
-                                            if (profile?.city) setCity(profile.city)
-                                            if (profile?.state) setState(profile.state)
-                                            if (profile?.zip) setZip(profile.zip)
+                                            setSchedule(null)
                                             setIsWizardOpen(true)
                                         }}
                                         className="w-full py-4 rounded-md font-bold text-[#eab308] bg-white border border-[#d9dfda] hover:bg-red-50 hover:border-red-200 transition"
@@ -486,12 +403,17 @@ export default function AccountPage() {
 
                 </div>
 
-                {/* --- MULTI-STEP RETURN WIZARD MODAL --- */}
+                {confirmation && <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
+                    <div className="max-w-md space-y-4 rounded-xl bg-white p-6 text-center">
+                        <p role="status">{confirmation}</p>
+                        <button className="font-bold text-[#1d3557]" onClick={() => router.replace('/dashboard')}>Go to dashboard</button>
+                    </div>
+                </div>}
                 {isWizardOpen && (
-                    <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
-                        <div className="bg-white rounded-[8px] max-w-2xl w-full p-8 shadow-2xl my-8 relative">
+                    <div className="fixed inset-0 bg-black/60 flex flex-col p-4 z-50 backdrop-blur-sm overflow-y-auto">
+                        <div className="relative mx-auto my-auto w-full max-w-2xl rounded-xl bg-white p-5 shadow-2xl sm:p-8">
 
-                            <button onClick={() => setIsWizardOpen(false)} className="absolute top-6 right-6 text-[#5f665f] hover:text-black font-bold text-2xl leading-none">&times;</button>
+                            <button disabled={isSavingProfile} aria-label="Close return wizard" onClick={() => setIsWizardOpen(false)} className="absolute top-6 right-6 text-[#5f665f] hover:text-black font-bold text-2xl leading-none">&times;</button>
 
                             <div className="mb-6 border-b border-[#d9dfda] pb-4">
                                 <div>
@@ -527,7 +449,7 @@ export default function AccountPage() {
                                                     onClick={() => handleBoxSelection(box.box_id)}
                                                     className={`cursor-pointer p-3 border rounded text-center transition ${isSelected ? 'border-[#eab308] bg-red-50 shadow-inner' : 'border-[#d9dfda] hover:border-[#eab308]'}`}
                                                 >
-                                                    <img
+                                                    <Image width={96} height={64}
                                                         src={getBoxImageSrc(box.size)}
                                                         alt={`${box.size || 'Small'} Box`}
                                                         className="h-16 w-auto mx-auto mb-3 object-contain group-hover:scale-110 transition-transform"
@@ -547,158 +469,11 @@ export default function AccountPage() {
                                 </div>
                             )}
 
-                            {/* STEP 2: Logistics Schedule */}
-                            {wizardStep === 2 && (
-                                <div className="space-y-6">
-
-                                    {/* Only show Retrieval requirement if they selected a box that is currently in storage */}
-                                    {needsRetrieval && (
-                                        <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-4">
-                                            <h3 className="font-bold text-[#1d3557] flex items-center gap-2 text-base"><span>🚚</span> Phase 1: Receive Your Boxes</h3>
-                                            <p className="text-xs text-[#5f665f] leading-relaxed">Some selected boxes are currently in our warehouse. How and when would you like to receive them to unpack?</p>
-
-                                            <div>
-                                                <label className="block text-[#111111] font-bold text-xs mb-2">Pick Up</label>
-                                                {/* Delivery temporarily paused. Uncomment to restore.
-                                                <div className="flex gap-4">
-                                                    <label className="flex items-center gap-2 cursor-pointer text-sm">
-                                                        <input type="radio" name="retrievalTransport" checked={retrievalTransportMethod === 'Fort Lox'} onChange={() => setRetrievalTransportMethod('Fort Lox')} /> Fort Lox Delivery
-                                                    </label>
-                                                    <label className="flex items-center gap-2 cursor-pointer text-sm">
-                                                        <input type="radio" name="retrievalTransport" checked={retrievalTransportMethod === 'Customer'} onChange={() => setRetrievalTransportMethod('Customer')} /> Self Pick Up
-                                                    </label>
-                                                </div>
-                                                */}
-                                                {retrievalTransportMethod === 'Customer' && (
-                                                    <div className="mt-4 bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
-                                                        <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
-                                                        <div className="text-sm text-[#5f665f]">1331 South Dixie Highway, Unit 5A</div>
-                                                        <div className="text-sm text-[#5f665f]">Pompano Beach, FL 33060</div>
-                                                    </div>
-                                                )}
-                                            </div>
-
-                                            <div className="flex gap-4">
-                                                <input
-                                                    type="date"
-                                                    required
-                                                    min={minDate}
-                                                    // Retrieval cannot happen after the Intake date OR the Max date
-                                                    max={intakeDate || maxDate}
-                                                    value={retrievalDate}
-                                                    onChange={e => { setRetrievalDate(e.target.value); setRetrievalTime(''); }}
-                                                    className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
-                                                />
-                                                <select aria-describedby="appointment-retrievalTime-notice" required disabled={!retrievalDate} value={retrievalTime} onChange={e => setRetrievalTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] ${retrievalDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
-                                                    <option value="" disabled>Select Time *</option>
-                                                    {PICKUP_TIME_SLOTS.map(time => (
-                                                        <option key={time} value={time} disabled={isTimeSlotPast(retrievalDate, time)}>{formatTime(time)}</option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                            <p id="appointment-retrievalTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('pick up')}</p>
-
-
-                                            {retrievalTransportMethod === 'Customer' && (
-                                                <div className="space-y-3 mt-4">
-                                                    <h3 className="font-bold text-[#111111] text-sm mb-2">Who will be picking the boxes up?</h3>
-                                                    {pickupNames.length > 0 && (
-                                                        <div className="flex gap-2 flex-wrap">
-                                                            {pickupNames.map(name => (
-                                                                <button
-                                                                    key={name}
-                                                                    type="button"
-                                                                    onClick={() => setRetrievalPickupName(name)}
-                                                                    className={`px-4 py-2 rounded-full border text-sm transition ${retrievalPickupName === name ? 'border-[#1d3557] bg-[#eff6ff] text-[#1d3557] font-bold' : 'border-[#d9dfda] bg-white text-[#111111] hover:border-[#2563eb]'}`}
-                                                                >
-                                                                    {name}
-                                                                </button>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                    <input type="text" placeholder="Enter name" required value={retrievalPickupName} onChange={e => setRetrievalPickupName(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] focus:outline-none" />
-                                                    <p className="text-xs text-[#666] italic mt-1">*This person will be required to show their ID upon pick up. Please put their full name.</p>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {/* Intake Requirement (Always required to give empty boxes back) */}
-                                    <div className="bg-[#f5f7f2] p-4 rounded-lg border border-[#d9dfda] space-y-4">
-                                        <h3 className="font-bold text-[#eab308] flex items-center gap-2 text-base"><span>📦</span> Phase {needsRetrieval ? '2' : '1'}: Return Empty Boxes</h3>
-                                        <p className="text-xs text-[#5f665f] leading-relaxed">How and when will these boxes be empty and ready to be returned to Fort Lox?</p>
-
-                                        <div>
-                                            <label className="block text-[#111111] font-bold text-xs mb-2">Drop Off</label>
-                                            {/* Delivery temporarily paused. Uncomment to restore.
-                                            <div className="flex gap-4">
-                                                <label className="flex items-center gap-2 cursor-pointer text-sm">
-                                                    <input type="radio" name="intakeTransport" checked={intakeTransportMethod === 'Fort Lox'} onChange={() => setIntakeTransportMethod('Fort Lox')} /> Fort Lox Pick Up
-                                                </label>
-                                                <label className="flex items-center gap-2 cursor-pointer text-sm">
-                                                    <input type="radio" name="intakeTransport" checked={intakeTransportMethod === 'Customer'} onChange={() => setIntakeTransportMethod('Customer')} /> Self Drop
-                                                </label>
-                                            </div>
-                                            */}
-                                            {intakeTransportMethod === 'Customer' && (
-                                                <div className="mt-4 bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
-                                                    <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
-                                                    <div className="text-sm text-[#5f665f]">1331 South Dixie Highway, Unit 5A</div>
-                                                    <div className="text-sm text-[#5f665f]">Pompano Beach, FL 33060</div>
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <div className="flex gap-4">
-                                            <input
-                                                type="date"
-                                                required
-                                                // Intake cannot happen before the Retrieval date + 1 day OR today
-                                                min={getMinIntakeDate()}
-                                                max={maxDate}
-                                                value={intakeDate}
-                                                onChange={e => { setIntakeDate(e.target.value); setIntakeTime(''); }}
-                                                className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]"
-                                            />
-                                            <select aria-describedby="appointment-intakeTime-notice" required disabled={!intakeDate} value={intakeTime} onChange={e => setIntakeTime(e.target.value)} className={`w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb] ${intakeDate ? 'bg-white' : 'bg-[#f5f7f2] cursor-not-allowed text-[#9ca3af]'}`}>
-                                                <option value="" disabled>Select Time *</option>
-                                                {PICKUP_TIME_SLOTS.map(time => (
-                                                    <option key={time} value={time} disabled={isTimeSlotPast(intakeDate, time)}>{formatTime(time)}</option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <p id="appointment-intakeTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice('drop off')}</p>
-
-                                    </div>
-
-                                    {/* Address (If Delivery / Pickup selected for either phase) */}
-                                    {/* Delivery temporarily paused. Uncomment to restore.
-                                    {((needsRetrieval && retrievalTransportMethod === 'Fort Lox') || intakeTransportMethod === 'Fort Lox') && (
-                                        <div className="space-y-3 pt-4 border-t border-[#d9dfda]">
-                                            <h3 className="font-bold text-[#111111] text-sm">Address</h3>
-                                            <input type="text" placeholder="Street Address" required value={street} onChange={e => setStreet(e.target.value)} className="w-full p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
-                                            <div className="flex gap-3">
-                                                <input type="text" placeholder="City" required value={city} onChange={e => setCity(e.target.value)} className="w-1/2 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
-                                                <input type="text" placeholder="State" required value={state} onChange={e => setState(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
-                                                <input type="text" placeholder="ZIP" required value={zip} onChange={e => setZip(e.target.value)} className="w-1/4 p-3 border border-[#d9dfda] rounded focus:border-[#2563eb]" />
-                                            </div>
-                                            {needsRetrieval && retrievalTransportMethod === 'Fort Lox' && (
-                                                <div className="flex flex-col gap-3 mt-4">
-                                                    <div className="text-sm font-semibold text-[#111111] bg-[#f0f4f8] p-3 rounded border-l-4 border-[#2563eb]">
-                                                        Signature will be required upon delivery, or else Fort Lox will not be able to complete the delivery.
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-                                    */}
-
-                                    <div className="flex justify-between items-center pt-4">
-                                        <button onClick={() => setWizardStep(1)} className="text-[#5f665f] font-bold hover:text-[#111111]">&larr; Back</button>
-                                        <button onClick={goToNextStep} className="py-3 px-8 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md">
-                                            Review & Confirm &rarr;
-                                        </button>
-                                    </div>
+                            {(wizardStep === 2 || wizardStep === 3) && returning.length > 0 && (
+                                <div hidden={wizardStep !== 2}>
+                                    <ReturnScheduler boxes={returning} profile={profile} names={pickupNames} min={minDate} max={maxDate}
+                                        onBack={() => setWizardStep(1)}
+                                        onReview={value => { setSchedule(value); setWizardStep(3) }} />
                                 </div>
                             )}
 
@@ -710,7 +485,7 @@ export default function AccountPage() {
                                     <p className="text-[#5f665f] leading-relaxed max-w-md mx-auto">
                                         You are initiating the return process for <strong>{selectedBoxes.length} {selectedBoxes.length === 1 ? 'box' : 'boxes'}</strong>.
 
-                                        {boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? (
+                                        {!returning.length && selectedBoxes.length === boxes.length ? (
                                             <span> By confirming, your entire monthly subscription will be cancelled immediately and you will not be refunded for your purchase.</span>
                                         ) : selectedBoxes.length === boxes.length ? (
                                             <span> By confirming, your entire monthly subscription will be <strong>cancelled</strong> at the end of the current billing cycle once the empty boxes are returned.</span>
@@ -719,31 +494,25 @@ export default function AccountPage() {
                                         )}
                                     </p>
 
-                                    {/* Fee Breakdown Banner */}
-                                    {/* Delivery temporarily paused. Uncomment to restore.
-                                    {calculateDeliveryFee() > 0 ? (
-                                        <div className="p-4 bg-[#eff6ff] border border-[#2563eb] rounded-lg text-sm text-[#1d3557] text-left max-w-md mx-auto">
-                                            <div className="flex justify-between font-bold">
-                                                <span>One-Time Delivery/Pick Up Fee:</span>
-                                                <span className="text-[#2563eb]">${calculateDeliveryFee()}</span>
+                                    {schedule && <div className="space-y-3 rounded-lg bg-[#f5f7f2] p-4 text-left text-sm text-[#1d3557]">
+                                        {[schedule.receive, schedule.intake].map((leg, i) => leg && (
+                                            <div key={i} className="flex justify-between gap-3">
+                                                <span>{leg.label}</span>
+                                                <strong>{leg.fee ? usd(leg.fee) : leg.quoteToken ? 'Included' : 'Free'}</strong>
                                             </div>
-                                            <p className="text-xs text-[#5f665f] mt-1">
-                                                {calculateDeliveryFee() === 50 ? 'Two Fort Lox trips ($25 each for Phase 1 delivery and Phase 2 pick up).' : 'One Fort Lox trip ($25).'} You will be redirected to checkout to complete this payment.
-                                            </p>
+                                        ))}
+                                        <div className="flex justify-between border-t border-[#d9dfda] pt-3 font-bold">
+                                            <span>One-time trip fees</span><span>{usd(totalFee)}</span>
                                         </div>
-                                    ) : (
-                                        <div className="p-3 bg-[#f0fdf4] border border-[#22c55e] rounded-lg text-sm text-[#16a34a] font-bold max-w-md mx-auto">
-                                            {subscription?.delivery_add_on ? '✓ Free Delivery & Pick Up Included with Your Plan' : '✓ No Delivery Fees (Self Pick Up / Drop Off)'}
-                                        </div>
-                                    )}
-                                    */}
+                                        <p className="text-xs">All times are Eastern. {totalFee > 0 && 'Stripe will authorize the total and collect payment after Lugg accepts the booking.'}</p>
+                                    </div>}
 
                                     <div className="flex gap-4 pt-6 border-t border-[#d9dfda]">
-                                        <button onClick={() => setWizardStep(boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 1 : 2)} className="flex-1 py-4 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition">
+                                        <button disabled={isSavingProfile} onClick={() => setWizardStep(returning.length ? 2 : 1)} className="flex-1 py-4 rounded font-bold text-[#5f665f] bg-[#f5f7f2] hover:bg-[#d9dfda] transition">
                                             Go Back
                                         </button>
                                         <button onClick={submitCancellation} disabled={isSavingProfile} className="flex-1 py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
-                                            {isSavingProfile ? 'Processing...' : calculateDeliveryFee() > 0 ? `Pay $${calculateDeliveryFee()} & Confirm` : 'Confirm Return'}
+                                            {isSavingProfile ? 'Processing...' : totalFee ? 'Pay ' + usd(totalFee) + ' & Confirm' : 'Confirm Return'}
                                         </button>
                                     </div>
                                 </div>
@@ -753,10 +522,9 @@ export default function AccountPage() {
                             {wizardStep === 4 && (
                                 <div className="space-y-6 text-center">
                                     <div className="text-5xl mb-4">✅</div>
-                                    <h3 className="text-2xl font-black text-[#1d3557]">{boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? 'Plan Cancelled.' : 'Return Scheduled!'}</h3>
+                                    <h3 className="text-2xl font-black text-[#1d3557]">{returning.length ? 'Return submitted' : 'Plan updated'}</h3>
                                     <p className="text-[#5f665f] leading-relaxed max-w-md mx-auto">
-                                        {boxes.filter(b => selectedBoxes.includes(b.box_id) && b.status !== 'Empty_Inventory').length === 0 ? "Your entire monthly subscription has been cancelled." :
-                                            "Your return logistics have been successfully scheduled and your subscription is set to be updated."}
+                                        {returning.length ? 'Check your dashboard for appointment details and trip updates.' : 'The selected boxes have been removed from your plan.'}
                                     </p>
 
                                     <div className="pt-6 border-t border-[#d9dfda]">

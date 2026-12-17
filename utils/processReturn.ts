@@ -6,6 +6,9 @@ import { buildBoxItemUpdates, getBoxPriceItems } from '@/utils/boxPricing'
 import { countBoxesBySize, remainingSubscriptionCounts } from '@/utils/boxSizes'
 import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from './activeOrderBoxes'
 import { isDeliveryEnabled } from './lugg/config'
+import type { LuggTrip } from './lugg/store'
+import { isTimeSlotPast } from './time'
+import { PICKUP_TIME_SLOTS } from './pickupTimes'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-06-24.dahlia' })
 
@@ -14,9 +17,28 @@ const supabaseAdmin = createClient(
     process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-export async function processReturn(body: any) {
+function bookedOrder(trip?: LuggTrip) {
+    if (!trip) return {}
+    const { street, unit, city, state, zip } = trip.address
+    return {
+        order_id: trip.id, status: 'Scheduled', transport_method: 'Fort Lox', fulfillment_provider: 'lugg',
+        street: [street, unit].filter(Boolean).join(', '), city, state, zip_code: zip, signature_required: false,
+    }
+}
+
+export function validAppointment(date: string, time: string, lugg: boolean) {
+    return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))
+        && new Date(date).toISOString().slice(0, 10) === date && typeof time === 'string'
+        && (lugg || PICKUP_TIME_SLOTS.includes(time.slice(0, 5)) && /^\d\d:\d\d(:00)?$/.test(time))
+        && !isTimeSlotPast(date, time)
+}
+
+// Only the server's coordinated Lugg booking can supply confirmed trips.
+export async function processReturn(body: any, trips: LuggTrip[] = []) {
     try {
         const { userId, selectedBoxes: requestedBoxes, logistics, sessionId } = body
+        const delivery = trips.find(t => t.orderType === 'Customer Retrieval')
+        const collection = trips.find(t => t.orderType === 'Box Return')
         // "Fort Lox handles it": a Lugg crew collects the boxes (delivering stored ones first). The customer books
         // and pays for each trip in the app, so the return waits here with no date until the pickup is booked.
         const luggReturn = logistics?.returnMethod === 'Lugg'
@@ -41,6 +63,17 @@ export async function processReturn(body: any) {
         }
         const keepingBoxes = allUserBoxes.filter(box => !selectedBoxIds.includes(box.box_id))
         const isFullCancellation = keepingBoxes.length === 0
+        if (!luggReturn && selectedBoxes.some(b => b.status !== 'Empty_Inventory')) {
+            const receive = selectedBoxes.some(b => b.status === 'In Storage')
+            if (!validAppointment(logistics?.intakeDate, logistics?.intakeTime, !!collection)
+                || (receive && !validAppointment(logistics.retrievalDate, logistics.retrievalTime, !!delivery))
+                || (!receive && logistics.retrievalDate)) {
+                return NextResponse.json({ error: 'Choose valid appointment dates and times.' }, { status: 400 })
+            }
+            if (receive && logistics.intakeDate <= logistics.retrievalDate) {
+                return NextResponse.json({ error: 'Return must be on a later date than receipt.' }, { status: 400 })
+            }
+        }
 
         // --- SECURITY CHECK ---
         if (sessionId) {
@@ -83,6 +116,15 @@ export async function processReturn(body: any) {
         const emptyBoxes = selectedBoxes.filter((b: any) => b.status === 'Empty_Inventory')
         if (emptyBoxes.length > 0) {
             const emptyBoxIds = emptyBoxes.map((b: any) => b.box_id)
+            // Newly purchased boxes remain empty inventory until their delivery completes.
+            // Do not unassign them while a crew is still responsible for the order.
+            if (isDeliveryEnabled()) {
+                const { data: deliveries, error: deliveryError } = await supabaseAdmin.from('order_boxes')
+                    .select('box_id, orders!inner(fulfillment_provider, status)').in('box_id', emptyBoxIds)
+                    .eq('orders.fulfillment_provider', 'lugg').not('orders.status', 'in', '("Completed","Cancelled")')
+                if (deliveryError) throw new Error('Could not check active deliveries.')
+                if (deliveries?.length) return NextResponse.json({ error: 'Please finish or cancel the active box delivery first.' }, { status: 409 })
+            }
 
             // Unassign from customer
             await supabaseAdmin
@@ -195,6 +237,7 @@ export async function processReturn(body: any) {
                     zip_code: isRetFortLox ? logistics.zip : null,
                     signature_required: logistics.signatureRequired ? true : false,
                     pickup_name: logistics.retrievalPickupName || null,
+                    ...bookedOrder(delivery),
                 }])
                 .select('order_id')
                 .single()
@@ -238,6 +281,7 @@ export async function processReturn(body: any) {
                     state: isInFortLox ? logistics.state : null,
                     zip_code: isInFortLox ? logistics.zip : null,
                     signature_required: logistics.signatureRequired ? true : false,
+                    ...bookedOrder(collection),
                 }])
                 .select('order_id')
                 .single()
@@ -292,9 +336,9 @@ export async function processReturn(body: any) {
             // Note: We leave the Supabase subscription status as 'Active' because they are still paying!
         }
 
-        if (retrievalOrderId) await notifyAppointment(supabaseAdmin, retrievalOrderId)
+        if (retrievalOrderId && !delivery) await notifyAppointment(supabaseAdmin, retrievalOrderId)
         // A Lugg return has no appointment yet; the booking sends its own emails.
-        if (intakeOrderId && !luggReturn) await notifyAppointment(supabaseAdmin, intakeOrderId)
+        if (intakeOrderId && !luggReturn && !collection) await notifyAppointment(supabaseAdmin, intakeOrderId)
         return NextResponse.json({
             success: true,
             ...(luggReturn ? {

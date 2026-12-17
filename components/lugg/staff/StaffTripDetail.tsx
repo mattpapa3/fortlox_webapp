@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- proof photos come through our own photo proxy */
 
 import { useCallback, useMemo, useState } from 'react'
-import TileMap, { type MapLine, type MapMarker } from '../designA/TileMap'
+import TileMap, { type MapMarker } from '../designA/TileMap'
 import { MapPinGlyph, TruckGlyph, IconPhone, IconClose } from '../designA/icons'
 import { dayText, timeOf, usd, vehicleName, windowText } from '../designA/format'
 import { TRIP_STEPS, stageLabel, stageTone, tripStage } from '../designA/stage'
@@ -74,14 +74,12 @@ export default function StaffTripDetail({ trip, demoRole = null, onChange, onClo
 
     const map = useMemo(() => {
         const markers: MapMarker[] = []
-        const lines: MapLine[] = []
         const home = trip.customerPoint, wh = trip.warehousePoint
         if (home) markers.push({ id: 'home', at: home, z: 3, node: <div className="pin"><MapPinGlyph /></div> })
         if (wh) markers.push({ id: 'wh', at: wh, z: 2, node: <div className="wh"><img src={LOGO} alt="Fort Lox storage" /></div> })
-        if (home && wh) lines.push({ id: 'route', points: [live && crew ? crew : wh, home], color: '#233f8b', width: 5, casing: '#ffffff' })
         if (crew && live) markers.push({ id: 'crew', at: crew, z: 4, node: <div className="truck"><div className="pulse" /><TruckGlyph rotate={(crew.heading ?? 90) - 90} /></div> })
         const fit = [live && crew ? crew : wh, home].filter((point): point is LatLng => !!point)
-        return { markers, lines, fit }
+        return { markers, fit }
     }, [crew, live, trip.customerPoint, trip.warehousePoint])
     const fitKey = `${trip.id}|${stage.key}|${crew ? `${crew.lat.toFixed(4)},${crew.lng.toFixed(4)}` : ''}`
 
@@ -105,7 +103,7 @@ export default function StaffTripDetail({ trip, demoRole = null, onChange, onClo
 
             {(trip.customerPoint || trip.warehousePoint) && (
                 <div className="fla fla-embed">
-                    <TileMap fit={map.fit} fitKey={fitKey} getInsets={() => NO_INSETS} markers={map.markers} lines={map.lines} singleZoom={14} />
+                    <TileMap fit={map.fit} fitKey={fitKey} getInsets={() => NO_INSETS} markers={map.markers} singleZoom={14} />
                 </div>
             )}
 

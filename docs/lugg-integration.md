@@ -7,7 +7,45 @@ and Lugg bills Fort Lox's partner account. Lugg sends nothing to the customer
 Status: built on branch `lugg-integration` as a **local demo**. Not deployed. The database
 migration is written but **not applied**.
 
-## How a trip works
+## New box orders on the web
+
+On `/orders`, Pick Up keeps the existing facility appointment. Delivery uses the
+customer's address and selected box sizes to quote a trip from the warehouse.
+Enable `NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED` and `FORTLOX_DELIVERY_ENABLED`
+with the Supabase-backed Lugg integration. Use the Lugg sandbox and Stripe test
+mode for local checks. The file-based demo does not process subscriptions.
+
+The Order Summary includes the one-time fee before Checkout. New subscriptions
+pay it on their first Stripe invoice. Existing customers pay it with the upgrade
+proration and deposit, using the product behind `STRIPE_PRICE_DELIVERY_FEE_ONE_OFF`.
+The active delivery add-on covers the trip.
+
+After payment, the server creates the boxes and books one crew for those boxes.
+The Stripe `checkout.session.completed` webhook and authenticated dashboard return
+share the same fulfillment code. Keep the webhook enabled so fulfillment can finish
+even if the customer closes the tab. The resulting order has type `New Box`, and
+completion moves the boxes to `With Customer`. A confirmed booking rejection triggers
+a delivery-only refund when a card payment is available. Staff must arrange the
+remaining fulfillment and review uncertain bookings or refunds involving credits.
+
+## Account returns
+
+Apply `supabase/migrations/202612130001_lugg_box_return.sql` after the base Lugg
+migration before enabling crew pickup for returns. On `/account`, stored boxes
+need a receive appointment. The customer can choose delivery or facility pickup.
+The return includes all selected boxes at home and in storage. Its Eastern date
+must be strictly later than receipt, even with facility drop-off. When no pickup
+windows fit before the deadline, the wizard switches to Drop Off.
+
+The server checks signed windows and the subscription deadline. One Stripe
+Checkout authorizes the combined trip fees. The return page and Stripe webhook
+use the first trip ID to coordinate booking. The server captures the payment
+after Lugg accepts all requested trips, then saves the return and updates the
+subscription. The active delivery add-on skips payment. Each trip has its own
+tracking and cancellation policy. Check Logistics for bookings flagged for
+review if a partner, payment or subscription update fails.
+
+## How a standalone trip works
 
 1. **Quote** (`POST /api/lugg/quote`): the customer picks pickup ("Send to storage") or delivery
    ("Bring boxes back"), boxes and address. We call Lugg `POST /quotes/batch` with the box
@@ -153,7 +191,7 @@ open http://localhost:3001/lugg-demo/admin   # staff view
 
 ## Not in this version
 
-- The return/cancellation flow (Box Return) and new-box delivery still use self-service.
+- Older mobile clients still schedule new-box delivery separately.
 - Rescheduling a Lugg trip means cancel and rebook. Editing is blocked.
 - SMS is a logged stub until a provider is chosen.
 - Recurring bin pickups: `lugg_trips.recurring_plan_id` is reserved for that phase.

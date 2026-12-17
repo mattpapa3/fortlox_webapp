@@ -2,12 +2,13 @@
 /* eslint-disable @next/next/no-img-element -- box photos, logo and proof photos are plain images */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AccountMenu } from '@/components/Navbar'
 import { bookingCancelNote } from '@/utils/lugg/cancelPolicy'
 import { getBoxImageSrc } from '@/utils/boxImages'
 import { BOX_SIZES } from '@/utils/boxSizes'
 import { bearing, type Insets, type LatLng } from '@/utils/lugg/mapMath'
 import { abandonReturnedCheckout, luggFetch, type CustomerBox, type DemoRole, type LocateResult, type PublicTrip, type QuoteResult } from '../luggApi'
-import TileMap, { type MapLine, type MapMarker } from './TileMap'
+import TileMap, { type MapMarker } from './TileMap'
 import { TRIP_STEPS, tripStage } from './stage'
 import { addressLine, dayChip, dayText, firstName, minutesUntil, parseAddress, timeOf, usd, vehicleName, windowText } from './format'
 import {
@@ -48,10 +49,12 @@ type Props = {
 }
 
 const orderTypeFor = (mode: Mode) => mode === 'pickup' ? 'Fort Lox Retrieval' : 'Customer Retrieval'
+const atHome = (box: CustomerBox) => box.status === 'With Customer' && box.canPickUp
+const inStorage = (box: CustomerBox) => box.status === 'In Storage' && box.canDeliver
 
 
 export default function PickupDeliveryFlow({ demoRole = null, savedAddress = null, customerInitial = '', homeHref, initialMode = 'pickup', children }: Props) {
-    const [mode, setMode] = useState<Mode>(initialMode)
+    const [preferredMode, setMode] = useState<Mode>(initialMode)
     const [screen, setScreen] = useState<Screen>('address')
     const [addressText, setAddressText] = useState(savedAddress ? addressLine(savedAddress) : '')
     const [unit, setUnit] = useState('')
@@ -77,6 +80,11 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
     const appRef = useRef<HTMLDivElement>(null)
     const sheetRef = useRef<HTMLElement>(null)
 
+    const canPickup = !!boxes?.some(box => !box.busy && atHome(box))
+    const canDeliver = !!boxes?.some(box => !box.busy && inStorage(box))
+    const canBook = canPickup || canDeliver
+    // Availability limits new bookings only. Keep the direction of an existing trip.
+    const mode: Mode = trip || canPickup === canDeliver ? preferredMode : canPickup ? 'pickup' : 'delivery'
     const isPickup = mode === 'pickup'
     const verb = isPickup ? 'pickup' : 'delivery'
     const Verb = isPickup ? 'Pickup' : 'Delivery'
@@ -116,12 +124,12 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
     // First load: boxes, a trip in progress, a trip link (?trip=), or a return from checkout.
     useEffect(() => {
         const first = setTimeout(async () => {
-            loadBoxes()
             const params = new URLSearchParams(window.location.search)
             const returned = params.get('lugg_trip'), result = params.get('lugg_checkout')
+            if (returned && result === 'cancelled') await abandonReturnedCheckout(demoRole)
+            loadBoxes()
             if (returned && result) {
                 if (result === 'cancelled') {
-                    await abandonReturnedCheckout(demoRole)
                     setNotice('Payment was not completed. You have not been charged.')
                 } else {
                     try { openTrip((await api<{ trip: PublicTrip }>(`/api/lugg/trips/${encodeURIComponent(returned)}`)).trip) } catch (err) { setError((err as Error).message) }
@@ -168,17 +176,18 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
     const go = (next: Screen) => { setError(null); setConfirmCancel(false); setScreen(next) }
 
     function switchMode(next: Mode) {
-        if (next === mode) return
+        if (next === mode || !(next === 'pickup' ? canPickup : canDeliver)) return
         setMode(next); setSelected([]); setQuote(null); setWindowId(''); setError(null)
     }
 
     async function confirmAddress() {
+        if (!canBook) return
         setError(null); setNotice(null)
         const result = await locate(addressText)
         if (result) go('boxes')
     }
 
-    const eligible = useMemo(() => (boxes ?? []).filter(box => isPickup ? box.canPickUp : box.canDeliver), [boxes, isPickup])
+    const eligible = useMemo(() => (boxes ?? []).filter(isPickup ? atHome : inStorage), [boxes, isPickup])
     const selectable = eligible.filter(box => !box.busy)
 
     async function getQuote() {
@@ -227,7 +236,7 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
 
     function startOver() {
         setTrip(null); setQuote(null); setSelected([]); setWindowId(''); setStars(0); setTags([]); setNotice(null); setError(null); setOverlay(null)
-        go('address'); loadBoxes()
+        setBoxes(null); go('address'); loadBoxes()
         if (!located && parseAddress(addressText)) locate(addressText, true)
     }
 
@@ -245,7 +254,7 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
     const warehousePoint: LatLng | null = trip?.warehousePoint ?? quote?.warehousePoint ?? located?.warehousePoint ?? null
     const stage = trip ? tripStage(trip) : null
     const crew = trip?.crewLocation ?? null
-    const showRoute = ['time', 'pay'].includes(screen) || (screen === 'track' && stage?.key !== 'arrived')
+    const showWarehouse = ['time', 'pay'].includes(screen) || (screen === 'track' && stage?.key !== 'arrived' && !(stage?.key === 'enroute' && crew))
 
     const getInsets = useCallback((): Insets => {
         const app = appRef.current?.getBoundingClientRect(), sheet = sheetRef.current?.getBoundingClientRect()
@@ -254,9 +263,8 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
         return { top: 110, right: 0, bottom: Math.max(0, app.bottom - sheet.top), left: 0 }
     }, [])
 
-    const { fit, markers, lines, singleZoom } = useMemo(() => {
+    const { fit, markers, singleZoom } = useMemo(() => {
         const markers: MapMarker[] = []
-        const lines: MapLine[] = []
         let fit: LatLng[] = []
         let singleZoom = 16
         if (customerPoint) {
@@ -265,12 +273,7 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
                 node: <div className="pin">{['address', 'boxes'].includes(screen) && <div className="pin-label">{isPickup ? 'Pickup here' : 'Deliver here'}</div>}<MapPinGlyph /></div>,
             })
         }
-        if (warehousePoint && showRoute) markers.push({ id: 'wh', at: warehousePoint, z: 2, node: <div className="wh"><img src={LOGO} alt="Fort Lox storage" /></div> })
-        if (customerPoint && warehousePoint && showRoute) {
-            const from = stage?.key === 'enroute' && crew ? crew : warehousePoint
-            if (from !== warehousePoint && trip?.direction === 'to_customer') lines.push({ id: 'done', points: [warehousePoint, from], color: '#9aa6c7', width: 6 })
-            lines.push({ id: 'route', points: [from, customerPoint], color: '#233f8b', width: 6, casing: '#ffffff' })
-        }
+        if (warehousePoint && showWarehouse) markers.push({ id: 'wh', at: warehousePoint, z: 2, node: <div className="wh"><img src={LOGO} alt="Fort Lox storage" /></div> })
         if (crew && (stage?.key === 'enroute' || stage?.key === 'arrived')) {
             const far = customerPoint && (Math.abs(crew.lat - customerPoint.lat) + Math.abs(crew.lng - customerPoint.lng) > 0.0002)
             const heading = crew.heading ?? (far ? bearing(crew, customerPoint!) : 90)
@@ -280,8 +283,8 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
         else if (screen === 'track' && stage?.key === 'arrived') { fit = customerPoint ? [customerPoint] : []; singleZoom = 16 }
         else if (screen === 'track' && stage?.key === 'enroute' && crew && customerPoint) fit = [crew, customerPoint]
         else fit = [warehousePoint, customerPoint].filter((point): point is LatLng => !!point)
-        return { fit, markers, lines, singleZoom }
-    }, [crew, customerPoint, isPickup, screen, showRoute, stage?.key, trip?.direction, warehousePoint])
+        return { fit, markers, singleZoom }
+    }, [crew, customerPoint, isPickup, screen, showWarehouse, stage?.key, warehousePoint])
 
     const crewKey = crew ? `${crew.lat.toFixed(4)},${crew.lng.toFixed(4)}` : ''
     const fitKey = `${screen}|${stage?.key ?? ''}|${fit.map(point => `${point.lat.toFixed(5)},${point.lng.toFixed(5)}`).join(';')}|${recenter}|${stage?.key === 'enroute' ? crewKey : ''}`
@@ -311,12 +314,27 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
         const home = savedAddress ? addressLine(savedAddress) : null
         top = floatTop(<div className="logo-pill"><img src={LOGO} alt="Fort Lox" /></div>,
             <button className="fbtn" aria-label="Center the map on your address" onClick={() => setRecenter(value => value + 1)}><IconLocate /></button>)
-        body = <>
-            {noticeBox}
+        const tabs = (
             <div className="seg2" role="tablist" aria-label="Trip type">
-                <button role="tab" aria-selected={isPickup} className={isPickup ? 'on' : ''} onClick={() => switchMode('pickup')}>Pickup</button>
-                <button role="tab" aria-selected={!isPickup} className={!isPickup ? 'on' : ''} onClick={() => switchMode('delivery')}>Delivery</button>
+                <button role="tab" disabled={!canPickup} aria-selected={canPickup && isPickup} className={canPickup && isPickup ? 'on' : ''} onClick={() => switchMode('pickup')}>Pickup</button>
+                <button role="tab" disabled={!canDeliver} aria-selected={canDeliver && !isPickup} className={canDeliver && !isPickup ? 'on' : ''} onClick={() => switchMode('delivery')}>Delivery</button>
             </div>
+        )
+        body = !canBook ? <>
+            {noticeBox}
+            {tabs}
+            {errorBox}
+            <div className="empty" role="status">
+                {boxes === null ? (error
+                    ? <button className="linkbtn" onClick={() => { setError(null); loadBoxes() }}>Retry loading boxes</button>
+                    : 'Loading your boxes…') : boxes.length === 0
+                    ? <>You don&apos;t have any boxes yet. <a className="linkbtn" href="/orders">Buy boxes</a></>
+                    : 'No boxes are available for pickup or delivery right now.'}
+            </div>
+            {homeHref && <a className="cta ghost" href={homeHref}>Back to my boxes</a>}
+        </> : <>
+            {noticeBox}
+            {tabs}
             <div className="h-title">{isPickup ? 'Where should we pick up?' : 'Where should we deliver?'}</div>
             <p className="h-sub">{isPickup ? 'We come to your door and take your boxes to storage.' : 'We bring your boxes from storage to your door.'}</p>
             {errorBox}
@@ -343,7 +361,7 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
                 <label className="field small"><input value={note} onChange={event => setNote(event.target.value)} placeholder={isPickup ? 'Note for the crew, e.g. boxes are in the garage' : 'Note for the crew, e.g. gate code'} aria-label="Note for the crew" maxLength={300} /></label>
             </>}
         </>
-        foot = <button className="cta" onClick={confirmAddress} disabled={!parsed || busy === 'locate'}>{busy === 'locate' ? <span className="btn-spin" aria-label="Checking address" /> : 'Confirm address'}</button>
+        foot = canBook && <button className="cta" onClick={confirmAddress} disabled={!parsed || busy === 'locate'}>{busy === 'locate' ? <span className="btn-spin" aria-label="Checking address" /> : 'Confirm address'}</button>
     }
 
     if (screen === 'boxes') {
@@ -354,9 +372,8 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
             <p className="h-sub">{isPickup ? 'We take them to our secure, climate controlled storage.' : 'These are in storage now. Pick the ones you want back.'}</p>
             {errorBox}
             {boxes === null ? <div className="empty">Loading your boxes…</div> : boxes.length === 0 ? (
-                // No boxes at all: buy them first (they can be delivered empty).
                 <div className="empty">
-                    <b>You don&apos;t have any Fort Lox boxes yet.</b> Buy your boxes first. We can deliver them empty, then pick them up once they&apos;re packed.
+                    <b>You don&apos;t have any Fort Lox boxes yet.</b>
                     <div style={{ marginTop: 12 }}><a className="button button-primary" href="/orders">Buy boxes</a></div>
                 </div>
             ) : eligible.length === 0 ? (
@@ -549,13 +566,15 @@ export default function PickupDeliveryFlow({ demoRole = null, savedAddress = nul
     return (
         <div className="fla">
             <header className="webhead">
-                <img src={LOGO} alt="Fort Lox" />
-                <nav><a href="/dashboard">My boxes</a><a href="/dashboard">Trips</a><a href="/dashboard">Account</a></nav>
-                <div className="r"><a className="pillbtn navy" href={PHONE_TEL}><IconPhone /> {PHONE_DISPLAY}</a>{customerInitial && <span className="avatar-sm">{customerInitial}</span>}</div>
+                <a href={homeHref ?? '/lugg-demo'}><img src={LOGO} alt="Fort Lox" /></a>
+                <div className="r">
+                    {!demoRole && <AccountMenu />}
+                    <a className="pillbtn navy" href={PHONE_TEL}><IconPhone /> {PHONE_DISPLAY}</a>
+                </div>
             </header>
             <div className="app" ref={appRef}>
                 {page ?? <>
-                    <TileMap fit={fit} fitKey={fitKey} getInsets={getInsets} markers={markers} lines={lines} singleZoom={singleZoom} />
+                    <TileMap fit={fit} fitKey={fitKey} getInsets={getInsets} markers={markers} singleZoom={singleZoom} />
                     {top}
                     <section ref={sheetRef} className={`sheet ${sheetClass}`} aria-label={screen}>
                         {sheetClass !== 'full' && <div className="grabber" />}

@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { authenticateRequest, authorizeResource } from '@/utils/requestAuthorization'
 import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
+import { selectedDelivery } from '@/utils/lugg/newBoxDelivery'
 import { buildBoxItemUpdates, getSecurityDepositCharge, getUpgradeBoxAdditions } from '@/utils/boxPricing'
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
         // 1. Get the current subscription
         const subscription = await stripe.subscriptions.retrieve(stripeSubscriptionId)
         const additions = getUpgradeBoxAdditions(subscription.items.data, newItems)
+        const delivery = await selectedDelivery(auth.user!.id, additions, body.logistics)
         const deposit = await getSecurityDepositCharge(stripe, additions)
 
         const itemsToUpdate = buildBoxItemUpdates(subscription.items.data, newItems)
@@ -66,7 +68,7 @@ export async function POST(request: Request) {
         }
 
         // Deposits are charged in full today and never become recurring charges.
-        amountDueToday += deposit.totalCents
+        amountDueToday += deposit.totalCents + (delivery?.priceCents ?? 0)
 
         // Return the exact separated amounts (divided by 100 to convert cents to dollars)
         return NextResponse.json({

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
-import { COMING_SOON } from '@/utils/comingSoon'
+// import { COMING_SOON } from '@/utils/comingSoon' // Temporarily bypassed to create an account in staging.
 
 type AuthView = 'sign_in' | 'sign_up' | 'verify_email' | 'onboarding' | 'forgot_password' | 'update_password'
 
@@ -74,11 +74,13 @@ export default function LoginPage() {
                 router.push('/')
             }
         } else if (view === 'sign_up') {
+            /* Temporarily bypassed to create an account in staging.
             if (COMING_SOON) {
                 setError('New sign-ups are paused while we upgrade Fort Lox. Check back soon.')
                 setLoading(false)
                 return
             }
+            */
             if (!agreedToTerms) {
                 setError('You must agree to the Terms of Service and Privacy Policy to continue.')
                 setLoading(false)
@@ -378,7 +380,8 @@ export default function LoginPage() {
                         <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '14px', fontWeight: 600, color: '#2d3748' }}>
                             {view === 'sign_in' ? (
                                 <>
-                                    {!COMING_SOON && <p style={{ margin: 0 }}>
+                                    {/* Temporarily bypassed to expose Sign Up while creating the staging account.
+                                    <p style={{ margin: 0 }}>
                                         Don't have an account?{' '}
                                         <button
                                             type="button"
@@ -387,7 +390,18 @@ export default function LoginPage() {
                                         >
                                             Sign Up
                                         </button>
-                                    </p>}
+                                    </p>
+                                    */}
+                                    <p style={{ margin: 0 }}>
+                                        Don't have an account?{' '}
+                                        <button
+                                            type="button"
+                                            onClick={() => { setError(null); setMessage(null); setView('sign_up'); }}
+                                            style={{ background: 'none', border: 'none', padding: 0, color: '#2563eb', cursor: 'pointer', textDecoration: 'underline', font: 'inherit', fontWeight: 700 }}
+                                        >
+                                            Sign Up
+                                        </button>
+                                    </p>
                                     <p style={{ margin: '8px 0 0 0' }}>
                                         <button
                                             type="button"

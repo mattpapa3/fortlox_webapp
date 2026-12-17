@@ -10,7 +10,7 @@ import Navbar from '@/components/Navbar'
 import schedulingStyles from '@/components/MobileScheduling.module.css'
 import LuggTripStatus from '@/components/lugg/LuggTripStatus'
 import { abandonReturnedCheckout, luggFetch, type PublicTrip } from '@/components/lugg/luggApi'
-import type { CancelPolicy } from '@/utils/lugg/cancelPolicy'
+import { CREW_ON_THE_WAY_NOTICE, type CancelPolicy } from '@/utils/lugg/cancelPolicy'
 
 // Fort Lox delivery/pickup powered by Lugg. Off = today's self-service-only behaviour.
 const DELIVERY_ENABLED = process.env.NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED === 'true'
@@ -56,10 +56,34 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
     // Trip the customer just paid for (Stripe returns to /dashboard?lugg_trip=...). Read after mount to avoid a hydration mismatch.
     const [returnedTripId, setReturnedTripId] = useState<string | null>(null)
+    const [returnedOrderId, setReturnedOrderId] = useState<string | null>(null)
+    const [deliveryConfirmation, setDeliveryConfirmation] = useState('')
     useEffect(() => {
         if (!DELIVERY_ENABLED) return
-        const timer = setTimeout(() => {
-            setReturnedTripId(new URLSearchParams(window.location.search).get('lugg_trip'))
+        const timer = setTimeout(async () => {
+            const params = new URLSearchParams(window.location.search)
+            const sessionId = params.get('box_session')
+            if (sessionId) {
+                setDeliveryConfirmation('Confirming your box order and delivery…')
+                try {
+                    for (let attempt = 0; ; attempt++) {
+                        const response = await fetch('/api/checkout/confirm-delivery', {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }),
+                        })
+                        const result = await response.json()
+                        if (response.ok && result.received && !result.skipped) break
+                        if (!result.processing || attempt >= 3) throw new Error()
+                        await new Promise(resolve => setTimeout(resolve, 1000))
+                    }
+                    setDeliveryConfirmation('')
+                    params.delete('box_session')
+                    window.history.replaceState(null, '', '/dashboard?' + params.toString())
+                } catch {
+                    setDeliveryConfirmation('We could not confirm delivery yet. Refresh to check again or contact Fort Lox before placing another order.')
+                    return
+                }
+            }
+            setReturnedTripId(params.get('lugg_trip'))
             if (DELIVERY_ENABLED) abandonReturnedCheckout()
         }, 0)
         return () => clearTimeout(timer)
@@ -185,6 +209,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
     }, [user.id, fetchCustomerData])
 
     const canModifyOrder = (id: string) => activeOrders.some(order => order.order_id === id && order.status !== 'In Transit')
+    const cancelTarget = isCancelModalOpen && activeOrders.find(order => order.order_id === orderToCancel?.order_id)
+    const cancelNotice = cancelTarget?.fulfillment_provider !== 'lugg' ? null
+        : cancelTarget.status === 'In Transit' ? CREW_ON_THE_WAY_NOTICE
+        : luggCancelPolicy?.canCancelOnline ? null
+        : luggCancelPolicy?.text ?? 'Checking the refund rule…'
 
     const getAvailableBoxes = () => {
         if (!requestType) return []
@@ -367,14 +396,14 @@ export default function CustomerDashboard({ user }: { user: any }) {
     }
 
     const handleCancelOrder = (order: any) => {
-        if (order.status === 'In Transit') {
+        if (order.status === 'In Transit' && order.fulfillment_provider !== 'lugg') {
             alert("You cannot cancel an order that is already in transit to you.")
             return
         }
         setOrderToCancel(order)
         setLuggCancelPolicy(null)
         setIsCancelModalOpen(true)
-        if (order.fulfillment_provider === 'lugg') {
+        if (order.fulfillment_provider === 'lugg' && order.status !== 'In Transit') {
             // The real Lugg rule (window-based, with the amount) comes from the server, which refunds by the same function.
             luggFetch<{ trip: PublicTrip | null }>(`/api/lugg/trips?orderId=${encodeURIComponent(order.order_id)}`)
                 .then(result => setLuggCancelPolicy(result.trip?.cancelPolicy ?? { text: 'Please contact Fort Lox to cancel this delivery.', canCancelOnline: false }))
@@ -534,13 +563,17 @@ export default function CustomerDashboard({ user }: { user: any }) {
                     {/* Section 2: Active Requests */}
                     <section>
                         <h2 className="!text-xl font-bold text-[#111111] mb-6">Active Requests</h2>
-                        {DELIVERY_ENABLED && returnedTripId && (
+                        {deliveryConfirmation && <p role="status" className="mb-4 text-[#1d3557]">{deliveryConfirmation}</p>}
+                        {DELIVERY_ENABLED && returnedTripId && !activeOrders.some(order => order.order_id === returnedOrderId && order.fulfillment_provider === 'lugg') && (
                             <div className="mb-6">
-                                <LuggTripStatus tripId={returnedTripId} trackHref={id => `/dashboard/trip?trip=${encodeURIComponent(id)}`} onChange={trip => { if (trip.status === 'booked') fetchCustomerData(false) }} />
+                                <LuggTripStatus tripId={returnedTripId} trackHref={id => `/dashboard/trip?trip=${encodeURIComponent(id)}`} onChange={trip => {
+                                    setReturnedOrderId(trip.orderId)
+                                    if (trip.status === 'booked' || trip.status === 'failed') fetchCustomerData(false)
+                                }} />
                             </div>
                         )}
                         {activeOrders.length === 0 ? (
-                            <p className="text-[#5f665f] italic">No active deliveries or pickups at this time.</p>
+                            !deliveryConfirmation && !returnedTripId && <p className="text-[#5f665f] italic">No active deliveries or pickups at this time.</p>
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                 {activeOrders.map((order) => (
@@ -990,7 +1023,19 @@ export default function CustomerDashboard({ user }: { user: any }) {
             )}
 
             {/* --- CANCEL ORDER CONFIRMATION MODAL --- */}
-            {isCancelModalOpen && orderToCancel && canModifyOrder(orderToCancel.order_id) && (
+            {cancelNotice ? (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm"
+                    onClick={event => { if (event.target === event.currentTarget) setIsCancelModalOpen(false) }}
+                    onKeyDown={event => { if (event.key === 'Escape') setIsCancelModalOpen(false) }}>
+                    <div role="dialog" aria-modal="true" aria-label="Cancellation information" aria-describedby="cancel-notice"
+                        className="bg-white rounded-lg max-w-md w-full px-10 py-9 shadow-2xl relative text-center">
+                        <button type="button" autoFocus aria-label="Close" onClick={() => setIsCancelModalOpen(false)}
+                            className="absolute right-1 top-1 w-10 h-10 text-2xl text-[#5f665f] hover:text-[#111111]">×</button>
+                        <p id="cancel-notice" aria-live="polite" className="text-[#1d3557] font-bold leading-relaxed"
+                            data-testid="lugg-cancel-policy">{cancelNotice}</p>
+                    </div>
+                </div>
+            ) : isCancelModalOpen && orderToCancel && canModifyOrder(orderToCancel.order_id) && (
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative text-center">
                         <div className="mb-6">

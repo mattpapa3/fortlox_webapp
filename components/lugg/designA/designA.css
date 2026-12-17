@@ -11,7 +11,7 @@
   -webkit-font-smoothing: antialiased; letter-spacing: 0;
 }
 .fla *, .fla *::before, .fla *::after { box-sizing: border-box; letter-spacing: 0 }
-.fla button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; padding: 0 }
+.fla button:where(:not(.button)) { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; padding: 0 }
 .fla button:disabled { cursor: default }
 .fla input { font: inherit }
 .fla h1, .fla h2, .fla h3 { color: var(--fl-ink); font-family: inherit; letter-spacing: 0 }
@@ -25,8 +25,7 @@
 /* ---------- map ---------- */
 .fla .map { position: absolute; inset: 0; overflow: hidden; background: #f1f2ee; touch-action: none; cursor: grab; user-select: none }
 .fla .map.dragging { cursor: grabbing }
-.fla .map img.tile { filter: saturate(.55) brightness(1.04) contrast(.96); position: absolute; max-width: none; pointer-events: none; user-select: none; -webkit-user-drag: none }
-.fla .map svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible }
+.fla .map img.tile { filter: saturate(.28) brightness(1.04) contrast(.94); position: absolute; max-width: none; pointer-events: none; user-select: none; -webkit-user-drag: none }
 .fla .map .mk { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform }
 .fla .map .attr { position: absolute; right: 6px; bottom: 4px; font-size: 10px; color: #5f665f; background: rgba(255, 255, 255, .78); padding: 1px 6px; border-radius: 6px; z-index: 5; pointer-events: auto }
 .fla .map .attr a { text-decoration: none }
@@ -35,9 +34,10 @@
 .fla .pin-label::after { content: ""; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 6px solid transparent; border-top-color: #111111; border-bottom: 0 }
 .fla .wh { position: absolute; transform: translate(-50%, -50%); width: 46px; height: 46px; border-radius: 50%; background: #fff; border: 3px solid var(--fl-navy); display: grid; place-items: center; box-shadow: 0 4px 12px rgba(0, 0, 0, .16) }
 .fla .wh img { width: 30px; height: auto }
-.fla .truck { position: absolute; transform: translate(-50%, -50%) }
-.fla .truck .pulse { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; border-radius: 50%; background: rgba(35, 63, 139, .14); animation: fla-ring 2.2s infinite }
-@keyframes fla-ring { 0% { transform: scale(.6); opacity: 1 } 100% { transform: scale(1.2); opacity: 0 } }
+.fla .truck { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px #10234a26, 0 5px 16px #10234a30 }
+.fla .truck svg { width: 46px; height: auto }
+.fla .truck .pulse { position: absolute; inset: -7px; border-radius: 50%; border: 7px solid rgba(35, 63, 139, .12) }
+.fla .pin svg { filter: drop-shadow(0 2px 3px #10234a30) }
 
 /* ---------- floating bar over the map ---------- */
 .fla .floatbar { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: center; z-index: 20; pointer-events: none }
@@ -81,6 +81,7 @@
 .fla .seg2 { display: inline-flex; background: var(--surface-2); border-radius: 999px; padding: 4px; margin: 2px 0 8px }
 .fla .seg2 button { padding: 8px 18px; border-radius: 999px; font-weight: 700; font-size: 14.5px; color: var(--muted) }
 .fla .seg2 button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .14) }
+.fla .seg2 button:disabled { opacity: .45; cursor: not-allowed }
 
 /* address */
 .fla .field { display: flex; align-items: center; gap: 12px; background: var(--surface-2); border-radius: 16px; padding: 0 14px; height: 56px; border: 1.5px solid transparent }
@@ -247,12 +248,10 @@
 @media (min-width: 900px) {
   .fla .webhead { position: absolute; top: 0; left: 0; right: 0; height: 68px; background: #fff; border-bottom: 1px solid var(--fl-line); display: flex; align-items: center; padding: 0 28px; z-index: 40; gap: 28px }
   .fla .webhead img { height: 44px; width: auto }
-  .fla .webhead nav { display: flex; gap: 22px; font-weight: 700; font-size: 14.5px; color: var(--fl-navy) }
-  .fla .webhead nav a { text-decoration: none }
+  .fla .webhead .button { gap: 8px; font-size: 14px; cursor: pointer }
   .fla .webhead .r { margin-left: auto; display: flex; gap: 10px; align-items: center }
   .fla .pillbtn { border-radius: 999px; font-weight: 800; font-size: 14px; padding: 10px 16px; display: inline-flex; gap: 8px; align-items: center; text-decoration: none }
   .fla .pillbtn.navy { background: var(--fl-navy); color: #fff; box-shadow: 0 12px 26px rgba(35, 63, 139, .26) }
-  .fla .avatar-sm { width: 38px; height: 38px; border-radius: 50%; background: var(--fl-soft-blue); color: var(--fl-navy); display: grid; place-items: center; font-weight: 800; font-size: 14px }
   .fla .app { top: 68px }
   .fla .floatbar { top: 20px; left: 470px; right: 24px }
   .fla .floatbar .logo-pill { visibility: hidden }

@@ -11,6 +11,10 @@ export type QuoteClaims = {
     userId: string
     orderType: LuggOrderType
     boxIds: string[]
+    /** New boxes do not exist until their subscription invoice has been paid. */
+    newBoxes?: { id: string, sizes: string[] }
+    /** Only the account wizard may book these paired trips. */
+    returnTripId?: string
     address: TripAddress
     quoteId: string
     product: string
@@ -38,7 +42,8 @@ export function signQuote(claims: Omit<QuoteClaims, 'v' | 'expiresAt'>, secret: 
 export class QuoteTokenError extends Error {}
 
 export function verifyQuote(token: unknown, secret: string, now = Date.now()): QuoteClaims {
-    if (typeof token !== 'string' || token.length > 20000) throw new QuoteTokenError('This price has expired. Please get a new quote.')
+    // Allow two weeks of windows and IDs for up to 40 new boxes.
+    if (typeof token !== 'string' || token.length > 65536) throw new QuoteTokenError('This price has expired. Please get a new quote.')
     const [body, signature, extra] = token.split('.')
     if (!body || !signature || extra !== undefined) throw new QuoteTokenError('This price has expired. Please get a new quote.')
     const expected = Buffer.from(sign(body, secret))

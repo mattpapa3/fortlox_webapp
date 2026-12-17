@@ -169,7 +169,29 @@ export function createLuggService(deps: LuggServiceDeps) {
         let address: TripAddress
         try { address = normalizeAddress(input.address as Partial<TripAddress>) } catch (error) { throw new TripError((error as Error).message) }
         const { boxIds, boxes } = await checkBoxes(input.userId, orderType, input.boxIds)
-        const customer = await store.getCustomer(input.userId)
+        return priceTrip(input.userId, orderType, address, boxIds, boxes)
+    }
+
+    async function quoteNewBoxes(userId: string, sizes: string[], input: Partial<TripAddress>) {
+        let address: TripAddress
+        try { address = normalizeAddress(input) } catch (error) { throw new TripError((error as Error).message) }
+        return priceTrip(userId, 'Customer Retrieval', address, sizes.map(() => newId()), sizes.map(size => ({ size })), { id: newId(), sizes })
+    }
+
+    async function quoteReturn(userId: string, type: unknown, ids: unknown, input: Partial<TripAddress>) {
+        if (type !== 'Customer Retrieval' && type !== 'Box Return') throw new TripError('Invalid return trip.')
+        if (!Array.isArray(ids) || !ids.length || ids.length > 40 || ids.some(id => typeof id !== 'string')) throw new TripError('Select 1 to 40 boxes.')
+        const boxes = await store.getCustomerBoxes(userId, ids)
+        if (boxes.length !== ids.length || boxes.some(b => b.status !== 'In Storage' && !(type === 'Box Return' && b.status === 'With Customer'))) {
+            throw new TripError('Please check which boxes are in storage or at home.')
+        }
+        let address: TripAddress
+        try { address = normalizeAddress(input) } catch (error) { throw new TripError((error as Error).message) }
+        return priceTrip(userId, type, address, ids, boxes, undefined, newId())
+    }
+
+    async function priceTrip(userId: string, orderType: LuggOrderType, address: TripAddress, boxIds: string[], boxes: { size: string }[], newBoxes?: QuoteClaims['newBoxes'], returnTripId?: string) {
+        const customer = await store.getCustomer(userId)
         if (!customer) throw new TripError('Customer not found.', 404)
 
         const direction = directionForOrderType(orderType)
@@ -192,46 +214,67 @@ export function createLuggService(deps: LuggServiceDeps) {
             console.error('[lugg] quote failed', describeError(error))
             throw new TripError(customerMessageForLuggError(error), error instanceof LuggApiError && error.status < 500 ? 409 : 502)
         }
-        if (!windows.length) throw new TripError('No pickup or delivery times are open in the next two weeks. Please check again tomorrow, or call Fort Lox and we will find a time.', 409)
+        if (!windows.length && !returnTripId) throw new TripError('No pickup or delivery times are open in the next two weeks. Please check again tomorrow, or call Fort Lox and we will find a time.', 409)
 
         const coveredByAddOn = customer.hasDeliveryAddOn
         const priceCents = coveredByAddOn ? 0 : customerPriceCents([{ total: fare.highCents }], config)
         const quoteToken = signQuote({
-            userId: input.userId, orderType, boxIds, address, quoteId, product, fareLowCents: fare.lowCents, fareHighCents: fare.highCents,
+            userId, orderType, boxIds, newBoxes, returnTripId, address, quoteId, product, fareLowCents: fare.lowCents, fareHighCents: fare.highCents,
             priceCents, coveredByAddOn, arrivalRef, windows: windows.map(({ id, startAt, endAt }) => ({ id, startAt, endAt })), map,
         }, config.quoteSigningSecret, now().getTime())
         const freeCancelHours = config.freeCancelHours ?? 24
         // Each window carries its cancel line for the review screen (same rule as the refund).
         const withNotes = windows.map(w => ({ ...w, cancelNote: bookingCancelNote({ windowStart: w.startAt, priceCents, coveredByAddOn }, { now: now(), freeCancelHours, timeZone: config.hours.timeZone }) }))
-        return { quoteToken, priceCents, coveredByAddOn, product, boxCount: boxIds.length, windows: withNotes, ...map, freeCancelHours }
+        return { quoteToken, priceCents, coveredByAddOn, product, boxCount: boxes.length, windows: withNotes, ...map, freeCancelHours }
     }
 
     // ---------------------------------------------------------------- start (create trip + payment hold)
-    async function start(input: { userId: string, quoteToken: unknown, windowId: unknown, successUrl: (tripId: string) => string, cancelUrl: (tripId: string) => string }) {
+    async function verifySelection(input: { userId: string, quoteToken: unknown, windowId: unknown }, sizes?: string[], returnLeg?: { type: LuggOrderType, boxIds: string[] }) {
         let claims: QuoteClaims
         try { claims = verifyQuote(input.quoteToken, config.quoteSigningSecret, now().getTime()) } catch (error) { throw new TripError((error as Error).message, 409) }
         if (claims.userId !== input.userId) throw new TripError('This quote belongs to a different customer.', 403)
         const window = claims.windows.find(candidate => candidate.id === input.windowId)
         if (!window) throw new TripError('Please choose one of the offered times.')
         assertWindowStillBookable(window.startAt, window.endAt)
-        await checkBoxes(input.userId, claims.orderType, claims.boxIds)
+        if (returnLeg) {
+            if (!claims.returnTripId || claims.orderType !== returnLeg.type || JSON.stringify(claims.boxIds) !== JSON.stringify([...returnLeg.boxIds].sort())) {
+                throw new TripError('The boxes changed. Get a new quote for your return.', 409)
+            }
+        } else if (claims.returnTripId) throw new TripError('Complete this trip in the return wizard.')
+        else if (sizes) {
+            if (!claims.newBoxes || JSON.stringify(claims.newBoxes.sizes) !== JSON.stringify(sizes)) {
+                throw new TripError('Your box selection changed. Please get a new delivery quote.', 409)
+            }
+        } else {
+            if (claims.newBoxes) throw new TripError('Complete this delivery with your box order.')
+            await checkBoxes(input.userId, claims.orderType, claims.boxIds)
+        }
 
         const customer = await store.getCustomer(input.userId)
         if (!customer) throw new TripError('Customer not found.', 404)
         // The add-on can be dropped between quote and booking; never book free in that case.
         if (claims.coveredByAddOn && !customer.hasDeliveryAddOn) throw new TripError('Your delivery add-on is no longer active. Please get a new quote.', 409)
 
+        return { claims, window, customer }
+    }
+
+    function tripFromQuote(claims: QuoteClaims, window: QuoteClaims['windows'][number]): LuggTrip {
         const timestamp = now().toISOString()
-        const trip = await store.createTrip({
+        return {
             ...newTripDefaults(),
-            id: newId(), userId: input.userId, orderType: claims.orderType, direction: directionForOrderType(claims.orderType),
+            id: claims.newBoxes?.id ?? claims.returnTripId ?? newId(), userId: claims.userId, orderType: claims.orderType, direction: directionForOrderType(claims.orderType),
             boxIds: claims.boxIds, address: claims.address, product: claims.product, quoteId: claims.quoteId,
             fareLowCents: claims.fareLowCents, fareHighCents: claims.fareHighCents, priceCents: claims.priceCents,
             coveredByAddOn: claims.coveredByAddOn, arrivalRef: claims.arrivalRef, windowId: window.id,
             windowStart: window.startAt, windowEnd: window.endAt, createdAt: timestamp, updatedAt: timestamp,
             customerPoint: claims.map?.customerPoint ?? null, warehousePoint: claims.map?.warehousePoint ?? null,
             driveMinutes: claims.map?.driveMinutes ?? null,
-        })
+        }
+    }
+
+    async function start(input: { userId: string, quoteToken: unknown, windowId: unknown, successUrl: (tripId: string) => string, cancelUrl: (tripId: string) => string }) {
+        const { claims, window, customer } = await verifySelection(input)
+        const trip = await store.createTrip(tripFromQuote(claims, window))
 
         if (trip.coveredByAddOn) return { trip: await finalize(trip.id), checkoutUrl: null }
 
@@ -284,19 +327,150 @@ export function createLuggService(deps: LuggServiceDeps) {
             status: 'booking', paymentIntentId, paymentStatus: trip.coveredByAddOn ? 'none' : 'authorized',
         }, ['pending_payment'])
         if (!claimed) return (await store.getTrip(trip.id))!
+        return bookClaimed(claimed, false)
+    }
 
+    // Only called after the subscription invoice is paid and its new boxes are persisted.
+    // The signed quote ID is the primary key, so a repeated callback cannot book a second crew.
+    async function fulfillNewBoxes(claims: QuoteClaims, boxIds: string[], paymentIntentId: string | null, sessionId: string | null) {
+        if (!claims.newBoxes || claims.newBoxes.sizes.length !== boxIds.length || claims.windows.length !== 1) {
+            throw new TripError('Delivery does not match the purchased boxes.')
+        }
+        const existing = await store.getTrip(claims.newBoxes.id)
+        if (existing) return existing
+        let claimed: LuggTrip
+        try {
+            claimed = await store.createTrip({
+                ...tripFromQuote(claims, claims.windows[0]), boxIds, status: 'booking',
+                paymentStatus: claims.priceCents ? 'captured' : 'none', paymentIntentId, stripeSessionId: sessionId,
+            })
+        } catch (error) {
+            // The webhook and checkout return can race between the read and insert.
+            const winner = await store.getTrip(claims.newBoxes.id)
+            if (winner) return winner
+            throw error
+        }
+        return bookClaimed(claimed, true)
+    }
+
+    // One card hold covers both legs. The first signed trip ID claims the whole
+    // request, including when the Checkout return and webhook arrive together.
+    async function bookReturnPlan(legs: QuoteClaims[], paymentIntentId: string | null, sessionId: string | null,
+        validate: () => Promise<void>, saveOrders: (trips: LuggTrip[]) => Promise<void>) {
+        const firstId = legs[0].returnTripId!
+        const existing = await store.getTrip(firstId)
+        if (existing) return existing
+        const trips: LuggTrip[] = []
+        let captured = false
+        let saving = false
+        let uncertain = false
+        try {
+            for (const [index, leg] of legs.entries()) {
+                // Both Stripe reference columns are unique. The second trip can
+                // resolve the shared payment through its Checkout session.
+                const trip = await store.createTrip({
+                    ...tripFromQuote(leg, leg.windows[0]), status: 'booking',
+                    paymentStatus: leg.priceCents ? 'authorized' : 'none',
+                    paymentIntentId: index === 0 ? paymentIntentId : null,
+                    stripeSessionId: index === legs.length - 1 ? sessionId : null,
+                })
+                trips.push(trip)
+            }
+            await validate()
+            const customer = await store.getCustomer(legs[0].userId)
+            if (!customer) throw new TripError('Customer not found.')
+            for (const trip of trips) {
+                assertWindowStillBookable(trip.windowStart, trip.windowEnd)
+                let booking: LuggBooking
+                try { booking = await createBooking(trip, customer, false) }
+                catch (error) {
+                    uncertain = !(error instanceof LuggApiError && error.status >= 400 && error.status < 500 && error.status !== 429)
+                    throw error
+                }
+                trip.luggBookingId = booking.id
+                await store.updateTrip(trip.id, { luggBookingId: booking.id, luggHid: booking.hid ?? null })
+                const summary = summarizeBooking(booking, trip.direction)
+                await store.updateTripIfNewer(trip.id, summaryPatch(summary), summary.progress)
+            }
+            if (paymentIntentId) {
+                await payments.capture(paymentIntentId, 'return-capture/' + firstId)
+                captured = true
+            }
+            saving = true
+            await saveOrders(trips)
+        } catch (error) {
+            if (!trips.length) {
+                const winner = await store.getTrip(firstId)
+                if (winner) return winner
+                throw error
+            }
+            console.error('[lugg] return booking failed', firstId, describeError(error))
+            for (const trip of trips) {
+                if (trip.luggBookingId && !await cancelLuggQuietly(trip.id, trip.luggBookingId)) uncertain = true
+            }
+            let review = uncertain || saving
+            let refunded = false
+            if (paymentIntentId) {
+                try {
+                    if (captured) await payments.refund(paymentIntentId, 'return-refund/' + firstId, legs.reduce((sum, leg) => sum + leg.priceCents, 0))
+                    else await payments.release(paymentIntentId, 'return-release/' + firstId)
+                    refunded = true
+                } catch { review = true }
+            }
+            const reason = review ? 'Your return needs review. Please contact Fort Lox before submitting again.'
+                : 'We could not book your return. No payment was collected. Please choose another time or use the facility.'
+            for (const trip of trips) {
+                await store.updateTrip(trip.id, {
+                    status: 'failed', failureReason: reason, needsReview: review,
+                    reviewReason: review ? 'Check both return bookings, subscription changes, orders and Stripe payment for ' + firstId : null,
+                    paymentStatus: trip.priceCents ? (refunded ? (captured ? 'refunded' : 'released') : (captured ? 'captured' : 'authorized')) : 'none',
+                })
+            }
+            if (review) await notifier.staff('Box return needs review', reason, trips[0])
+            return (await store.getTrip(firstId))!
+        }
+        // Link every order before sending notices or replaying early partner events.
+        for (const trip of trips) {
+            await store.updateTrip(trip.id, { orderId: trip.id, status: 'booked', paymentStatus: trip.priceCents ? 'captured' : 'none' })
+        }
+        for (const trip of trips) {
+            const booked = (await store.getTrip(trip.id))!
+            try {
+                await sendNotice(booked, 'booked')
+                await sendStaffNotice(booked, 'staff_booked')
+                await sync(booked.id)
+            } catch (error) { console.error('[lugg] return follow-up failed', describeError(error)) }
+        }
+        return (await store.getTrip(firstId))!
+    }
+
+    async function bookClaimed(claimed: LuggTrip, newBoxes: boolean): Promise<LuggTrip> {
+        const paymentIntentId = claimed.paymentIntentId
         const customer = await store.getCustomer(claimed.userId)
         const fail = async (reason: string, notify: boolean) => {
             let paymentStatus = claimed.paymentStatus
-            if (paymentIntentId) {
+            if (newBoxes) {
+                if (paymentStatus === 'captured' && paymentIntentId) {
+                    try {
+                        await payments.refund(paymentIntentId, `lugg-refund/${claimed.id}`, claimed.priceCents)
+                        paymentStatus = 'refunded'
+                    } catch (error) { console.error('[lugg] new box refund failed', describeError(error)) }
+                }
+                reason = 'Your box order was paid, but delivery could not be confirmed. ' +
+                    (paymentStatus === 'refunded' ? 'We issued a refund for delivery only. ' : '') +
+                    'Please contact Fort Lox to arrange your boxes.'
+            } else if (paymentIntentId) {
                 try { await payments.release(paymentIntentId, `lugg-release/${claimed.id}`); paymentStatus = 'released' } catch (error) {
                     console.error('[lugg] releasing hold failed', describeError(error))
                 }
             }
             const failed = await store.updateTrip(claimed.id, {
                 status: 'failed', failureReason: reason, paymentStatus,
-                ...(paymentStatus !== 'released' && paymentIntentId ? { needsReview: true, reviewReason: 'Card hold could not be released automatically.' } : {}),
+                ...(newBoxes ? { needsReview: true, reviewReason: 'Arrange fulfillment for paid new boxes. Check any existing crew booking before rescheduling.' +
+                    (paymentStatus === 'captured' ? ' Check the invoice and refund the delivery fee manually.' : '') }
+                    : paymentStatus !== 'released' && paymentIntentId ? { needsReview: true, reviewReason: 'Card hold could not be released automatically.' } : {}),
             })
+            if (newBoxes && failed) await notifier.staff('New box delivery needs attention', failed.reviewReason!, failed)
             if (notify && failed) await notifier.customer('booking_failed', failed, customer)
             return failed ?? claimed
         }
@@ -314,7 +488,7 @@ export function createLuggService(deps: LuggServiceDeps) {
         // 1. Book Lugg.
         let booking: LuggBooking
         try {
-            booking = await createBooking(claimed, customer)
+            booking = await createBooking(claimed, customer, newBoxes)
         } catch (error) {
             const outcomeKnown = error instanceof LuggApiError && error.status < 500 && error.status !== 429 && error.status !== 0
             if (outcomeKnown) {
@@ -325,7 +499,7 @@ export function createLuggService(deps: LuggServiceDeps) {
             // Keep the hold and flag staff instead of risking a double booking or a lost one.
             console.error('[lugg] booking outcome unknown', describeError(error))
             const flagged = await store.updateTrip(claimed.id, { needsReview: true, reviewReason: 'Lugg booking outcome unknown (network or Lugg server error). Check Lugg for this trip id before retrying or releasing the hold.' })
-            await notifier.staff('Lugg booking needs attention', `Trip ${claimed.id}: the Lugg booking request failed without a clear answer. The card hold is still in place.`, flagged ?? claimed)
+            await notifier.staff('Lugg booking needs attention', `Trip ${claimed.id}: the Lugg booking request failed without a clear answer. ${newBoxes ? 'The box invoice is paid.' : 'The card hold is still in place.'}`, flagged ?? claimed)
             return flagged ?? claimed
         }
         const summary = summarizeBooking(booking, claimed.direction)
@@ -346,20 +520,21 @@ export function createLuggService(deps: LuggServiceDeps) {
                 orderId = returnOrderId
             } else {
                 orderId = await store.createOrder({
-                    userId: claimed.userId, orderType: claimed.orderType, boxIds: claimed.boxIds, address: claimed.address,
+                    userId: claimed.userId, orderType: newBoxes ? 'New Box' : claimed.orderType, boxIds: claimed.boxIds, address: claimed.address,
                     scheduledDate: slot.scheduled_date, scheduledTime: slot.scheduled_time,
                 })
             }
         } catch (error) {
             console.error('[lugg] order creation failed after booking', describeError(error))
             const cancelled = await cancelLuggQuietly(claimed.id, booking.id)
+            if (newBoxes && !cancelled) return (await store.getTrip(claimed.id)) ?? claimed
             return await fail(cancelled ? 'We could not save your request. You were not charged.' : 'We could not save your request. Our team has been notified.', true)
         }
         await store.updateTrip(claimed.id, { orderId })
 
         // 3. Capture the payment now that a crew is booked.
-        let paymentStatus: LuggTrip['paymentStatus'] = 'none'
-        if (paymentIntentId) {
+        let paymentStatus: LuggTrip['paymentStatus'] = newBoxes ? claimed.paymentStatus : 'none'
+        if (!newBoxes && paymentIntentId) {
             try {
                 await payments.capture(paymentIntentId, `lugg-capture/${claimed.id}`)
                 paymentStatus = 'captured'
@@ -380,13 +555,13 @@ export function createLuggService(deps: LuggServiceDeps) {
         return (await store.getTrip(booked.id)) ?? booked
     }
 
-    async function createBooking(trip: LuggTrip, customer: Awaited<ReturnType<LuggStore['getCustomer']>>) {
+    async function createBooking(trip: LuggTrip, customer: Awaited<ReturnType<LuggStore['getCustomer']>>, newBoxes: boolean) {
         const common = {
             arrival_window_ref: trip.arrivalRef,
             customer_notifications_enabled: false,
-            description: `Fort Lox Storage ${trip.direction === 'to_storage' ? 'pickup to storage' : 'delivery from storage'}: ${trip.boxIds.length} sealed storage box${trip.boxIds.length === 1 ? '' : 'es'}.`,
+            description: `Fort Lox Storage ${trip.direction === 'to_storage' ? 'pickup to storage' : 'delivery from storage'}: ${trip.boxIds.length} ${newBoxes ? 'new empty' : 'sealed'} storage box${trip.boxIds.length === 1 ? '' : 'es'}.`,
             order_number: trip.id,
-            metadata: { fortlox_trip_id: trip.id, fortlox_env: environment, fortlox_order_type: trip.orderType },
+            metadata: { fortlox_trip_id: trip.id, fortlox_env: environment, fortlox_order_type: newBoxes ? 'New Box' : trip.orderType },
             customer: {
                 ...(customer?.name ? { name: customer.name } : {}),
                 ...(customer?.email ? { email: customer.email } : {}),
@@ -475,6 +650,21 @@ export function createLuggService(deps: LuggServiceDeps) {
         if (!trip) return { applied: false, tripId: null, reason: 'unknown booking' }
 
         const summary = summarizeBooking(booking, trip.direction)
+        // Sandbox trips can finish together, and production webhooks can arrive
+        // out of order. Never recycle a box that is still waiting for delivery.
+        if (summary.phase === 'completed' && trip.status === 'booked' && trip.orderType === 'Box Return') {
+            const boxes = await store.getCustomerBoxes(trip.userId, trip.boxIds)
+            if (boxes.some(box => box.status === 'In Storage')) {
+                const pending = (await store.listTripsForUser(trip.userId, 50)).find(other =>
+                    other.orderType === 'Customer Retrieval' && other.status === 'booked' && other.boxIds.some(id => trip.boxIds.includes(id)))
+                if (pending) await sync(pending.id)
+                const refreshed = await store.getCustomerBoxes(trip.userId, trip.boxIds)
+                if (refreshed.some(box => box.status === 'In Storage')) {
+                    // Leave the trip booked so reconciliation can retry after a facility pickup.
+                    return { applied: false, tripId: trip.id, reason: 'waiting for receipt' }
+                }
+            }
+        }
         const stale = summary.progress < trip.progress
         if (stale) return { applied: false, tripId: trip.id, reason: 'stale' }
 
@@ -570,8 +760,14 @@ export function createLuggService(deps: LuggServiceDeps) {
         const refundable = policy.refundable
         let paymentStatus = trip.paymentStatus
         let reviewReason: string | null = null
-        if (refundable && trip.paymentStatus === 'captured' && trip.paymentIntentId) {
-            try { await payments.refund(trip.paymentIntentId, `lugg-refund/${trip.id}`); paymentStatus = 'refunded' } catch (error) {
+        if (refundable && trip.paymentStatus === 'captured') {
+            try {
+                const intent = trip.paymentIntentId ?? (trip.orderType === 'Box Return' && trip.stripeSessionId
+                    ? (await payments.getSessionHold(trip.stripeSessionId)).paymentIntentId : null)
+                if (!intent) throw new Error('No card payment found. Review invoice credit.')
+                await payments.refund(intent, `lugg-refund/${trip.id}`, trip.priceCents)
+                paymentStatus = 'refunded'
+            } catch (error) {
                 console.error('[lugg] refund failed', describeError(error))
                 reviewReason = 'Cancelled, but the automatic refund failed. Refund manually in Stripe.'
             }
@@ -677,7 +873,7 @@ export function createLuggService(deps: LuggServiceDeps) {
         return rated
     }
 
-    return { boxesFor, locate, quote, start, finalize, applyBooking, sync, cancelForOrder, markReviewed, expireCheckout, abandonCheckout, reconcile, rate }
+    return { boxesFor, locate, quote, quoteNewBoxes, quoteReturn, bookReturnPlan, verifySelection, fulfillNewBoxes, start, finalize, applyBooking, sync, cancelForOrder, markReviewed, expireCheckout, abandonCheckout, reconcile, rate }
 }
 
 const usdText = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })

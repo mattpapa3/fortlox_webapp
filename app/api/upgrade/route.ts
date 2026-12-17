@@ -2,9 +2,10 @@ import { authenticateRequest, authorizeCustomer } from '@/utils/requestAuthoriza
 import { NextResponse } from 'next/server'
 import { notifyAppointment } from '@/utils/appointmentEmails'
 import { isDeliveryEnabled } from '@/utils/lugg/config'
+import { fulfillDelivery, selectedDelivery } from '@/utils/lugg/newBoxDelivery'
 import Stripe from 'stripe'
 import { createClient } from '@supabase/supabase-js'
-import { randomUUID } from 'crypto'
+import { buildNewBoxes } from '@/utils/fulfillBoxSubscription'
 import { buildBoxItemUpdates, getBoxPriceItems, getSecurityDepositCharge, getUpgradeBoxAdditions, validateBoxCounts } from '@/utils/boxPricing'
 import { BOX_SIZES, getSubscriptionBoxCounts, totalBoxes } from '@/utils/boxSizes'
 
@@ -20,6 +21,7 @@ const supabaseAdmin = createClient(
 export async function POST(request: Request) {
     const auth = await authenticateRequest(request, supabaseAdmin)
     if (auth.error) return auth.error
+    let paidDelivery = false
     try {
         const body = await request.json()
         const { userId, stripeSubscriptionId, smallBoxesAdded = 0, mediumBoxesAdded = 0, largeBoxesAdded = 0, xlargeBoxesAdded = 0, logistics, deliveryAddOn, prorationDate } = body
@@ -28,6 +30,8 @@ export async function POST(request: Request) {
         const additions = { small: smallBoxesAdded, medium: mediumBoxesAdded, large: largeBoxesAdded, xlarge: xlargeBoxesAdded }
         validateBoxCounts(additions)
         const hasBoxesAdded = totalBoxes(additions) > 0
+        const delivery = await selectedDelivery(userId, additions, logistics)
+        let paidInvoice: Stripe.Invoice | null = null
 
         // Fetch the existing Supabase Subscription so we can get the customer ID and update it later
         const { data: existingSub, error: subscriptionError } = await supabaseAdmin
@@ -56,14 +60,15 @@ export async function POST(request: Request) {
         }
 
         // 0.5 Update Profile Address
-        if (logistics && logistics.street) {
+        const address = delivery?.address ?? logistics
+        if (address?.street) {
             await supabaseAdmin
                 .from('profiles')
                 .update({
-                    address: logistics.street,
-                    city: logistics.city,
-                    state: logistics.state,
-                    zip: logistics.zip
+                    address: address.street,
+                    city: address.city,
+                    state: address.state,
+                    zip: address.zip
                 })
                 .eq('user_id', userId)
         }
@@ -90,6 +95,15 @@ export async function POST(request: Request) {
         if (hasBoxesAdded && subscription) {
             const itemsToUpdate = buildBoxItemUpdates(subscription.items.data, newItems)
             const invoiceItems: Stripe.SubscriptionUpdateParams.AddInvoiceItem[] = [...deposit.items]
+            if (delivery?.priceCents) {
+                const feePrice = process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF
+                if (!feePrice) throw new Error('Delivery billing is not configured.')
+                const { product } = await stripe.prices.retrieve(feePrice)
+                invoiceItems.push({
+                    price_data: { currency: 'usd', product: typeof product === 'string' ? product : product.id, unit_amount: delivery.priceCents },
+                    discountable: false, quantity: 1,
+                })
+            }
             if (addDeliveryAddOn) invoiceItems.push({ price: process.env.STRIPE_PRICE_DELIVERY_FEE_ONE_OFF, quantity: 1 })
 
             // Tell Stripe to perform the swap and charge the prorated amount immediately.
@@ -101,12 +115,14 @@ export async function POST(request: Request) {
                 payment_behavior: 'error_if_incomplete',
                 expand: ['latest_invoice'],
                 ...(Number.isSafeInteger(prorationDate) ? { proration_date: prorationDate } : {}),
-            })
+            }, delivery ? { idempotencyKey: 'new-box-upgrade/' + delivery.newBoxes!.id } : undefined)
             const invoice = updatedSubscription.latest_invoice
             const previousInvoiceId = typeof subscription.latest_invoice === 'string' ? subscription.latest_invoice : subscription.latest_invoice?.id
             if (!invoice || typeof invoice === 'string' || invoice.id === previousInvoiceId || invoice.status !== 'paid') {
                 throw new Error('The upgrade invoice has not been paid. No boxes or security deposit were added to your account.')
             }
+            paidInvoice = invoice
+            paidDelivery = !!delivery
         } else if (addDeliveryAddOn) {
             // If they didn't add boxes (so the 'always_invoice' above didn't run), we need to manually generate an invoice
             // to sweep up and charge that pending $25 invoiceItem we staged in step 1.
@@ -139,7 +155,7 @@ export async function POST(request: Request) {
 
         // 4. Log the physical delivery task in the Orders table ONLY if boxes were ordered
         if (hasBoxesAdded) {
-        // "Deliver my boxes" (Lugg): no collection appointment; the customer books the delivery right after.
+        // Lugg creates the order after booking the crew.
         const luggBoxDelivery = logistics?.transportMethod === 'Lugg' && isDeliveryEnabled()
         let orderId: string | null = null
         if (!luggBoxDelivery) {
@@ -165,62 +181,7 @@ export async function POST(request: Request) {
             orderId = newOrder.order_id
         }
 
-        const boxesToInsert = []
-        for (let i = 0; i < smallBoxesAdded; i++) {
-            const newBoxId = randomUUID()
-            boxesToInsert.push({
-                box_id: newBoxId,
-                user_id: userId,
-                subscription_id: existingSub.subscription_id,
-                size: 'Small',
-                status: 'Empty_Inventory',
-                customer_name: 'Small Box ' + (i + 1),
-                admin_name: 'Small Box ' + (i + 1),
-                qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}` // The exact URL the scanner will hit
-            })
-        }
-
-        for (let i = 0; i < mediumBoxesAdded; i++) {
-             const newBoxId = randomUUID()
-             boxesToInsert.push({
-                 box_id: newBoxId,
-                 user_id: userId,
-                 subscription_id: existingSub.subscription_id,
-                 size: 'Medium',
-                 status: 'Empty_Inventory',
-                 customer_name: 'Medium Box ' + (i + 1),
-                 admin_name: 'Medium Box ' + (i + 1),
-                 qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
-             })
-         }
-
-        for (let i = 0; i < largeBoxesAdded; i++) {
-             const newBoxId = randomUUID()
-             boxesToInsert.push({
-                 box_id: newBoxId,
-                 user_id: userId,
-                 subscription_id: existingSub.subscription_id,
-                 size: 'Large',
-                 status: 'Empty_Inventory',
-                 customer_name: 'Large Box ' + (i + 1),
-                 admin_name: 'Large Box ' + (i + 1),
-                 qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
-             })
-         }
-        for (let i = 0; i < xlargeBoxesAdded; i++) {
-             const newBoxId = randomUUID()
-             boxesToInsert.push({
-                 box_id: newBoxId,
-                 user_id: userId,
-                 subscription_id: existingSub.subscription_id,
-                 size: 'Extra Large',
-                 status: 'Empty_Inventory',
-                 customer_name: 'XL Box ' + (i + 1),
-                 admin_name: 'XL Box ' + (i + 1),
-                 qr_code: `${process.env.NEXT_PUBLIC_SITE_URL}/box/${newBoxId}`
-             })
-         }
-
+        const boxesToInsert = buildNewBoxes(userId, existingSub.subscription_id, additions, delivery?.boxIds)
         // Bulk insert all boxes at once
         if (boxesToInsert.length > 0) {
             const { error: boxesError } = await supabaseAdmin
@@ -244,13 +205,17 @@ export async function POST(request: Request) {
                 if (joinError) throw Error("Failed to link boxes to order: ", { cause: joinError })
             }
         }
+        if (delivery && paidInvoice) {
+            await fulfillDelivery(stripe, delivery, boxesToInsert, paidInvoice, null)
+        }
         if (orderId) await notifyAppointment(supabaseAdmin, orderId)
         } // end of if boxes added
 
-        return NextResponse.json({ success: true })
+        return NextResponse.json({ success: true, tripId: delivery?.newBoxes?.id })
 
     } catch (error: any) {
         console.error('Upgrade Error:', error)
+        if (paidDelivery) return NextResponse.json({ error: 'Your invoice was paid but we could not confirm delivery. Please contact Fort Lox before placing another order.' }, { status: 500 })
         return NextResponse.json({ error: error.message }, { status: 500 })
     }
 }

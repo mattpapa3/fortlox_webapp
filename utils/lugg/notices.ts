@@ -67,6 +67,7 @@ export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 
             // We cancelled it (the customer online, or Fort Lox staff).
             const money = trip.coveredByAddOn || trip.priceCents === 0 ? 'There was no charge.'
                 : trip.paymentStatus === 'refunded' ? `Your ${formatUsd(trip.priceCents)} is refunded to your card (it can take 5 to 10 days to show).`
+                : trip.needsReview && trip.reviewReason?.includes('refund') ? 'Our team will review your delivery refund.'
                 : 'It was cancelled within 24 hours of the time, so it is not refunded. Questions? Call Fort Lox.'
             const title = `${what[0].toUpperCase() + what.slice(1)} cancelled`
             return {
@@ -84,6 +85,10 @@ export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 
                 sms: `Fort Lox: we need to reschedule your ${what}. Our team will contact you shortly.`,
             }
         case 'booking_failed':
+            if (trip.needsReview && trip.failureReason) return {
+                subject: 'Your Fort Lox delivery needs attention', text: trip.failureReason,
+                pushTitle: 'Delivery needs attention', pushBody: trip.failureReason, sms: trip.failureReason,
+            }
             return {
                 subject: `We couldn't book your Fort Lox ${what}`,
                 text: `We couldn't confirm a crew for ${when}, so your card was not charged. Please choose another time in your Fort Lox account.`,

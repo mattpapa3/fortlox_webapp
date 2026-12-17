@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
 import { BOXES_ALREADY_IN_ACTIVE_ORDER_MESSAGE, findBoxesInActiveOrders } from '../../../utils/activeOrderBoxes'
 import { mobileCheckoutReturnUrl } from '@/utils/mobileCheckoutReturnUrl'
+import { isDeliveryEnabled } from '@/utils/lugg/config'
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -20,6 +21,10 @@ export async function POST(request: Request) {
         const { userId, requestType, selectedBoxes, logistics, returnUrl } = body
         const accessError = await authorizeCustomer(supabaseAdmin, auth.user!, userId)
         if (accessError) return accessError
+        // With delivery on, Fort Lox trips are quoted and booked through /api/lugg (live price, crew booking).
+        if (isDeliveryEnabled() && logistics?.transportMethod === 'Fort Lox') {
+            return NextResponse.json({ error: 'Please refresh the page to book Fort Lox delivery.' }, { status: 409 })
+        }
         const boxIds = Array.isArray(selectedBoxes)
             ? selectedBoxes.filter((boxId: unknown): boxId is string => typeof boxId === 'string' && boxId.length > 0)
             : []

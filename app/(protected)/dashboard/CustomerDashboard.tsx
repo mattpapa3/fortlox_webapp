@@ -8,6 +8,12 @@ import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
 import Navbar from '@/components/Navbar'
 import schedulingStyles from '@/components/MobileScheduling.module.css'
+import LuggTripStatus from '@/components/lugg/LuggTripStatus'
+import { abandonReturnedCheckout, luggFetch, type PublicTrip } from '@/components/lugg/luggApi'
+import { CREW_ON_THE_WAY_NOTICE, type CancelPolicy } from '@/utils/lugg/cancelPolicy'
+
+// Fort Lox delivery/pickup powered by Lugg. Off = today's self-service-only behaviour.
+const DELIVERY_ENABLED = process.env.NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED === 'true'
 
 const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -47,7 +53,41 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
     // Logistics State
     // Delivery temporarily paused: const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Fort Lox')
-    const [transportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    const [transportMethod, setTransportMethod] = useState<'Customer' | 'Fort Lox'>('Customer')
+    // Trip the customer just paid for (Stripe returns to /dashboard?lugg_trip=...). Read after mount to avoid a hydration mismatch.
+    const [returnedTripId, setReturnedTripId] = useState<string | null>(null)
+    const [returnedOrderId, setReturnedOrderId] = useState<string | null>(null)
+    const [deliveryConfirmation, setDeliveryConfirmation] = useState('')
+    useEffect(() => {
+        if (!DELIVERY_ENABLED) return
+        const timer = setTimeout(async () => {
+            const params = new URLSearchParams(window.location.search)
+            const sessionId = params.get('box_session')
+            if (sessionId) {
+                setDeliveryConfirmation('Confirming your box order and delivery…')
+                try {
+                    for (let attempt = 0; ; attempt++) {
+                        const response = await fetch('/api/checkout/confirm-delivery', {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }),
+                        })
+                        const result = await response.json()
+                        if (response.ok && result.received && !result.skipped) break
+                        if (!result.processing || attempt >= 3) throw new Error()
+                        await new Promise(resolve => setTimeout(resolve, 1000))
+                    }
+                    setDeliveryConfirmation('')
+                    params.delete('box_session')
+                    window.history.replaceState(null, '', '/dashboard?' + params.toString())
+                } catch {
+                    setDeliveryConfirmation('We could not confirm delivery yet. Refresh to check again or contact Fort Lox before placing another order.')
+                    return
+                }
+            }
+            setReturnedTripId(params.get('lugg_trip'))
+            if (DELIVERY_ENABLED) abandonReturnedCheckout()
+        }, 0)
+        return () => clearTimeout(timer)
+    }, [])
     const [scheduledDate, setScheduledDate] = useState('')
     const [scheduledTime, setScheduledTime] = useState('')
     const [street, setStreet] = useState('')
@@ -78,6 +118,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
     const [isCancelModalOpen, setIsCancelModalOpen] = useState(false)
     const [isReturnCancelModalOpen, setIsReturnCancelModalOpen] = useState(false)
     const [orderToCancel, setOrderToCancel] = useState<any>(null)
+    const [luggCancelPolicy, setLuggCancelPolicy] = useState<Pick<CancelPolicy, 'text' | 'canCancelOnline'> | null>(null)
     const [isCancelling, setIsCancelling] = useState(false)
 
     const fetchCustomerData = useCallback(async (showLoading = true) => {
@@ -168,6 +209,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
     }, [user.id, fetchCustomerData])
 
     const canModifyOrder = (id: string) => activeOrders.some(order => order.order_id === id && order.status !== 'In Transit')
+    const cancelTarget = isCancelModalOpen && activeOrders.find(order => order.order_id === orderToCancel?.order_id)
+    const cancelNotice = cancelTarget?.fulfillment_provider !== 'lugg' ? null
+        : cancelTarget.status === 'In Transit' ? CREW_ON_THE_WAY_NOTICE
+        : luggCancelPolicy?.canCancelOnline ? null
+        : luggCancelPolicy?.text ?? 'Checking the refund rule…'
 
     const getAvailableBoxes = () => {
         if (!requestType) return []
@@ -183,6 +229,8 @@ export default function CustomerDashboard({ user }: { user: any }) {
 
     const handleRequestSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
+        // Lugg trips are booked by the planner's own buttons, never by the legacy form submit.
+        if (DELIVERY_ENABLED && transportMethod === 'Fort Lox') return
         if (selectedBoxes.length === 0) return setRequestError("Please select at least one box.")
 
         if (isTimeSlotPast(scheduledDate, scheduledTime)) {
@@ -348,12 +396,19 @@ export default function CustomerDashboard({ user }: { user: any }) {
     }
 
     const handleCancelOrder = (order: any) => {
-        if (order.status === 'In Transit') {
+        if (order.status === 'In Transit' && order.fulfillment_provider !== 'lugg') {
             alert("You cannot cancel an order that is already in transit to you.")
             return
         }
         setOrderToCancel(order)
+        setLuggCancelPolicy(null)
         setIsCancelModalOpen(true)
+        if (order.fulfillment_provider === 'lugg' && order.status !== 'In Transit') {
+            // The real Lugg rule (window-based, with the amount) comes from the server, which refunds by the same function.
+            luggFetch<{ trip: PublicTrip | null }>(`/api/lugg/trips?orderId=${encodeURIComponent(order.order_id)}`)
+                .then(result => setLuggCancelPolicy(result.trip?.cancelPolicy ?? { text: 'Please contact Fort Lox to cancel this delivery.', canCancelOnline: false }))
+                .catch(() => setLuggCancelPolicy({ text: 'We could not load the refund rule. Please try again or contact Fort Lox.', canCancelOnline: false }))
+        }
     }
 
     const confirmCancelOrder = () => {
@@ -508,8 +563,17 @@ export default function CustomerDashboard({ user }: { user: any }) {
                     {/* Section 2: Active Requests */}
                     <section>
                         <h2 className="!text-xl font-bold text-[#111111] mb-6">Active Requests</h2>
+                        {deliveryConfirmation && <p role="status" className="mb-4 text-[#1d3557]">{deliveryConfirmation}</p>}
+                        {DELIVERY_ENABLED && returnedTripId && !activeOrders.some(order => order.order_id === returnedOrderId && order.fulfillment_provider === 'lugg') && (
+                            <div className="mb-6">
+                                <LuggTripStatus tripId={returnedTripId} trackHref={id => `/dashboard/trip?trip=${encodeURIComponent(id)}`} onChange={trip => {
+                                    setReturnedOrderId(trip.orderId)
+                                    if (trip.status === 'booked' || trip.status === 'failed') fetchCustomerData(false)
+                                }} />
+                            </div>
+                        )}
                         {activeOrders.length === 0 ? (
-                            <p className="text-[#5f665f] italic">No active deliveries or pickups at this time.</p>
+                            !deliveryConfirmation && !returnedTripId && <p className="text-[#5f665f] italic">No active deliveries or pickups at this time.</p>
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                                 {activeOrders.map((order) => (
@@ -554,6 +618,12 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                                         <span className="text-[#5f665f] font-bold">{order.type === 'Fort Lox Retrieval' || order.type === 'Box Return' ? 'Drop Off Time:' : 'Pick Up Time:'}</span>) : (
                                                         <span className="text-[#5f665f] font-bold">Delivery Time:</span>)}
                                                     <span className="font-semibold text-[#111111] text-right">{formatTime(order.scheduled_time)}</span>
+                                                </div>
+                                            )}
+
+                                            {DELIVERY_ENABLED && order.fulfillment_provider === 'lugg' && (
+                                                <div onClick={event => event.stopPropagation()}>
+                                                    <LuggTripStatus orderId={order.order_id} compact trackHref={id => `/dashboard/trip?trip=${encodeURIComponent(id)}`} />
                                                 </div>
                                             )}
                                         </div>
@@ -708,6 +778,29 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </label>
                                     </div>
                                     */}
+                                    {DELIVERY_ENABLED && (
+                                        <div className="flex gap-4">
+                                            <label className="flex items-center gap-2">
+                                                <input type="radio" name="transport" checked={transportMethod === 'Fort Lox'} onChange={() => { setTransportMethod('Fort Lox'); setRequestError(null) }} />
+                                                {requestType === 'Fort Lox Retrieval' ? 'Fort Lox Pick Up' : 'Fort Lox Delivery'}
+                                            </label>
+                                            <label className="flex items-center gap-2">
+                                                <input type="radio" name="transport" checked={transportMethod === 'Customer'} onChange={() => { setTransportMethod('Customer'); setRequestError(null) }} />
+                                                {requestType === 'Fort Lox Retrieval' ? 'Self Drop' : 'Self Pick Up'}
+                                            </label>
+                                        </div>
+                                    )}
+                                    {DELIVERY_ENABLED && transportMethod === 'Fort Lox' && (requestType === 'Fort Lox Retrieval' || requestType === 'Customer Retrieval') && (
+                                        // Booked on the pickup and delivery screens: map, boxes, live times and price, payment, tracking.
+                                        <Link href={`/dashboard/trip?mode=${requestType === 'Fort Lox Retrieval' ? 'pickup' : 'delivery'}`}
+                                            className="flex items-center justify-between gap-3 rounded border border-[#d9dfda] bg-[#f5f7f2] p-4 hover:border-[#1b58a6]">
+                                            <span>
+                                                <span className="block font-bold text-[#111111]">{requestType === 'Fort Lox Retrieval' ? 'Book a Fort Lox pickup' : 'Book a Fort Lox delivery'}</span>
+                                                <span className="block text-sm text-[#5f665f]">Choose your boxes and a time, see the price, and track your crew live.</span>
+                                            </span>
+                                            <span className="shrink-0 font-bold text-[#1b58a6]">Continue ›</span>
+                                        </Link>
+                                    )}
                                     {transportMethod === 'Customer' && (
                                         <div className="bg-[#f5f7f2] p-3 rounded border border-[#d9dfda]">
                                             <div className="font-bold text-[#1b58a6] text-sm mb-1">Fort Lox Facility</div>
@@ -716,6 +809,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
 
+                                    {transportMethod === 'Customer' && (<>
                                     <div className={`flex gap-4 ${schedulingStyles.dateTimeRow} ${schedulingStyles.requestDateTime}`}>
                                         <label htmlFor="request-appointment-date" className={schedulingStyles.mobileLabel}>{requestType === 'Fort Lox Retrieval' ? 'Drop Off Date' : 'Pick Up Date'}</label>
                                         <input id="request-appointment-date" aria-label={requestType === 'Fort Lox Retrieval' ? 'Drop Off Date' : 'Pick Up Date'} type="date" min={getEasternClock().date} required value={scheduledDate} onChange={e => { setScheduledDate(e.target.value); setScheduledTime(''); }} className="flex-1 p-3 border border-[#d9dfda] rounded" />
@@ -728,6 +822,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </select>
                                     </div>
                                     <p className={schedulingStyles.notice} id="appointment-scheduledTime-notice" style={{ margin: '8px 0 0', fontSize: '0.8rem', lineHeight: 1.5, color: 'var(--muted, #5f665f)' }}>{getAppointmentWindowNotice(requestType === 'Fort Lox Retrieval' ? 'drop off' : 'pick up')}</p>
+                                    </>)}
 
 
                                     {/* Delivery temporarily paused. Uncomment to restore.
@@ -770,9 +865,11 @@ export default function CustomerDashboard({ user }: { user: any }) {
                                         </div>
                                     )}
 
+                                    {transportMethod === 'Customer' && (
                                     <button type="submit" disabled={isSubmitting} className={`w-full py-4 rounded font-black text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition mt-4 ${schedulingStyles.submitButton}`}>
                                         {isSubmitting ? 'Submitting...' : 'Submit Request'}
                                     </button>
+                                    )}
                                 </div>
                             )}
                         </form>
@@ -926,14 +1023,32 @@ export default function CustomerDashboard({ user }: { user: any }) {
             )}
 
             {/* --- CANCEL ORDER CONFIRMATION MODAL --- */}
-            {isCancelModalOpen && orderToCancel && canModifyOrder(orderToCancel.order_id) && (
+            {cancelNotice ? (
+                <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm"
+                    onClick={event => { if (event.target === event.currentTarget) setIsCancelModalOpen(false) }}
+                    onKeyDown={event => { if (event.key === 'Escape') setIsCancelModalOpen(false) }}>
+                    <div role="dialog" aria-modal="true" aria-label="Cancellation information" aria-describedby="cancel-notice"
+                        className="bg-white rounded-lg max-w-md w-full px-10 py-9 shadow-2xl relative text-center">
+                        <button type="button" autoFocus aria-label="Close" onClick={() => setIsCancelModalOpen(false)}
+                            className="absolute right-1 top-1 w-10 h-10 text-2xl text-[#5f665f] hover:text-[#111111]">×</button>
+                        <p id="cancel-notice" aria-live="polite" className="text-[#1d3557] font-bold leading-relaxed"
+                            data-testid="lugg-cancel-policy">{cancelNotice}</p>
+                    </div>
+                </div>
+            ) : isCancelModalOpen && orderToCancel && canModifyOrder(orderToCancel.order_id) && (
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50 backdrop-blur-sm overflow-y-auto">
                     <div className="bg-white rounded-[8px] max-w-md w-full p-8 shadow-2xl relative text-center">
                         <div className="mb-6">
                             <h3 className="text-2xl font-black text-[#111111] mb-2">Cancel Request?</h3>
                             <p className="text-[#5f665f] text-sm">
                                 Are you sure you want to cancel this request? This action cannot be undone.
-                                {orderToCancel?.transport_method === 'Fort Lox' && (
+                                {orderToCancel?.fulfillment_provider === 'lugg' && (
+                                <>
+                                <br /><br />
+                                <strong className="text-[#1d3557]" data-testid="lugg-cancel-policy">{luggCancelPolicy?.text ?? 'Checking the refund rule…'}</strong>
+                                </>
+                                )}
+                                {orderToCancel?.transport_method === 'Fort Lox' && orderToCancel?.fulfillment_provider !== 'lugg' && (
                                 <>
                                 <br /><br />
                                 {(() => {
@@ -965,7 +1080,7 @@ export default function CustomerDashboard({ user }: { user: any }) {
                             </button>
                             <button
                                 onClick={confirmCancelOrder}
-                                disabled={isCancelling}
+                                disabled={isCancelling || (orderToCancel?.fulfillment_provider === 'lugg' && !luggCancelPolicy?.canCancelOnline)}
                                 className="flex-1 py-3 rounded font-black text-white bg-[#cc0000] hover:bg-[#990000] transition shadow-md"
                             >
                                 {isCancelling ? 'Cancelling...' : 'Yes, Cancel'}

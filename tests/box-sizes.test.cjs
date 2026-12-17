@@ -32,6 +32,7 @@ function loader(mocks = {}, context = {}) {
         const localRequire = name => {
             if (Object.hasOwn(mocks, name)) return mocks[name];
             if (name.endsWith('.png')) return '/assets/New_Box.png';
+            if (name.endsWith('.css')) return new Proxy({}, { get: (_, key) => (key === '__esModule' ? false : String(key)) });
             if (name.startsWith('@/')) return load(path.join(root, name.slice(2) + '.ts'));
             if (name.startsWith('.')) return load(path.resolve(path.dirname(file), name + '.ts'));
             return require(name);
@@ -573,6 +574,34 @@ for (const existing of [false, true]) {
     });
 }
 
+test('"Deliver my boxes" checkout creates the boxes but no collection appointment', async () => {
+    const db = database({ subscriptions: [] });
+    const event = { id: 'event_lugg', type: 'checkout.session.completed', data: { object: { mode: 'subscription', payment_status: 'paid', customer: 'customer_1', subscription: 'stripe_subscription_1', metadata: { user_id: 'user_1', order_type: 'New Box', small_boxes_ordered: '2', medium_boxes_ordered: '0', large_boxes_ordered: '1', xlarge_boxes_ordered: '0', security_deposit_cents: '7500', transport_method: 'Lugg', new_box_fulfillment: 'lugg' } } } };
+    const post = route('webhook', db, stripeClient([], event));
+    assert.equal((await post(request({}))).status, 200);
+    assert.equal(db.tables.boxes.length, 3);
+    assert.ok(db.tables.boxes.every(box => box.status === 'Empty_Inventory'));
+    assert.equal(db.tables.orders.length, 0);
+    assert.equal(db.tables.order_boxes.length, 0);
+    assert.deepEqual(db.notifications, []);
+});
+
+test('"Deliver my boxes" upgrade adds boxes without an appointment only when delivery is on', async () => {
+    for (const on of [true, false]) {
+        const previous = env.FORTLOX_DELIVERY_ENABLED;
+        env.FORTLOX_DELIVERY_ENABLED = on ? 'true' : 'false';
+        try {
+            const db = database({ subscriptions: [subscriptionRow()] });
+            const result = await route('upgrade', db, stripeClient([...boxItems]))(request({ userId: 'user_1', stripeSubscriptionId: 'stripe_subscription_1', smallBoxesAdded: 2, logistics: { transportMethod: 'Lugg' }, prorationDate: 1000 }));
+            assert.equal(result.status, 200);
+            assert.equal(db.tables.boxes.length, 2);
+            assert.equal(db.tables.orders.length, on ? 0 : 1);
+        } finally {
+            env.FORTLOX_DELIVERY_ENABLED = previous;
+        }
+    }
+});
+
 for (const key of ['small', 'medium', 'large', 'xlarge']) {
     test(`${key}-only upgrade increments counts, creates boxes, and preserves delivery`, async () => {
         const db = database({ subscriptions: [subscriptionRow()] });
@@ -793,6 +822,7 @@ for (const [platform, file] of [['web', path.join(root, 'app/(protected)/orders/
             '@supabase/ssr': { createBrowserClient: () => ({}) },
             '../../lib/api': { authenticatedFetch: context.fetch },
             '../../lib/supabase': { supabase: { auth: { getSession: async () => ({ data: { session: null } }) } } },
+            '../../lib/lugg': { DELIVERY_ENABLED: false, luggRequest: async () => ({ boxes: [] }) },
             '@/components/Navbar': 'nav',
         }, context)(file).default;
         function render() { cursor = 0; return Component(); }

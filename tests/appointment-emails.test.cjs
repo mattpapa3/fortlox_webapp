@@ -89,14 +89,14 @@ test('notification reads database data and attempts two distinct emails with sta
     const h = harness();
     await h.helper.notifyAppointment(h.db, order.order_id);
     assert.equal(h.sends.length, 2);
-    assert.deepEqual(h.sends.map(send => send.payload.to), [['customer@example.com'], ['fortloxstorage@gmail.com']]);
+    assert.deepEqual(h.sends.map(send => send.payload.to), [['customer@example.com'], ['info@fortloxstorage.com']]);
     assert.match(h.sends[1].payload.text, /Number of Boxes: 3/);
-    assert(h.sends.every(send => send.payload.replyTo === 'fortloxstorage@gmail.com'));
+    assert(h.sends.every(send => send.payload.replyTo === 'info@fortloxstorage.com'));
     assert.deepEqual(h.sends.map(send => send.options.idempotencyKey), ['appointment/order_1/customer', 'appointment/order_1/admin']);
 });
 
 test('recipient errors do not block the other email or trigger retries', async () => {
-    for (const email of ['customer@example.com', 'fortloxstorage@gmail.com']) {
+    for (const email of ['customer@example.com', 'info@fortloxstorage.com']) {
         for (const thrown of [true, false]) {
             const h = harness();
             h.fail(email, thrown);

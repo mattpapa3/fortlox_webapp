@@ -35,6 +35,11 @@ export async function POST(request: Request) {
             throw new Error("You cannot cancel an order that is already in transit or completed.")
         }
 
+        // Lugg trips must cancel the crew booking and follow the trip refund rule.
+        if (order.fulfillment_provider === 'lugg') {
+            return NextResponse.json({ error: 'Please cancel this delivery from your dashboard or contact Fort Lox.' }, { status: 409 })
+        }
+
         const userId = order.user_id
 
         // 3. Reactivate Stripe subscription if it's a Box Return

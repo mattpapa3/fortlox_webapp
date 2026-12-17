@@ -12,18 +12,27 @@ type CompletionOrder = {
     signature_url?: string | null
 }
 
-export function canCompleteOrder(order: CompletionOrder): boolean {
+export function canCompleteOrder(order: CompletionOrder, partnerCompletion = false): boolean {
+    // Lugg can finish a job before every intermediate webhook arrives, so a Lugg
+    // completion may come straight from Scheduled.
+    if (partnerCompletion) return ['Scheduled', 'In Transit'].includes(order.status)
     return order.status === 'In Transit' ||
         (order.transport_method === 'Customer' && ['Scheduled', 'Ready'].includes(order.status))
 }
 
-export async function completeOrder(supabase: SupabaseClient, orderId: string, signatureUrl?: string) {
+export type CompleteOrderOptions = {
+    /** Set only by the Lugg integration: Lugg's completion photos replace the staff photo/signature check. */
+    partnerProofPhotoUrls?: string[]
+}
+
+export async function completeOrder(supabase: SupabaseClient, orderId: string, signatureUrl?: string, options: CompleteOrderOptions = {}) {
     // Refresh before completing so a stale preview cannot repeat a completed return.
     const { data: order, error: orderError } = await supabase.from('orders').select('*').eq('order_id', orderId).single()
     if (orderError || !order) throw new Error('Could not load this request.')
     if (order.status === 'Completed') return
-    if (!canCompleteOrder(order)) throw new Error('This request is not ready to be completed.')
-    if (order.transport_method !== 'Customer') {
+    const partnerCompletion = options.partnerProofPhotoUrls !== undefined && order.fulfillment_provider === 'lugg'
+    if (!canCompleteOrder(order, partnerCompletion)) throw new Error('This request is not ready to be completed.')
+    if (order.transport_method !== 'Customer' && !partnerCompletion) {
         if (!order.image_url) throw new Error('Open the full request to add the required delivery photo.')
         if (order.signature_required && !order.signature_url && !signatureUrl) {
             throw new Error('Open the full request to collect the required signature.')
@@ -63,9 +72,11 @@ export async function completeOrder(supabase: SupabaseClient, orderId: string, s
         }
     }
 
+    const partnerPhoto = partnerCompletion && !order.image_url ? options.partnerProofPhotoUrls?.[0] : undefined
     const { error } = await supabase.from('orders').update({
         status: 'Completed', updated_at: new Date().toISOString(),
         ...(signatureUrl ? { signature_url: signatureUrl } : {}),
+        ...(partnerPhoto ? { image_url: partnerPhoto } : {}),
     }).eq('order_id', orderId)
     if (error) throw error
 }

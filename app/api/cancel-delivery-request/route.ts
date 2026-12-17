@@ -1,4 +1,6 @@
-import { authenticateRequest, authorizeResource } from '@/utils/requestAuthorization'
+import { authenticateRequest, authorizeResource, isAdmin } from '@/utils/requestAuthorization'
+import { getLuggRuntime, luggAvailable } from '@/utils/lugg/runtime'
+import { TripError } from '@/utils/lugg/service'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import Stripe from 'stripe'
@@ -32,6 +34,22 @@ export async function POST(request: Request) {
         // 2. Prevent cancelling if not allowed
         if (['In Transit', 'Completed', 'Cancelled', 'Delivered', 'Stored'].includes(order.status)) {
             throw new Error("You cannot cancel an order that is already in transit or completed.")
+        }
+
+        // Lugg-fulfilled trips: cancel the crew booking and apply the trip refund rule instead of the legacy fee.
+        if (order.fulfillment_provider === 'lugg') {
+            if (!luggAvailable()) return NextResponse.json({ error: 'Please contact Fort Lox to cancel this delivery.' }, { status: 409 })
+            try {
+                const result = await getLuggRuntime().service.cancelForOrder(orderId, {
+                    by: await isAdmin(supabaseAdmin, auth.user!) ? 'staff' : 'customer',
+                })
+                if (result) return NextResponse.json({ success: true, refunded: result.refunded })
+                // A Lugg order with no linked trip is an inconsistency; never fall back to the legacy fee path.
+                return NextResponse.json({ error: 'Please contact Fort Lox to cancel this delivery.' }, { status: 409 })
+            } catch (error) {
+                if (error instanceof TripError) return NextResponse.json({ error: error.message }, { status: error.status })
+                throw error
+            }
         }
 
         const userId = order.user_id

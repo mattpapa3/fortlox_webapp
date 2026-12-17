@@ -171,8 +171,8 @@ export default function CookiePolicyPage() {
             </p>
             <p>
               Email:{' '}
-              <a href="mailto:fortloxstorage@gmail.com" className="text-blue-600 hover:underline font-medium">
-                fortloxstorage@gmail.com
+              <a href="mailto:info@fortloxstorage.com" className="text-blue-600 hover:underline font-medium">
+                info@fortloxstorage.com
               </a>
             </p>
             <p>

@@ -12,6 +12,7 @@ import Navbar from '@/components/Navbar'
 import SignatureCanvas from 'react-signature-canvas'
 import EditBoxModal from '@/components/EditBoxModal'
 import QrCodeModal from '@/components/QrCodeModal'
+import LuggAdminPanel from '@/components/lugg/LuggAdminPanel'
 
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
     const titles: Record<string, Record<string, string>> = {
@@ -257,6 +258,9 @@ export default function AdminOrderDetailsPage() {
 
         const currentStatus = order.status.replace('_', ' ')
 
+        if (currentStatus === 'Waiting for Approval' && order.type === 'Box Return' && order.fulfillment_provider === 'lugg' && !order.scheduled_date) {
+            return <p className="text-sm text-gray-600">Fort Lox pickup: the customer books the time in the app. It is scheduled automatically when they book.</p>
+        }
         if (currentStatus === 'Waiting for Approval') {
             return (
                 <button onClick={() => updateOrderStatus('Scheduled')} disabled={isUpdating} className="bg-[var(--blue-900)] hover:bg-[#eab308] hover:text-[#111111] text-white font-bold py-3 px-6 rounded-md shadow-md transition">
@@ -414,6 +418,12 @@ export default function AdminOrderDetailsPage() {
                                 )}
                             </div>
                         </div>
+
+                        {process.env.NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED === 'true' && order.fulfillment_provider === 'lugg' && (
+                            <div className="md:col-span-2 mt-6">
+                                <LuggAdminPanel orderId={order.order_id} />
+                            </div>
+                        )}
 
                         {order.image_url && (
                             <div className="bg-white border border-[#d9dfda] rounded-xl p-6 shadow-sm md:col-span-2 mt-6">

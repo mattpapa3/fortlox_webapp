@@ -5,6 +5,8 @@ import { createClient } from '@supabase/supabase-js'
 import { getBoxPriceItems, getSecurityDepositCharge } from '@/utils/boxPricing'
 import { totalBoxes } from '@/utils/boxSizes'
 import { mobileCheckoutReturnUrl } from '@/utils/mobileCheckoutReturnUrl'
+import { isDeliveryEnabled } from '@/utils/lugg/config'
+import { deliveryMetadata, selectedDelivery } from '@/utils/lugg/newBoxDelivery'
 
 // Initialize Stripe with your SECRET key (never expose this to the frontend)
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, {
@@ -30,7 +32,21 @@ export async function POST(request: Request) {
         if (!userId || totalBoxes(counts) === 0) {
             return NextResponse.json({ error: 'Select at least one box to start a subscription.' }, { status: 400 })
         }
-        const lineItems = items.map(item => ({ price: item.priceId, quantity: item.quantity }))
+        // New web orders include a signed delivery window. Older clients schedule separately.
+        const luggBoxDelivery = logistics?.transportMethod === 'Lugg'
+        if (luggBoxDelivery && !isDeliveryEnabled()) {
+            return NextResponse.json({ error: 'Box delivery is not available yet. Please choose to pick up your boxes.' }, { status: 400 })
+        }
+        const delivery = await selectedDelivery(userId, counts, logistics)
+        const address = delivery?.address ?? logistics
+        const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = items.map(item => ({ price: item.priceId, quantity: item.quantity }))
+        if (delivery?.priceCents) lineItems.push({
+            quantity: 1,
+            price_data: {
+                currency: 'usd', unit_amount: delivery.priceCents,
+                product_data: { name: 'Lugg Delivery', metadata: { trip_id: delivery.newBoxes!.id } },
+            },
+        })
         const deposit = await getSecurityDepositCharge(stripe, counts)
         // One-time prices in subscription Checkout appear on the initial invoice only.
         lineItems.push(...deposit.items.map(item => ({ price: item.price, quantity: item.quantity })))
@@ -53,7 +69,7 @@ export async function POST(request: Request) {
 
         const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://fortloxstorage.com'
         const successUrl = mobileCheckoutReturnUrl(body.returnUrl, 'order', 'success')
-            || `${siteUrl}/dashboard?checkout=success`
+            || `${siteUrl}/dashboard?checkout=success${delivery ? '&box_session={CHECKOUT_SESSION_ID}&lugg_trip=' + delivery.newBoxes!.id : ''}`
         const cancelUrl = mobileCheckoutReturnUrl(body.returnUrl, 'order', 'cancelled')
             || `${siteUrl}/orders?checkout=canceled`
 
@@ -62,6 +78,7 @@ export async function POST(request: Request) {
             payment_method_types: ['card'],
             mode: 'subscription', // Because these are monthly recurring boxes
             allow_promotion_codes: true,
+            ...(delivery ? { expires_at: Math.floor(delivery.expiresAt / 1000) + 31 * 60 } : {}),
             line_items: lineItems,
             success_url: successUrl,
             cancel_url: cancelUrl,
@@ -79,22 +96,26 @@ export async function POST(request: Request) {
                 transport_method: logistics.transportMethod,
                 scheduled_date: logistics.scheduledDate,
                 scheduled_time: logistics.scheduledTime,
-                street: logistics.street || '',
-                city: logistics.city || '',
-                state: logistics.state || '',
-                zip_code: logistics.zip || '',
+                street: address.street || '',
+                city: address.city || '',
+                state: address.state || '',
+                zip_code: address.zip || '',
                 // Include what kind of order it is for your 'Intake / Retrieval' column
                 order_type: 'New Box',
                 signature_required: logistics.signatureRequired ? 'true' : 'false',
                 delivery_add_on: deliveryAddOn ? 'true' : 'false',
-                pickup_name: logistics.pickupName || ''
+                pickup_name: logistics.pickupName || '',
+                new_box_fulfillment: luggBoxDelivery ? 'lugg' : 'appointment',
+                ...(delivery ? deliveryMetadata(delivery) : {}),
             }
         }
         if (existingCustomer?.stripe_customer_id) {
             sessionConfig.customer = existingCustomer.stripe_customer_id
         }
 
-        const session = await stripe.checkout.sessions.create(sessionConfig)
+        const session = delivery
+            ? await stripe.checkout.sessions.create(sessionConfig, { idempotencyKey: 'new-box-checkout/' + delivery.newBoxes!.id })
+            : await stripe.checkout.sessions.create(sessionConfig)
 
         // 3. Return the secure URL to the frontend
         return NextResponse.json({ url: session.url })

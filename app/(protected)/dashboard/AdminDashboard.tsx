@@ -15,6 +15,8 @@ import { enUS } from 'date-fns/locale'
 import { Calendar, dateFnsLocalizer, Views, type View } from 'react-big-calendar'
 import { format, parse, startOfWeek, getDay } from 'date-fns'
 import Navbar from '@/components/Navbar'
+import StaffTripsBoard from '@/components/lugg/staff/StaffTripsBoard'
+import { getOrderDisplayTitle } from '@/utils/adminOrderTitle'
 
 const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -30,29 +32,45 @@ const localizer = dateFnsLocalizer({
     locales,
 })
 
-const getOrderDisplayTitle = (type: string, transportMethod: string) => {
-    const titles: Record<string, Record<string, string>> = {
-        'New Box': { 'Fort Lox': 'New Box Delivery', 'Customer': 'New Box Pick Up' },
-        'Customer Retrieval': { 'Fort Lox': 'Fort Lox Delivery', 'Customer': 'Customer Pick Up' },
-        'Fort Lox Retrieval': { 'Fort Lox': 'Fort Lox Pick Up', 'Customer': 'Customer Drop Off' },
-        'Box Return': { 'Fort Lox': 'Box Return', 'Customer': 'Box Return' }
-    };
-    return titles[type]?.[transportMethod] || type;
-};
+// Only the live partner feed requires delivery to be enabled.
+const DELIVERY_ENABLED = process.env.NEXT_PUBLIC_FORTLOX_DELIVERY_ENABLED === 'true'
+
+// Page through history so a full first page cannot hide newer appointments.
+async function loadAdminOrders() {
+    const pageSize = 500
+    const page = (offset: number) => supabase.from('orders')
+        .select('*, profiles(name, email), order_boxes(box_id)')
+        .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit', 'Completed', 'Cancelled'])
+        .order('updated_at', { ascending: true })
+        .order('order_id', { ascending: true })
+        .range(offset, offset + pageSize - 1)
+    const first = await page(0)
+    if (first.error) throw first.error
+    const orders = first.data
+    while (orders.length && orders.length % pageSize === 0) {
+        const next = await page(orders.length)
+        if (next.error) throw next.error
+        if (!next.data.length) break
+        orders.push(...next.data)
+    }
+    return orders
+}
 
 export default function AdminDashboard({ user }: { user: any }) {
     const [adminOrders, setAdminOrders] = useState<any[]>([])
     const [adminCustomers, setAdminCustomers] = useState<any[]>([])
     const [adminBoxes, setAdminBoxes] = useState<any[]>([])
-    const [activeTab, setActiveTab] = useState<'Calendar' | 'Customers' | 'Inventory'>(() => {
+    const [activeTab, setActiveTab] = useState<'Calendar' | 'Customers' | 'Inventory' | 'Trips'>(() => {
         if (typeof window !== 'undefined') {
             const saved = sessionStorage.getItem('adminActiveTab')
-            if (saved === 'Calendar' || saved === 'Customers' || saved === 'Inventory') {
+            if (saved === 'Calendar' || saved === 'Customers' || saved === 'Inventory' || saved === 'Trips') {
                 return saved
             }
         }
         return 'Calendar'
     })
+
+    const [tripAttention, setTripAttention] = useState(0)
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -105,7 +123,9 @@ export default function AdminDashboard({ user }: { user: any }) {
             if (order.status === 'Cancelled') return calendarFilters.cancelled;
             if (order.status === 'Completed') return calendarFilters.completed;
             if (isPast && order.status !== 'Completed') return calendarFilters.pastDue;
-            if (order.status === 'In Transit') return calendarFilters.inTransit;
+            if (order.status === 'In Transit') {
+                return calendarFilters.inTransit && (order.transport_method !== 'Fort Lox' || calendarFilters.fortLox);
+            }
 
             if (order.transport_method === 'Fort Lox') return calendarFilters.fortLox;
             if (order.transport_method === 'Customer') return calendarFilters.customer;
@@ -136,17 +156,10 @@ export default function AdminDashboard({ user }: { user: any }) {
         fetchInFlight.current = true
         if (showLoading) setLoading(true)
         try {
-            // Fetch active orders and join the customer's profile data
-            const { data: ordersData } = await supabase
-                .from('orders')
-                .select(`
-                        *,
-                        profiles ( name, email ),
-                        order_boxes ( box_id )
-                    `)
-                .in('status', ['Waiting for Approval', 'Scheduled', 'Ready', 'In Transit', 'Completed', 'Cancelled'])
-                .order('updated_at', { ascending: true })
-
+            const ordersData = await loadAdminOrders().catch(error => {
+                console.error('Unable to load admin orders:', error)
+                return null
+            })
 
             if (ordersData) {
                 setAdminOrders(ordersData)
@@ -373,11 +386,24 @@ export default function AdminDashboard({ user }: { user: any }) {
                             >
                                 Inventory
                             </button>
+                            <button
+                                onClick={() => setActiveTab('Trips')}
+                                className={`px-6 py-2 rounded-full font-bold text-sm transition inline-flex items-center gap-2 ${activeTab === 'Trips' ? 'bg-[#2563eb] text-white shadow' : 'text-[#5f665f] hover:text-[#111111]'}`}
+                            >
+                                Logistics
+                                {tripAttention > 0 && <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#d97706] text-white text-xs font-black inline-flex items-center justify-center" aria-label={`${tripAttention} need attention`}>{tripAttention}</span>}
+                            </button>
                         </div>
                     </div>
 
+                    {/* --- PICKUPS & DELIVERIES (same design and stages as the customer's screens) --- */}
+                    <div className={activeTab === 'Trips' ? '' : 'hidden'}>
+                        <StaffTripsBoard orders={adminOrders} luggEnabled={DELIVERY_ENABLED}
+                            orderHref={orderId => `/dashboard/order/${orderId}`} onAttentionCount={setTripAttention} />
+                    </div>
+
                     {/* --- PENDING APPROVAL QUEUE --- */}
-                    {pendingOrders.length > 0 && (
+                    {activeTab !== 'Trips' && pendingOrders.length > 0 && (
                         <div className="bg-white p-6 rounded-xl border border-red-200 shadow-sm">
                             <div className="text-xl font-bold text-[#eab308] mb-4 flex items-center gap-2">
                                 <span>⚠️</span> Requires Approval ({pendingOrders.length})
@@ -395,22 +421,18 @@ export default function AdminDashboard({ user }: { user: any }) {
                     {activeTab === 'Calendar' && (
                         <div className="bg-white p-6 rounded-xl border border-[#d9dfda] shadow-sm h-[800px] flex flex-col">
                             <div className="flex justify-end mb-4 gap-4 text-xs font-medium text-[#5f665f] flex-wrap">
-                                {/* Delivery temporarily paused. Uncomment to restore this filter.
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.fortLox} onChange={(e) => setCalendarFilters(prev => ({ ...prev, fortLox: e.target.checked }))} className="accent-[#3b82f6] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#3b82f6] rounded-sm"></div> Fort Lox Delivery/Pick Up</div>
                                 </label>
-                                */}
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.customer} onChange={(e) => setCalendarFilters(prev => ({ ...prev, customer: e.target.checked }))} className="accent-[#eab308] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#eab308] rounded-sm"></div> Customer Pick Up/Drop Off</div>
                                 </label>
-                                {/* Delivery temporarily paused. Uncomment to restore this filter.
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.inTransit} onChange={(e) => setCalendarFilters(prev => ({ ...prev, inTransit: e.target.checked }))} className="accent-[#f97316] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#f97316] rounded-sm"></div> In Transit</div>
                                 </label>
-                                */}
                                 <label className="flex items-center gap-1.5 cursor-pointer hover:text-[#111111] transition">
                                     <input type="checkbox" checked={calendarFilters.completed} onChange={(e) => setCalendarFilters(prev => ({ ...prev, completed: e.target.checked }))} className="accent-[#22c55e] cursor-pointer" />
                                     <div className="flex items-center gap-1"><div className="w-3 h-3 bg-[#22c55e] rounded-sm"></div> Completed</div>

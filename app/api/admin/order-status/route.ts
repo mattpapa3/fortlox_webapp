@@ -26,6 +26,9 @@ export async function PATCH(request: Request) {
         if (body.status === 'Completed') {
             await completeOrder(db, body.orderId, body.signatureUrl)
         } else {
+            if (body.status === 'Scheduled' && order.type === 'Box Return' && order.fulfillment_provider === 'lugg' && !order.scheduled_date) {
+                return NextResponse.json({ error: 'The customer books this Fort Lox pickup in the app. It is scheduled automatically when they book.' }, { status: 409 })
+            }
             if (!transitions[order.status]?.includes(body.status) ||
                 (body.status === 'In Transit' && order.transport_method !== 'Fort Lox')) {
                 return NextResponse.json({ error: 'This request can no longer be moved to that status. Please refresh.' }, { status: 409 })

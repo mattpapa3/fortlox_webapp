@@ -1,0 +1,113 @@
+/* Staff board for pickups and deliveries. Same tokens as design A (components/lugg/designA/designA.css)
+   so staff and customers see one design. Scoped under .fls / .fls-detail. */
+.fls, .fls-detail {
+  --fl-navy: #233f8b; --fl-gold: #eab308; --ink: #111111; --muted: #5f665f; --line: #e3e7e2;
+  --surface: #ffffff; --surface-2: #f5f7f2; --surface-3: #eef1ec; --primary: #233f8b; --primary-soft: #eef2fb; --chip: #eef8fb;
+  font-family: var(--font-inter), Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink); -webkit-font-smoothing: antialiased; letter-spacing: 0;
+}
+.fls *, .fls-detail * { box-sizing: border-box; letter-spacing: 0 }
+.fls :where(button), .fls-detail :where(button) { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; padding: 0; text-align: left }
+.fls h2, .fls-detail h3, .fls-detail h4 { font-family: inherit; color: var(--ink); margin: 0 }
+.fls .muted, .fls-detail .muted { color: var(--muted) }
+.fls :focus-visible, .fls-detail :focus-visible { outline: 2px solid var(--fl-navy); outline-offset: 2px }
+
+/* ---------- top ---------- */
+.fls-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px }
+.fls-top h2 { font-size: 26px; font-weight: 800; line-height: 1.15 }
+.fls-top p { margin: 4px 0 0; font-size: 14px }
+.fls-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.fls-controls select { cursor: pointer; color: var(--ink); padding-right: 8px }
+.fls-pill { height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 700; font-size: 14px; white-space: nowrap }
+.fls-pill.on { border-color: var(--primary); color: var(--primary) }
+
+/* ---------- summary tiles (also the filters) ---------- */
+.fls-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px }
+.fls-tile { display: grid; gap: 2px; padding: 16px 18px; border-radius: 18px; background: var(--surface); border: 1.5px solid var(--line); transition: border-color .15s, box-shadow .15s }
+.fls-tile:hover { border-color: #c9d1e6 }
+.fls-tile b { font-size: 30px; font-weight: 800; line-height: 1.1 }
+.fls-tile span { font-weight: 700; font-size: 15px }
+.fls-tile small { color: var(--muted); font-size: 12.5px }
+.fls-tile.on { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft) }
+.fls-tile.alert b { color: #b45309 }
+.fls-tile.alert { background: #fffbeb; border-color: #fde68a }
+.fls-tile.alert.on { border-color: #d97706; box-shadow: 0 0 0 3px #fef3c7 }
+
+/* ---------- list ---------- */
+.fls-list { display: grid; gap: 8px }
+.fls-empty { padding: 28px; text-align: center; color: var(--muted); background: var(--surface); border: 1.5px dashed var(--line); border-radius: 18px }
+.fls-row { display: grid; grid-template-columns: 150px minmax(0, 1.2fr) minmax(0, 1.3fr) 190px 18px; align-items: center; gap: 16px; padding: 14px 16px; border-radius: 18px; background: var(--surface); border: 1.5px solid var(--line); width: 100% }
+.fls-row:hover { border-color: #c9d1e6 }
+.fls a.fls-row { color: inherit; text-decoration: none }
+.fls-row.on { border-color: var(--primary) }
+.fls-row > svg { color: var(--muted) }
+.fls-row .when, .fls-row .who, .fls-row .what, .fls-row .state { display: grid; gap: 3px; min-width: 0 }
+.fls-row .when b, .fls-row .who b { font-weight: 800; font-size: 15px }
+.fls-row .when span, .fls-row .who span, .fls-row .what .muted { font-size: 13.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.fls-row .state { justify-items: end }
+.fls-row .pay { font-size: 13px; color: var(--muted); font-weight: 600 }
+.fls-row .flag { grid-column: 1 / -1; font-size: 13px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 7px 10px }
+.fls-when { font-size: 13px; font-weight: 700; color: #8a6400 }
+.fls-row .what .fls-when { white-space: normal }
+.fls-kind { justify-self: start; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px }
+.fls-kind.pickup { background: var(--chip); color: var(--primary) }
+.fls-kind.delivery { background: #fef9e7; color: #8a6400 }
+
+/* ---------- badges (same family as the customer's status pill) ---------- */
+.fls-badge { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 800; padding: 6px 11px; border-radius: 999px; white-space: nowrap }
+.fls-badge.wait { background: var(--primary-soft); color: var(--primary) }
+.fls-badge.live { background: #e8f6ee; color: #15703d }
+.fls-badge.done { background: var(--surface-3); color: var(--ink) }
+.fls-badge.muted { background: var(--surface-3); color: var(--muted) }
+.fls-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #22a35a; animation: fla-pulse 1.6s infinite }
+
+/* ---------- drawer ---------- */
+.fls-drawer { position: fixed; inset: 0; z-index: 60 }
+.fls-scrim { position: absolute; inset: 0; background: rgba(17, 17, 17, .28) }
+.fls-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 100%); background: var(--surface-2); overflow: auto; box-shadow: -12px 0 40px rgba(0, 0, 0, .18); padding: 20px }
+
+/* ---------- trip detail ---------- */
+.fls-detail { display: grid; gap: 14px }
+.fls-dhead { display: flex; align-items: flex-start; gap: 12px }
+.fls-dhead > div { flex: 1; min-width: 0 }
+.fls-dhead h3 { font-size: 21px; font-weight: 800; line-height: 1.2 }
+.fls-kicker { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 2px }
+.fls-x { width: 36px; height: 36px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); display: grid; place-items: center; flex: none }
+.fls-attn { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 14px; line-height: 1.4 }
+.fls-attn > div { flex: 1 }
+.fla.fla-embed { position: relative; inset: auto; height: 230px; border-radius: 18px; overflow: hidden; border: 1.5px solid var(--line); background: #f1f2ee }
+.fla.fla-inline { position: static; inset: auto; overflow: visible; background: transparent; padding: 0 4px }
+.fla.fla-inline .prog { margin-top: 2px }
+.fls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.fls-grid section, .fls-notices { background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px; padding: 12px 14px; display: grid; gap: 3px; align-content: start }
+.fls-grid section.wide { grid-column: 1 / -1 }
+.fls-detail h4 { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 4px }
+.fls-detail p { margin: 0; font-size: 14px; line-height: 1.45 }
+.fls-detail ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 14px }
+.fls-detail .strong { font-weight: 700 }
+.fls-detail .good { color: #15703d; font-weight: 700 }
+.fls-detail .bad { color: #b91c1c; font-weight: 700 }
+.fls-link { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); font-weight: 700; text-decoration: none }
+.fls-photos { display: flex; gap: 8px; overflow-x: auto }
+.fls-photos img { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; border: 1.5px solid var(--line); display: block }
+.fls-detail .stars { color: var(--fl-gold); font-size: 20px; letter-spacing: 2px }
+.fls-detail .stars span { color: #d9dfda }
+.fls-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.fls-btn { height: 42px; padding: 0 16px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; background: var(--surface); border: 1.5px solid var(--line); color: var(--ink); text-decoration: none; white-space: nowrap }
+.fls-btn:hover:not(:disabled) { border-color: #c9d1e6 }
+.fls-btn:disabled { opacity: .5 }
+.fls-btn.ok { background: var(--primary); border-color: var(--primary); color: #fff }
+.fls-btn.danger { color: #b91c1c; border-color: #f1c4c4 }
+.fls-error { color: #b91c1c; font-size: 14px; margin: 8px 0 }
+
+@media (max-width: 860px) {
+  .fls-tiles { grid-template-columns: repeat(2, 1fr) }
+  .fls-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 8px }
+  .fls-row .state { grid-column: 1 / -1; justify-items: start }
+  .fls-row .who b { overflow-wrap: anywhere }
+  .fls-row .what { grid-column: 1 / -1 }
+  .fls-row > svg { display: none }
+  .fls-top { flex-direction: column; align-items: flex-start }
+  .fls-grid { grid-template-columns: 1fr }
+}
+.fls-row .when span { white-space: normal }

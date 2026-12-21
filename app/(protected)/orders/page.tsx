@@ -37,7 +37,7 @@ export default function OrdersPage() {
     const [largeBoxes, setLargeBoxes] = useState(0)
     const [xlargeBoxes, setXlargeBoxes] = useState(0)
     const deliveryAddOn = false
-    const [transportMethod, setTransportMethod] = useState<'Lugg' | 'Customer'>('Customer')
+    const [transportMethod, setTransportMethod] = useState<'Lugg' | 'Customer'>(deliveryEnabled ? 'Lugg' : 'Customer') // delivery first
     const delivery = transportMethod === 'Lugg'
     const [unit, setUnit] = useState('')
     const [instructions, setInstructions] = useState('')

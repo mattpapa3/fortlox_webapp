@@ -1000,6 +1000,19 @@ describe('M1: Fort Lox cancel vs Lugg booking.cancelled webhook', () => {
         assert.match(noticeCopy('cancelled', { ...trip, paymentStatus: 'captured' }).text, /not refunded/);
         assert.match(noticeCopy('cancelled', { ...trip, coveredByAddOn: true }).text, /no charge/);
     });
+    test('the on-the-way alert says "Lox Box" for deliveries and "collect" for pickups', async () => {
+        const h = harness(); await h.setup();
+        const { started } = await h.book();
+        const booked = await h.service.finalize(started.trip.id);
+        const { noticeCopy } = load(lugg('notices'));
+        const trip = await h.store.getTrip(booked.id);
+        const one = { ...trip, direction: 'to_customer', boxIds: ['a'] };
+        assert.equal(noticeCopy('on_the_way', one).pushTitle, 'Your Lox Box is on the way');
+        assert.equal(noticeCopy('on_the_way', { ...one, boxIds: ['a', 'b'] }).subject, 'Your Lox Boxes are on the way');
+        const pickup = noticeCopy('on_the_way', { ...trip, direction: 'to_storage', boxIds: ['a', 'b'] });
+        assert.equal(pickup.pushTitle, 'Your Fort Lox crew is on the way');
+        assert.match(pickup.pushBody, /collect your Lox Boxes/);
+    });
     test('Lugg refusing the cancel puts the trip back to booked', async () => {
         const h = harness(); await h.setup();
         const { started } = await h.book();

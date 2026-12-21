@@ -139,11 +139,14 @@ function stripeClient(items = [], event) {
 function route(name, db, stripe, method = 'POST') {
     db.auth ??= { getUser: async token => ({ data: { user: token === 'user_1' ? { id: 'user_1' } : null }, error: null }) };
     db.notifications ??= [];
+    // utils/fulfillBoxSubscription.ts imports it as './appointmentEmails', the routes as '@/utils/appointmentEmails'.
+    const appointmentEmails = { notifyAppointment: async (client, id) => {
+        assert.equal(client, db);
+        db.notifications.push({ id, boxCount: db.tables.order_boxes.filter(link => link.order_id === id).length });
+    } };
     return loader({
-        '@/utils/appointmentEmails': { notifyAppointment: async (client, id) => {
-            assert.equal(client, db);
-            db.notifications.push({ id, boxCount: db.tables.order_boxes.filter(link => link.order_id === id).length });
-        } },
+        '@/utils/appointmentEmails': appointmentEmails,
+        './appointmentEmails': appointmentEmails,
         'stripe': function Stripe() { return stripe; },
         '@supabase/supabase-js': { createClient: () => db },
         'next/server': { NextResponse: { json: (data, options = {}) => new Response(JSON.stringify(data), { status: options.status ?? 200 }) } },
@@ -241,7 +244,7 @@ test('a paid checkout belonging to another customer cannot authorize a return', 
     const db = database({ subscriptions: [subscriptionRow()], boxes });
     const before = structuredClone(db.tables), stripe = stripeClient();
     stripe.checkout.sessions.retrieve = async () => ({ payment_status: 'paid', metadata: { userId: 'user_2', type: 'cancellation_fee' } });
-    const response = await route('process-return', db, stripe)(request({ userId: 'user_1', selectedBoxes: boxes, logistics: {}, sessionId: 'another_customers_session' }));
+    const response = await route('process-return', db, stripe)(request({ userId: 'user_1', selectedBoxes: boxes, logistics: { intakeDate: '2099-01-02', intakeTime: '10:00', intakeTransportMethod: 'Customer' }, sessionId: 'another_customers_session' }));
     assert.equal(response.status, 403);
     assert.deepEqual(db.tables, before);
     assert.deepEqual(stripe.calls.updates, []);
@@ -778,7 +781,7 @@ test('a partial return of an empty Medium box keeps the XL plan active', async (
 
 test('full return schedules cancellation and links every size', async () => {
     const boxes = makeBoxes(), db = database({ subscriptions: [subscriptionRow()], boxes }), stripe = stripeClient();
-    await route('process-return', db, stripe)(request({ userId: 'user_1', selectedBoxes: boxes, logistics: { intakeDate: '2099-01-01' } }));
+    await route('process-return', db, stripe)(request({ userId: 'user_1', selectedBoxes: boxes, logistics: { intakeDate: '2099-01-02', intakeTime: '10:00', intakeTransportMethod: 'Customer' } }));
     assert.equal(stripe.calls.updates[0].cancel_at_period_end, true);
     assert.equal(db.tables.order_boxes.length, 4);
     assert.deepEqual(db.notifications, [{ id: db.tables.orders[0].order_id, boxCount: 4 }]);

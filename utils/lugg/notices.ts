@@ -39,13 +39,25 @@ export function noticeCopy(kind: CustomerNoticeKind, trip: LuggTrip, timeZone = 
                 pushTitle: 'Crew assigned', pushBody: `${crew} will handle your ${what} on ${when}.`,
                 sms: `Fort Lox: a crew is assigned to your ${what} (${when}). They may call from a masked number.`,
             }
-        case 'on_the_way':
+        case 'on_the_way': {
+            // Deliveries are branded "Lox Box"; pickups and returns say the crew is coming to collect.
+            if (trip.direction === 'to_customer') {
+                const lox = one ? 'Lox Box is' : 'Lox Boxes are'
+                return {
+                    subject: `Your ${lox} on the way`,
+                    text: `Your ${lox} on the way${eta}. ${crew} is bringing your ${boxes}.`,
+                    pushTitle: `Your ${lox} on the way`, pushBody: `${crew} is bringing your ${boxes}${eta}.`,
+                    sms: `Fort Lox: your ${lox} on the way${eta}.`,
+                }
+            }
+            const lox = one ? 'Lox Box' : 'Lox Boxes'
             return {
                 subject: `Your Fort Lox crew is on the way`,
-                text: `${crew} is on the way for your ${what}${eta}. Please have your ${boxes} ready.`,
-                pushTitle: 'Crew on the way', pushBody: `${crew} is on the way${eta}.`,
-                sms: `Fort Lox: your crew is on the way${eta}.`,
+                text: `${crew} is on the way to collect your ${lox} for your ${what}${eta}. Please have your ${boxes} ready.`,
+                pushTitle: 'Your Fort Lox crew is on the way', pushBody: `Coming to collect your ${lox}${eta}.`,
+                sms: `Fort Lox: your crew is on the way to collect your ${lox}${eta}.`,
             }
+        }
         case 'completed':
             if (isReturn) return {
                 subject: one ? 'Your Fort Lox box was returned' : 'Your Fort Lox boxes were returned',

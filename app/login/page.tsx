@@ -71,7 +71,9 @@ export default function LoginPage() {
                 setError(errorMessage)
                 setLoading(false)
             } else {
-                router.push('/')
+                // A scanned box label sends people here with ?next=/l/FX-…; only follow that kind of path.
+                const next = new URLSearchParams(window.location.search).get('next')
+                router.push(next && /^\/l\/FX-\d{5}$/.test(next) ? next : '/')
             }
         } else if (view === 'sign_up') {
             /* Temporarily bypassed to create an account in staging.

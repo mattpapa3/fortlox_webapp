@@ -78,6 +78,8 @@ export async function POST(request: Request) {
             payment_method_types: ['card'],
             mode: 'subscription', // Because these are monthly recurring boxes
             allow_promotion_codes: true,
+            // Full billing address, saved on the Stripe customer; box label scans show it to admins.
+            billing_address_collection: 'required',
             ...(delivery ? { expires_at: Math.floor(delivery.expiresAt / 1000) + 31 * 60 } : {}),
             line_items: lineItems,
             success_url: successUrl,
@@ -111,6 +113,7 @@ export async function POST(request: Request) {
         }
         if (existingCustomer?.stripe_customer_id) {
             sessionConfig.customer = existingCustomer.stripe_customer_id
+            sessionConfig.customer_update = { address: 'auto' }
         }
 
         const session = delivery

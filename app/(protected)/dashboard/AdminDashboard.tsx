@@ -562,6 +562,9 @@ export default function AdminDashboard({ user }: { user: any }) {
                             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                                 <h2 className="text-2xl font-black text-[#111111]">Inventory ({filteredBoxes.length} Boxes)</h2>
                                 <div className="flex gap-4">
+                                    <Link href="/dashboard/labels" className="p-2 px-4 rounded font-black text-sm text-white bg-[#1d3557] hover:bg-[#eab308] hover:text-[#111111] transition whitespace-nowrap">
+                                        🏷️ Box Labels
+                                    </Link>
                                     <select
                                         value={inventoryCustomerFilter}
                                         onChange={(e) => setInventoryCustomerFilter(e.target.value)}

@@ -12,6 +12,7 @@ import Navbar from '@/components/Navbar'
 import SignatureCanvas from 'react-signature-canvas'
 import EditBoxModal from '@/components/EditBoxModal'
 import QrCodeModal from '@/components/QrCodeModal'
+import LinkLabelModal from '@/components/LinkLabelModal'
 import LuggAdminPanel from '@/components/lugg/LuggAdminPanel'
 
 const getOrderDisplayTitle = (type: string, transportMethod: string) => {
@@ -52,6 +53,9 @@ export default function AdminOrderDetailsPage() {
     const [boxToEdit, setBoxToEdit] = useState<any>(null)
     const [isQrModalOpen, setIsQrModalOpen] = useState(false)
     const [qrBox, setQrBox] = useState<any>(null)
+    // Pre-printed sticker (FX-00001…) on each box, by box id.
+    const [labelByBox, setLabelByBox] = useState<Record<string, string>>({})
+    const [labelBox, setLabelBox] = useState<any>(null)
 
     const supabase = createBrowserClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -102,6 +106,12 @@ export default function AdminOrderDetailsPage() {
                 // We map through it to create a clean array of just the box objects
                 const extractedBoxes = orderBoxes.map((ob: any) => ob.boxes).filter(b => b !== null)
                 setBoxes(extractedBoxes)
+            }
+
+            const labelRes = await fetch('/api/admin/qr-labels')
+            if (labelRes.ok) {
+                const { labels } = await labelRes.json()
+                setLabelByBox(Object.fromEntries(labels.filter((l: any) => l.boxId).map((l: any) => [l.boxId, l.code])))
             }
 
             setLoading(false)
@@ -500,6 +510,12 @@ export default function AdminOrderDetailsPage() {
                                             >
                                                 🖨️ QR
                                             </button>
+                                            <button
+                                                onClick={(e) => { e.preventDefault(); setLabelBox(box) }}
+                                                className={`flex-1 py-1.5 px-1 border rounded font-bold transition text-xs whitespace-nowrap ${labelByBox[box.box_id] ? 'bg-[#e6eff8] border-[#1b58a6] text-[#1b58a6]' : 'bg-white border-[#d9dfda] text-[#5f665f] hover:text-[#111111] hover:border-[#111111]'}`}
+                                            >
+                                                {labelByBox[box.box_id] ?? '🏷️ Label'}
+                                            </button>
                                         </div>
                                     </div>
                                 ))}
@@ -651,6 +667,19 @@ export default function AdminOrderDetailsPage() {
                 }}
             />
 
+            {labelBox && (
+                <LinkLabelModal
+                    box={labelBox}
+                    currentCode={labelByBox[labelBox.box_id] ?? null}
+                    onClose={() => setLabelBox(null)}
+                    onChange={(boxId, code) => setLabelByBox(prev => {
+                        const next = { ...prev }
+                        if (code) next[boxId] = code
+                        else delete next[boxId]
+                        return next
+                    })}
+                />
+            )}
             <QrCodeModal
                 isOpen={isQrModalOpen}
                 onClose={() => setIsQrModalOpen(false)}
